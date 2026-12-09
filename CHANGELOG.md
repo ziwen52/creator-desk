@@ -2,6 +2,21 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [未发布] — M1 连接可行性验证（分支 `m1-connection`）
+
+### 新增
+- 左侧导航新增「WhatsApp」页：主进程用 `WebContentsView` 加载 WhatsApp Web，会话分区 `persist:whatsapp`，User-Agent 为与当前 Electron 内核同主版本的普通 Windows Chrome（不含 Electron 字样）；只允许停留在 web.whatsapp.com，其他链接交给系统浏览器；权限请求一律拒绝。
+- 引入 `vendor/wppconnect-wa.js`（`@wppconnect/wa-js` 4.8.6，SHA-256 记录在 `vendor/README.md`）；页面加载完成后校验哈希并注入主世界，轮询等待 `WPP.isReady`。
+- 设置页新增「连接自检」：显示页面加载状态、是否已登录、WPP 是否就绪、`WPP.chat` / `WPP.contact` 可用函数清单，并给出可复制的完整 JSON。
+- 退出前刷新 WhatsApp 会话存储，保证登录状态落盘。
+- 测试：User-Agent 生成、vendor 文件哈希与版本校验。
+
+### 变更
+- `check:secrets`：只有在 `vendor/README.md` 登记了版本和 SHA-256、且内容哈希一致的 vendor 文件，才跳过「连续数字」检查；密钥和 5MB 检查照常，未登记或被改过的文件照常检查。
+
+### 修复
+- `npm run dev` 界面空白（`ERR_CONNECTION_REFUSED`）：开发服务器固定监听 `127.0.0.1:5173`，不再因 localhost 解析成 IPv6 / IPv4 不一致而连不上。
+
 ## [0.1.0] - 2026-12-09 — M0 工程骨架
 
 ### 新增

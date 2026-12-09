@@ -6,6 +6,7 @@ import { registerIpc } from './ipc'
 import { createTray } from './tray'
 import { initUpdater } from './updater'
 import { createMainWindow } from './window'
+import { attachWhatsAppView, flushWhatsAppStorage } from './whatsapp/view'
 
 configureDataDir() // 必须在 ready 之前
 
@@ -42,6 +43,7 @@ function start(): void {
 
 function createWindowWithTrayBehaviour(): BrowserWindow {
   const win = createMainWindow()
+  attachWhatsAppView(win)
   // 关闭窗口 = 缩到托盘；只有托盘「退出」才真正退出。
   win.on('close', (event) => {
     if (quitting) return
@@ -66,8 +68,16 @@ function quitApp(): void {
   app.quit()
 }
 
-app.on('before-quit', () => {
+let storageFlushed = false
+app.on('before-quit', (event) => {
   quitting = true
+  if (storageFlushed) return
+  // 先把 WhatsApp 的登录数据刷到磁盘再退出。
+  event.preventDefault()
+  storageFlushed = true
+  flushWhatsAppStorage()
+    .catch((error: unknown) => console.error('[whatsapp] 刷新存储失败：', error))
+    .finally(() => app.quit())
 })
 
 app.on('will-quit', () => {

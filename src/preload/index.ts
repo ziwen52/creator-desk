@@ -9,6 +9,12 @@ const api: CreatorDeskApi = {
   settings: {
     get: (key) => ipcRenderer.invoke(IPC.settingsGet, key),
     set: (key, value) => ipcRenderer.invoke(IPC.settingsSet, key, value)
+  },
+  whatsapp: {
+    setBounds: (bounds) => ipcRenderer.invoke(IPC.whatsappSetBounds, bounds)
+  },
+  connection: {
+    selfCheck: () => ipcRenderer.invoke(IPC.connectionSelfCheck)
   }
 }
 

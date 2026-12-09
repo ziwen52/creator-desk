@@ -1,3 +1,5 @@
 * text=auto eol=lf
 *.png binary
 *.ico binary
+# 第三方打包文件按原样存放，保证 SHA-256 不因换行转换而变化
+vendor/*.js -text
