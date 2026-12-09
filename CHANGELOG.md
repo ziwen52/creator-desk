@@ -2,7 +2,7 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
-## [未发布] — M1 连接 WhatsApp + 消息中心（分支 `m1-connection`）
+## [0.2.0] - 2026-12-09 — M1 连接 WhatsApp + 消息中心
 
 ### 新增
 - **连接层接口**（`src/core/connection`）：`Connection`（status、sendText、sendImage、getMessages、checkNumber、resolvePhone、onIncoming、onOutgoing、onStatus）；连接状态：未登录 / 登录中 / 已连接 / 断开 / 被封禁 / 不可用。
