@@ -2,20 +2,28 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
-## [未发布] — M1 连接可行性验证（分支 `m1-connection`）
+## [未发布] — M1 连接 WhatsApp + 消息中心（分支 `m1-connection`）
 
 ### 新增
-- 左侧导航新增「WhatsApp」页：主进程用 `WebContentsView` 加载 WhatsApp Web，会话分区 `persist:whatsapp`，User-Agent 为与当前 Electron 内核同主版本的普通 Windows Chrome（不含 Electron 字样）；只允许停留在 web.whatsapp.com，其他链接交给系统浏览器；权限请求一律拒绝。
-- 引入 `vendor/wppconnect-wa.js`（`@wppconnect/wa-js` 4.8.6，SHA-256 记录在 `vendor/README.md`）；页面加载完成后校验哈希并注入主世界，轮询等待 `WPP.isReady`。
-- 设置页新增「连接自检」：显示页面加载状态、是否已登录、WPP 是否就绪、`WPP.chat` / `WPP.contact` 可用函数清单，并给出可复制的完整 JSON。
-- 退出前刷新 WhatsApp 会话存储，保证登录状态落盘。
-- 测试：User-Agent 生成、vendor 文件哈希与版本校验。
+- **连接层接口**（`src/core/connection`）：`Connection`（status、sendText、sendImage、getMessages、checkNumber、resolvePhone、onIncoming、onOutgoing、onStatus）；连接状态：未登录 / 登录中 / 已连接 / 断开 / 被封禁 / 不可用。
+- **FakeConnection 模拟器**：模拟达人回复、已读不回、号码无效、连接断开、被封禁、只有 LID、手动发送、离线期间的消息。
+- **真实连接**（`src/main/whatsapp`）：「WhatsApp」页用 WebContentsView 加载 WhatsApp Web（会话 `persist:whatsapp`，重启不用重新扫码；UA 为同内核版本的普通 Chrome）；注入 wa-js 4.8.6（启动时校验 SHA-256）和页面桥；视图 preload 只转发带固定标识的 postMessage；`TOS_BLOCK` / `SMB_TOS_BLOCK` → 被封禁。
+- **号码检查** `checkNumber(phone)`：用 `WPP.contact.queryExists` 判断号码是否注册 WhatsApp。
+- **启动自检**：每次 WPP 就绪后检查要用的函数和事件，缺任何一个连接状态即为「不可用」，界面顶部红色提示；左侧导航底部常驻连接状态。
+- **设置 → 连接自检**：显示连接状态、页面、登录、WPP、连接模式、缺少项、各事件实测触发次数（含自己发出的条数）、wa-js 哈希、统计上报是否关闭。
+- **消息中心**：迁移 `002` 建 `creators`、`messages` 表；收到的和发出的消息实时入库，WhatsApp 消息 ID 去重；来源分「达人 / 应用发送 / 手动」；启动连上后和每 30 分钟补抓最近 50 条。
+- **LID**：messages 同时存 `chat_id`（原始标识）和 `phone`；只有 LID 时用 `WPP.contact.getPnLidEntry` 换算手机号，失败记下次数、以后补算，不丢消息。
+- **「对话」页**：左边联系人列表，右边只读聊天记录，标明每条消息的来源和获取方式；「立即补抓」按钮。
+- `THIRD_PARTY_NOTICES.md`；`docs/architecture.md` 增加 M1 连接说明。
+- 测试：连接状态推导、号码、FakeConnection、入库 / 去重 / 手动标记 / 应用发送归类 / LID / 补抓、页面桥（按注入时的源码运行）、发送函数只能由 outbox 调用。
 
 ### 变更
+- 注入 wa-js 前写入 `WPPConfig`，关闭其默认开启的 Google Analytics 统计上报和第三方链接预览（可行性验证原型没有关闭）。
 - `check:secrets`：只有在 `vendor/README.md` 登记了版本和 SHA-256、且内容哈希一致的 vendor 文件，才跳过「连续数字」检查；密钥和 5MB 检查照常，未登记或被改过的文件照常检查。
+- 迁移测试里的临时迁移编号从 002 改为 900，避免和正式迁移冲突。
 
 ### 修复
-- `npm run dev` 界面空白（`ERR_CONNECTION_REFUSED`）：开发服务器固定监听 `127.0.0.1:5173`，不再因 localhost 解析成 IPv6 / IPv4 不一致而连不上。
+- `npm run dev` 界面空白（`ERR_CONNECTION_REFUSED`）：开发服务器固定监听 `127.0.0.1:5173`。
 
 ## [0.1.0] - 2026-12-09 — M0 工程骨架
 

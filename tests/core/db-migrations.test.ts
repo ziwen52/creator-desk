@@ -48,11 +48,11 @@ describe('数据库迁移', () => {
 
     clock.advance(60_000)
     const extra = parseMigrationFiles({
-      '002_add_notes.sql': 'CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL);'
+      '900_add_notes.sql': 'CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL);'
     })
     const second = openDatabase({ file, clock, migrations: [...base, ...extra] })
-    expect(second.migration.applied).toEqual([2])
-    expect(second.migration.schemaVersion).toBe(2)
+    expect(second.migration.applied).toEqual([900])
+    expect(second.migration.schemaVersion).toBe(900)
     const backup = second.migration.backupPath
     expect(backup).not.toBeNull()
     expect(existsSync(backup!)).toBe(true)
@@ -74,13 +74,13 @@ describe('数据库迁移', () => {
     openDatabase({ file, clock, migrations: base }).db.close()
 
     const broken = parseMigrationFiles({
-      '002_broken.sql': 'CREATE TABLE t (id INTEGER); INSERT INTO no_such_table VALUES (1);'
+      '900_broken.sql': 'CREATE TABLE t (id INTEGER); INSERT INTO no_such_table VALUES (1);'
     })
     expect(() => openDatabase({ file, clock, migrations: [...base, ...broken] })).toThrow()
 
     const db = new Database(file, { readonly: true })
     const versions = db.prepare('SELECT version FROM schema_migrations').all() as { version: number }[]
-    expect(versions.map((v) => v.version)).toEqual([1])
+    expect(versions.map((v) => v.version)).toEqual(base.map((m) => m.version))
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 't'").get()).toBeUndefined()
     db.close()
   })

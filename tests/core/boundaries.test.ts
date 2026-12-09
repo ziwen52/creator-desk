@@ -13,6 +13,15 @@ function listTs(dir: string): string[] {
   })
 }
 
+/** src 下所有 .ts / .tsx */
+function listSource(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const full = join(dir, name)
+    if (statSync(full).isDirectory()) return listSource(full)
+    return name.endsWith('.ts') || name.endsWith('.tsx') ? [full] : []
+  })
+}
+
 const IMPORT_RE = /(?:from\s+|import\s*\(\s*|require\s*\(\s*)['"]([^'"]+)['"]/g
 
 describe('core 架构约束（见 CLAUDE.md）', () => {
@@ -43,6 +52,17 @@ describe('core 架构约束（见 CLAUDE.md）', () => {
     const offenders = files.filter((f) => {
       const mod = relative(CORE, f).split(/[\\/]/)[0]
       return mod !== 'outbox' && mod !== 'connection' && /['"]\.\.\/connection/.test(readFileSync(f, 'utf8'))
+    })
+    expect(offenders.map((f) => relative(ROOT, f))).toEqual([])
+  })
+
+  it('整个 src/ 里只有 outbox 调用发送函数（连接层自身的实现除外）', () => {
+    const ALLOWED = ['src/core/outbox/', 'src/core/connection/', 'src/main/whatsapp/']
+    const all = listSource(join(ROOT, 'src'))
+    const offenders = all.filter((f) => {
+      const rel = relative(ROOT, f).split('\\').join('/')
+      if (ALLOWED.some((dir) => rel.startsWith(dir))) return false
+      return /\.(sendText|sendImage)\s*\(/.test(readFileSync(f, 'utf8'))
     })
     expect(offenders.map((f) => relative(ROOT, f))).toEqual([])
   })

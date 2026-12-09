@@ -12,7 +12,13 @@ export default defineConfig({
   preload: {
     build: {
       outDir: 'out/preload',
-      rollupOptions: { input: { index: resolve(__dirname, 'src/preload/index.ts') } }
+      rollupOptions: {
+        input: {
+          index: resolve(__dirname, 'src/preload/index.ts'),
+          // WhatsApp 视图的 preload（只做 postMessage <-> ipc 转发）
+          whatsapp: resolve(__dirname, 'src/preload/whatsapp.ts')
+        }
+      }
     }
   },
   renderer: {

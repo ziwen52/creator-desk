@@ -27,42 +27,44 @@ export const PROBE_INJECTED = `typeof window.WPP === 'object' && window.WPP !== 
 /** 在页面主世界里执行：WPP.isReady。 */
 export const PROBE_READY = `!!(window.WPP && window.WPP.isReady)`
 
+/** 页面桥与视图 preload 之间 postMessage 的固定标识；preload 只转发带这个标识的消息。 */
+export const BRIDGE_TAG = '__CREATOR_DESK_BRIDGE_V1__'
+
 /**
- * 在页面主世界里执行的自检脚本，返回可序列化对象（结构见 PageProbe）。
- * 用字符串而不是函数 toString，避免打包工具改写后在页面里跑不起来。
+ * 注入 wa-js 前写入 window.WPPConfig（wa-js 加载时读取，默认值已对照 4.8.6 的 defaultConfig 核对）：
+ * - disableGoogleAnalytics / googleAnalyticsId：关闭 wa-js 默认开启的 Google Analytics 上报；
+ * - linkPreviewApiServers: []：不把消息里的链接发给第三方链接预览服务器；
+ * - poweredBy / deviceName：不修改设备名、不附加标识。
  */
-export const PROBE_SELF_CHECK = `(() => {
-  const w = window;
-  const wpp = w.WPP;
-  const fnNames = (o) => {
-    if (!o) return [];
-    try { return Object.keys(o).filter((k) => typeof o[k] === 'function').sort(); }
-    catch (e) { return ['<读取失败: ' + String(e && e.message || e) + '>']; }
-  };
-  let loggedIn = null, loggedInSource = null, loggedInError = null;
-  try {
-    if (wpp && wpp.isReady && wpp.conn && typeof wpp.conn.isAuthenticated === 'function') {
-      loggedIn = !!wpp.conn.isAuthenticated();
-      loggedInSource = 'WPP.conn.isAuthenticated';
-    }
-  } catch (e) { loggedInError = String(e && e.message || e); }
-  const hasChatList = !!document.querySelector('#pane-side');
-  if (loggedIn === null) { loggedIn = hasChatList ? true : null; loggedInSource = hasChatList ? 'DOM' : null; }
-  let waWebVersion = null;
-  try { waWebVersion = (w.Debug && w.Debug.VERSION) || (wpp && wpp.whatsapp && wpp.whatsapp.Debug && wpp.whatsapp.Debug.VERSION) || null; } catch (e) {}
-  const text = (!wpp || !wpp.isReady) && !hasChatList && document.body ? document.body.innerText.slice(0, 300) : null;
-  return {
-    href: location.href,
-    title: document.title,
-    wppPresent: !!wpp,
-    wppIsInjected: !!(wpp && wpp.isInjected),
-    wppIsReady: !!(wpp && wpp.isReady),
-    wppIsFullReady: !!(wpp && wpp.isFullReady),
-    wppVersion: (wpp && wpp.version) || null,
-    waWebVersion: waWebVersion ? String(waWebVersion) : null,
-    loggedIn, loggedInSource, loggedInError,
-    chatFunctions: fnNames(wpp && wpp.chat),
-    contactFunctions: fnNames(wpp && wpp.contact),
-    pageTextSample: text
-  };
-})()`
+export const WPP_CONFIG = {
+  disableGoogleAnalytics: true,
+  googleAnalyticsId: null,
+  linkPreviewApiServers: [],
+  poweredBy: null,
+  deviceName: false
+} as const
+
+/**
+ * 应用要用到的 WPP 函数和事件。启动自检缺任何一个，连接状态就是「不可用」。
+ * 函数名已对照当前版本的 Object.keys(WPP.chat / WPP.contact / WPP.conn) 核对。
+ */
+export const BRIDGE_REQUIREMENTS = {
+  functions: [
+    'WPP.on',
+    'WPP.chat.sendTextMessage',
+    'WPP.chat.sendFileMessage',
+    'WPP.chat.getMessages',
+    'WPP.contact.queryExists',
+    'WPP.contact.getPnLidEntry',
+    'WPP.conn.getStreamData',
+    'WPP.conn.isAuthenticated'
+  ],
+  events: [
+    'chat.new_message',
+    'conn.stream_mode_changed',
+    'conn.stream_info_changed',
+    'conn.authenticated',
+    'conn.logout',
+    'conn.require_auth'
+  ]
+}

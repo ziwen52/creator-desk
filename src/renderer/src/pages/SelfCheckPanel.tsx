@@ -6,7 +6,14 @@ function yesNo(value: boolean | null): string {
   return value ? '是' : '否'
 }
 
-/** 设置页里的「连接自检」（可行性验证用）。 */
+const PAGE_LABELS: Record<ConnectionSelfCheck['page']['state'], string> = {
+  'not-created': '未创建',
+  loading: '加载中',
+  loaded: '成功',
+  failed: '失败'
+}
+
+/** 设置页里的「连接自检」。应用启动时也会自动做同样的检查，缺少函数或事件时连接状态为「不可用」。 */
 export function SelfCheckPanel(): React.JSX.Element {
   const [result, setResult] = useState<ConnectionSelfCheck | null>(null)
   const [running, setRunning] = useState(false)
@@ -32,37 +39,43 @@ export function SelfCheckPanel(): React.JSX.Element {
       {result && (
         <>
           <dl className="info">
+            <dt>连接状态</dt>
+            <dd className={result.status.status === 'connected' ? '' : 'error'}>
+              {result.status.label}
+              {result.status.detail ? `（${result.status.detail}）` : ''}
+            </dd>
             <dt>页面加载</dt>
             <dd>
-              {result.page.state === 'loaded' ? '成功' : result.page.state}
+              {PAGE_LABELS[result.page.state]}
               {result.page.error ? `（${result.page.error}）` : ''}
             </dd>
-            <dt>页面地址</dt>
-            <dd>{result.page.url || '—'}</dd>
             <dt>已登录</dt>
-            <dd>
-              {yesNo(result.loggedIn)}
-              {result.loggedInSource ? `（来源：${result.loggedInSource}）` : ''}
-            </dd>
+            <dd>{yesNo(result.loggedIn)}</dd>
             <dt>WPP 就绪</dt>
             <dd>
-              {yesNo(result.wppIsReady)}
+              {yesNo(result.wppReady)}
               {result.readyAfterMs !== null ? `（加载后 ${result.readyAfterMs} ms）` : ''}
-              ；isFullReady：{yesNo(result.wppIsFullReady)}
+            </dd>
+            <dt>连接模式</dt>
+            <dd>
+              {result.streamMode ?? '—'} / {result.streamInfo ?? '—'}
+            </dd>
+            <dt>函数和事件</dt>
+            <dd className={result.missing?.length ? 'error' : ''}>
+              {result.missing === null
+                ? '尚未检查'
+                : result.missing.length === 0
+                  ? `齐全（${result.required.functions.length} 个函数，${result.required.events.length} 个事件）`
+                  : `缺少：${result.missing.join('、')}`}
             </dd>
             <dt>wa-js</dt>
             <dd>
               {result.wajs.version}，哈希{result.wajs.hashOk ? '一致' : '不一致'}，已注入：{yesNo(result.injected)}
-              {result.injectError ? `（${result.injectError}）` : ''}
+              {result.injectError ? `（${result.injectError}）` : ''}；统计上报和链接预览：
+              {result.analyticsDisabled ? '已关闭' : '未关闭'}
             </dd>
-            <dt>WhatsApp 版本</dt>
-            <dd>{result.waWebVersion ?? '未知'}</dd>
             <dt>User-Agent</dt>
             <dd>{result.userAgent}</dd>
-            <dt>WPP.chat 函数</dt>
-            <dd>{result.chatFunctions.length} 个</dd>
-            <dt>WPP.contact 函数</dt>
-            <dd>{result.contactFunctions.length} 个</dd>
             {result.probeError && (
               <>
                 <dt>探测错误</dt>
@@ -70,6 +83,30 @@ export function SelfCheckPanel(): React.JSX.Element {
               </>
             )}
           </dl>
+          {result.events.length > 0 && (
+            <table className="event-table">
+              <caption>事件实测（本次页面加载以来）</caption>
+              <thead>
+                <tr>
+                  <th scope="col">事件</th>
+                  <th scope="col">触发次数</th>
+                  <th scope="col">最近一次</th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.events.map((e) => (
+                  <tr key={e.name}>
+                    <td>{e.name}</td>
+                    <td>
+                      {e.count}
+                      {e.fromMe !== undefined ? `（其中自己发出 ${e.fromMe}）` : ''}
+                    </td>
+                    <td>{e.lastAt ? new Date(e.lastAt).toLocaleTimeString('zh-CN', { hour12: false }) : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
           <p className="muted">完整结果（点击文本框后 Ctrl+A、Ctrl+C 复制）：</p>
           <textarea className="result-json" readOnly value={JSON.stringify(result, null, 2)} />
         </>

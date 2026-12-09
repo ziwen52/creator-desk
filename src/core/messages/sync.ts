@@ -1,0 +1,146 @@
+import type { Clock } from '../clock'
+import { listCreators } from '../creators'
+import type { Db } from '../db'
+import {
+  chatsWithoutPhone,
+  markPhoneLookupFailed,
+  phonesWithMessages,
+  recordMessage,
+  setPhoneForChat,
+  type CapturedBy
+} from './store'
+import { isPersonalChat, type InboundMessage, type MessageFeed } from './port'
+
+/** 补抓间隔与每个号码拉取的条数。 */
+export const CATCH_UP_INTERVAL_MS = 30 * 60_000
+export const CATCH_UP_LIMIT = 50
+
+export interface CatchUpResult {
+  skipped: boolean
+  phones: number
+  inserted: number
+  errors: { phone: string; message: string }[]
+  phonesResolved: number
+  phonesUnresolved: number
+}
+
+export interface MessageSync {
+  /** 订阅实时消息与连接状态（连上时自动补抓一次）。 */
+  start(): void
+  stop(): void
+  /** 对数据库里的达人和有消息记录的号码拉取最近 50 条补入库；并发调用会复用同一次。 */
+  catchUp(): Promise<CatchUpResult>
+  /** 给只有 LID 的消息补算手机号。 */
+  resolvePendingPhones(): Promise<{ resolved: number; unresolved: number }>
+}
+
+export interface MessageSyncOptions {
+  db: Db
+  clock: Clock
+  /** 真实连接或 FakeConnection（结构兼容） */
+  connection: MessageFeed
+  /** 有新消息入库或手机号补算后调用（界面刷新用） */
+  onChange?: () => void
+  onError?: (context: string, error: unknown) => void
+}
+
+const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+
+export function createMessageSync(opts: MessageSyncOptions): MessageSync {
+  const { db, clock, connection } = opts
+  const changed = (): void => opts.onChange?.()
+  const fail = (context: string, error: unknown): void => opts.onError?.(context, error)
+  const unsubscribers: (() => void)[] = []
+  let running: Promise<CatchUpResult> | null = null
+
+  function store(msg: InboundMessage, capturedBy: CapturedBy): boolean {
+    if (!isPersonalChat(msg.chatId)) return false
+    const source = msg.direction === 'in' ? 'incoming' : 'manual'
+    return recordMessage(db, clock, msg, { source, capturedBy }) === 'inserted'
+  }
+
+  async function resolveChat(chatId: string): Promise<boolean> {
+    let phone: string | null = null
+    try {
+      phone = await connection.resolvePhone(chatId)
+    } catch (error) {
+      fail(`换算手机号 ${chatId}`, error)
+    }
+    if (phone) {
+      setPhoneForChat(db, chatId, phone)
+      return true
+    }
+    markPhoneLookupFailed(db, clock, chatId)
+    return false
+  }
+
+  /** 实时消息：先入库（就算没有手机号也不丢），再尝试换算 LID。 */
+  function onLive(msg: InboundMessage): void {
+    try {
+      if (!store(msg, 'live')) return
+      changed()
+      if (msg.phone === null) void resolveChat(msg.chatId).then((ok) => ok && changed())
+    } catch (error) {
+      fail('保存实时消息', error)
+    }
+  }
+
+  async function resolvePendingPhones(): Promise<{ resolved: number; unresolved: number }> {
+    let resolved = 0
+    let unresolved = 0
+    for (const chatId of chatsWithoutPhone(db)) {
+      if (await resolveChat(chatId)) resolved++
+      else unresolved++
+    }
+    if (resolved > 0) changed()
+    return { resolved, unresolved }
+  }
+
+  async function runCatchUp(): Promise<CatchUpResult> {
+    const result: CatchUpResult = { skipped: false, phones: 0, inserted: 0, errors: [], phonesResolved: 0, phonesUnresolved: 0 }
+    if (connection.status().status !== 'connected') return { ...result, skipped: true }
+    const phones = new Set([...listCreators(db).map((c) => c.phone), ...phonesWithMessages(db)])
+    result.phones = phones.size
+    for (const phone of phones) {
+      try {
+        for (const msg of await connection.getMessages(phone, CATCH_UP_LIMIT)) {
+          // 按号码拉取的消息，即使对话用的是 LID，也知道手机号
+          if (store({ ...msg, phone: msg.phone ?? phone }, 'catchup')) result.inserted++
+        }
+      } catch (error) {
+        result.errors.push({ phone, message: errorText(error) })
+      }
+    }
+    const pending = await resolvePendingPhones()
+    result.phonesResolved = pending.resolved
+    result.phonesUnresolved = pending.unresolved
+    if (result.inserted > 0) changed()
+    return result
+  }
+
+  const api: MessageSync = {
+    start() {
+      if (unsubscribers.length > 0) return
+      unsubscribers.push(
+        connection.onIncoming(onLive),
+        connection.onOutgoing(onLive),
+        connection.onStatus((info) => {
+          if (info.status === 'connected') {
+            void api.catchUp().catch((error: unknown) => fail('补抓', error))
+          }
+        })
+      )
+    },
+    stop() {
+      while (unsubscribers.length > 0) unsubscribers.pop()!()
+    },
+    catchUp() {
+      running ??= runCatchUp().finally(() => {
+        running = null
+      })
+      return running
+    },
+    resolvePendingPhones
+  }
+  return api
+}
