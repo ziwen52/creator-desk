@@ -80,9 +80,12 @@ export function installPageBridge(w: BridgeHost, tag: string, req: BridgeRequire
   const fnNames = (ns: unknown): string[] =>
     ns && typeof ns === 'object' ? Object.keys(ns).filter((k) => typeof (ns as Ns)[k] === 'function').sort() : []
   const isPersonal = (chatId: string): boolean => /^[^@]+@(c\.us|lid)$/.test(chatId)
+  // 与 core/messages 的 isSystemMessageType 相同：系统提示（加密提示、商家提示等）不转发
+  const isSystem = (type: string): boolean =>
+    /notification/.test(type) || /^(gp2|call_log|protocol|ciphertext|revoked|debug)$/.test(type)
 
   // ---------- 事件 ----------
-  const eventStats: Record<string, { count: number; lastAt: number | null; fromMe?: number }> = {}
+  const eventStats: Record<string, { count: number; lastAt: number | null; fromMe?: number; system?: number }> = {}
   const subscribeErrors: string[] = []
   for (const name of req.events) eventStats[name] = { count: 0, lastAt: null }
   const seen = (name: string): void => {
@@ -108,8 +111,8 @@ export function installPageBridge(w: BridgeHost, tag: string, req: BridgeRequire
   async function normalize(m: RawMsg, knownPhone: string | null): Promise<Record<string, unknown> | null> {
     const chatId = idString(m.id?.remote)
     const id = idString(m.id)
-    if (!id || !isPersonal(chatId)) return null
     const type = String(m.type ?? '')
+    if (!id || !isPersonal(chatId) || isSystem(type)) return null
     const text = type === 'chat' ? String(m.body ?? '') : String(m.caption ?? '')
     const t = Number(m.t ?? 0)
     return {
@@ -158,9 +161,9 @@ export function installPageBridge(w: BridgeHost, tag: string, req: BridgeRequire
     }
     on('chat.new_message', (raw) => {
       const m = raw as RawMsg
-      if (m?.id?.fromMe && eventStats['chat.new_message']) {
-        eventStats['chat.new_message'].fromMe = (eventStats['chat.new_message'].fromMe ?? 0) + 1
-      }
+      const stat = eventStats['chat.new_message']
+      if (stat && isSystem(String(m?.type ?? ''))) stat.system = (stat.system ?? 0) + 1
+      else if (stat && m?.id?.fromMe) stat.fromMe = (stat.fromMe ?? 0) + 1
       normalize(m, null)
         .then((msg) => msg && emit('message', msg))
         .catch((e: unknown) => emit('error', { context: 'chat.new_message', message: errText(e) }))

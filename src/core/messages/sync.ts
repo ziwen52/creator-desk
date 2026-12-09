@@ -9,7 +9,7 @@ import {
   setPhoneForChat,
   type CapturedBy
 } from './store'
-import { isPersonalChat, type InboundMessage, type MessageFeed } from './port'
+import { isPersonalChat, isSystemMessageType, type InboundMessage, type MessageFeed } from './port'
 
 /** 补抓间隔与每个号码拉取的条数。 */
 export const CATCH_UP_INTERVAL_MS = 30 * 60_000
@@ -54,7 +54,7 @@ export function createMessageSync(opts: MessageSyncOptions): MessageSync {
   let running: Promise<CatchUpResult> | null = null
 
   function store(msg: InboundMessage, capturedBy: CapturedBy): boolean {
-    if (!isPersonalChat(msg.chatId)) return false
+    if (!isPersonalChat(msg.chatId) || isSystemMessageType(msg.type)) return false
     const source = msg.direction === 'in' ? 'incoming' : 'manual'
     return recordMessage(db, clock, msg, { source, capturedBy }) === 'inserted'
   }

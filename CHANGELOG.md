@@ -23,6 +23,7 @@
 - 迁移测试里的临时迁移编号从 002 改为 900，避免和正式迁移冲突。
 
 ### 修复
+- WhatsApp 新开对话时自动插入的系统提示（`e2e_notification`、`notification_template` 等）也会触发 `chat.new_message`，之前被当成达人消息入库；现在页面桥不转发、消息中心不入库，连接自检里单独显示系统提示条数。
 - `npm run dev` 界面空白（`ERR_CONNECTION_REFUSED`）：开发服务器固定监听 `127.0.0.1:5173`。
 
 ## [0.1.0] - 2026-12-09 — M0 工程骨架

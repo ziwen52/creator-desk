@@ -36,3 +36,13 @@ export interface MessageFeed {
 export function isPersonalChat(chatId: string): boolean {
   return /^[^@]+@(c.us|lid)$/.test(chatId)
 }
+
+/**
+ * WhatsApp 自动插入的系统提示（「消息已端到端加密」、商家提示、群通知、通话记录、撤回占位等），
+ * 也会触发 chat.new_message，但不是双方真正发的消息，不入库。
+ * 实测见过的类型：e2e_notification、notification_template。
+ * 页面桥里有一份相同的规则（注入页面的函数必须自包含），改这里时一起改。
+ */
+export function isSystemMessageType(type: string): boolean {
+  return /notification/.test(type) || /^(gp2|call_log|protocol|ciphertext|revoked|debug)$/.test(type)
+}

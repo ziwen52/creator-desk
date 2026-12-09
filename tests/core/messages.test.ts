@@ -6,6 +6,7 @@ import { openDatabase } from '../../src/core/db'
 import {
   createMessageSync,
   getMessageByWaId,
+  isSystemMessageType,
   listConversations,
   listMessages,
   phoneLookupAttempts,
@@ -87,6 +88,23 @@ describe('消息入库', () => {
     expect(recordSent(db, clock, { result, phone: PHONE, text: '开场白', outboxTaskId: 1 })).toBe('inserted')
     await flush()
     expect(getMessageByWaId(db, result.id)).toMatchObject({ source: 'app', capturedBy: 'send', outboxTaskId: 1 })
+    expect(count(db)).toBe(1)
+  })
+
+  it('系统提示类消息不入库（实时和补抓都一样）', async () => {
+    const { db, conn, clock, sync } = setup()
+    upsertCreator(db, clock, PHONE)
+    conn.addContact(PHONE)
+    const base = { chatId: `${PHONE}@c.us`, phone: PHONE, direction: 'in' as const, at: 1, text: '', mediaFileName: null }
+    conn.emit({ ...base, id: 'S1', type: 'e2e_notification' })
+    conn.emit({ ...base, id: 'S2', type: 'notification_template' })
+    conn.emit({ ...base, id: 'S3', type: 'gp2' })
+    conn.emit({ ...base, id: 'R1', type: 'image' })
+    expect(count(db)).toBe(1)
+    expect(isSystemMessageType('call_log')).toBe(true)
+    expect(isSystemMessageType('chat')).toBe(false)
+    expect(isSystemMessageType('ptt')).toBe(false)
+    await sync.catchUp()
     expect(count(db)).toBe(1)
   })
 

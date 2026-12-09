@@ -130,6 +130,19 @@ describe('页面桥', () => {
     expect(h.events('message')).toEqual([])
   })
 
+  it('系统提示（加密提示、商家提示等）不转发，单独计数', async () => {
+    const h = makeHost()
+    // 实测：新开对话时 WhatsApp 会插入 e2e_notification 和 notification_template 两条
+    h.fire('chat.new_message', { id: { _serialized: 's1', fromMe: false, remote: LID }, t: 1, type: 'e2e_notification', body: '' })
+    h.fire('chat.new_message', { id: { _serialized: 's2', fromMe: false, remote: LID }, t: 1, type: 'notification_template', body: '' })
+    h.fire('chat.new_message', { id: { _serialized: 'r1', fromMe: false, remote: LID }, t: 2, type: 'image', caption: '' })
+    h.fire('chat.new_message', { id: { _serialized: 'r2', fromMe: false, remote: LID }, t: 3, type: 'chat', body: 'Hello' })
+    await h.flush()
+    expect((h.events('message') as { id: string }[]).map((m) => m.id).sort()).toEqual(['r1', 'r2'])
+    const status = (await h.request('status'))['result'] as { events: Record<string, { count: number; system: number }> }
+    expect(status.events['chat.new_message']).toMatchObject({ count: 4, system: 2 })
+  })
+
   it('连接状态变化时推送 stream 事件', () => {
     const h = makeHost()
     h.fire('conn.stream_mode_changed', 'TOS_BLOCK')

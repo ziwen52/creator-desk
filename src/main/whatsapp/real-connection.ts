@@ -33,7 +33,7 @@ const streamSchema = z.object({
   info: z.string().nullable(),
   authenticated: z.boolean().nullable()
 })
-const eventStatSchema = z.object({ count: z.number(), lastAt: z.number().nullable(), fromMe: z.number().optional() })
+const eventStatSchema = z.object({ count: z.number(), lastAt: z.number().nullable(), fromMe: z.number().optional(), system: z.number().optional() })
 export const bridgeStatusSchema = z.object({
   ready: z.boolean(),
   version: z.string().nullable(),

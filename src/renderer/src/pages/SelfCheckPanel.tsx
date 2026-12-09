@@ -100,6 +100,7 @@ export function SelfCheckPanel(): React.JSX.Element {
                     <td>
                       {e.count}
                       {e.fromMe !== undefined ? `（其中自己发出 ${e.fromMe}）` : ''}
+                      {e.system !== undefined ? `（系统提示 ${e.system}，不入库）` : ''}
                     </td>
                     <td>{e.lastAt ? new Date(e.lastAt).toLocaleTimeString('zh-CN', { hour12: false }) : '—'}</td>
                   </tr>

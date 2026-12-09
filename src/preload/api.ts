@@ -49,6 +49,8 @@ export interface EventStat {
   lastAt: number | null
   /** 只对 chat.new_message：其中自己发出的条数 */
   fromMe?: number
+  /** 只对 chat.new_message：其中系统提示（不入库）的条数 */
+  system?: number
 }
 
 /** 「连接自检」结果。 */
