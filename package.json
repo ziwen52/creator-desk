@@ -37,6 +37,8 @@
   "dependencies": {
     "better-sqlite3": "^13.2.0",
     "electron-updater": "^6.8.11",
+    "mammoth": "^1.13.1",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^4.6.7"
   },
   "devDependencies": {

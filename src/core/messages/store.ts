@@ -209,3 +209,9 @@ export function phoneLookupAttempts(db: Db, chatId: string): number {
   }
   return row.n ?? 0
 }
+
+/** 这个号码最近一条对方发来的消息的时间；没有返回 null。 */
+export function lastIncomingAt(db: Db, phone: string): number | null {
+  const row = db.prepare(`SELECT MAX(sent_at) AS at FROM messages WHERE phone = ? AND direction = 'in'`).get(phone) as { at: number | null }
+  return row.at
+}

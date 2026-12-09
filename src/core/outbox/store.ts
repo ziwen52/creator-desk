@@ -1,0 +1,216 @@
+import { z } from 'zod'
+import type { Clock } from '../clock'
+import type { Db } from '../db'
+
+export const TASK_STATUSES = ['pending', 'sending', 'sent', 'failed', 'cancelled'] as const
+export type TaskStatus = (typeof TASK_STATUSES)[number]
+export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
+  pending: '待发',
+  sending: '发送中',
+  sent: '已发',
+  failed: '失败',
+  cancelled: '已取消'
+}
+export type TaskKind = 'open' | 'follow' | 'other'
+export type SendMode = 'auto' | 'manual'
+
+export interface OutboxTask {
+  id: number
+  /** 唯一编号，如 open:12、follow:12:2 */
+  key: string
+  kind: TaskKind
+  creatorId: number | null
+  phone: string
+  scheduledAt: number
+  body: string
+  /** 图片文件名（数据目录 images/ 下） */
+  images: string[]
+  templateId: number | null
+  /** 来源，如「开场白」「手动」 */
+  source: string
+  mode: SendMode
+  status: TaskStatus
+  attempts: number
+  partsSent: number
+  reason: string | null
+  nextTryAt: number | null
+  sendingAt: number | null
+  sentAt: number | null
+  createdAt: number
+  updatedAt: number
+}
+
+interface TaskRow {
+  id: number
+  task_key: string
+  kind: TaskKind
+  creator_id: number | null
+  phone: string
+  scheduled_at: number
+  body: string
+  images: string
+  template_id: number | null
+  source: string
+  mode: SendMode
+  status: TaskStatus
+  attempts: number
+  parts_sent: number
+  reason: string | null
+  next_try_at: number | null
+  sending_at: number | null
+  sent_at: number | null
+  created_at: number
+  updated_at: number
+}
+
+const toTask = (r: TaskRow): OutboxTask => ({
+  id: r.id,
+  key: r.task_key,
+  kind: r.kind,
+  creatorId: r.creator_id,
+  phone: r.phone,
+  scheduledAt: r.scheduled_at,
+  body: r.body,
+  images: (JSON.parse(r.images) as unknown[]).map(String),
+  templateId: r.template_id,
+  source: r.source,
+  mode: r.mode,
+  status: r.status,
+  attempts: r.attempts,
+  partsSent: r.parts_sent,
+  reason: r.reason,
+  nextTryAt: r.next_try_at,
+  sendingAt: r.sending_at,
+  sentAt: r.sent_at,
+  createdAt: r.created_at,
+  updatedAt: r.updated_at
+})
+
+export const kindOfKey = (key: string): TaskKind => (key.startsWith('open:') ? 'open' : key.startsWith('follow:') ? 'follow' : 'other')
+
+export const newTaskSchema = z.object({
+  key: z.string().min(1).max(200),
+  creatorId: z.number().int().nullable().default(null),
+  phone: z.string().regex(/^\d{7,15}$/),
+  scheduledAt: z.number().int(),
+  body: z.string().max(5000),
+  images: z.array(z.string()).max(5).default([]),
+  templateId: z.number().int().nullable().default(null),
+  source: z.string().min(1).max(40),
+  mode: z.enum(['auto', 'manual']).default('auto')
+})
+export type NewTask = z.input<typeof newTaskSchema>
+
+/** 加入发件箱；编号已存在时直接忽略，返回 null。 */
+export function enqueue(db: Db, clock: Clock, input: NewTask): OutboxTask | null {
+  const t = newTaskSchema.parse(input)
+  if (!t.body.trim() && t.images.length === 0) throw new Error('消息内容为空')
+  const now = clock.now()
+  const res = db
+    .prepare(
+      `INSERT INTO outbox (task_key, kind, creator_id, phone, scheduled_at, body, images, template_id, source, mode, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?) ON CONFLICT(task_key) DO NOTHING`
+    )
+    .run(t.key, kindOfKey(t.key), t.creatorId, t.phone, t.scheduledAt, t.body, JSON.stringify(t.images), t.templateId, t.source, t.mode, now, now)
+  return res.changes > 0 ? getTask(db, Number(res.lastInsertRowid)) : null
+}
+
+export function getTask(db: Db, id: number): OutboxTask | null {
+  const row = db.prepare('SELECT * FROM outbox WHERE id = ?').get(id) as TaskRow | undefined
+  return row ? toTask(row) : null
+}
+
+export function getTaskByKey(db: Db, key: string): OutboxTask | null {
+  const row = db.prepare('SELECT * FROM outbox WHERE task_key = ?').get(key) as TaskRow | undefined
+  return row ? toTask(row) : null
+}
+
+export function listTasks(db: Db, filter: { statuses?: TaskStatus[]; limit?: number } = {}): OutboxTask[] {
+  const statuses = filter.statuses ?? []
+  const where = statuses.length ? `WHERE status IN (${statuses.map(() => '?').join(', ')})` : ''
+  const rows = db
+    .prepare(`SELECT * FROM outbox ${where} ORDER BY CASE status WHEN 'sending' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END, scheduled_at DESC, id DESC LIMIT ?`)
+    .all(...statuses, filter.limit ?? 1000) as TaskRow[]
+  return rows.map(toTask)
+}
+
+export function countByStatus(db: Db): Record<TaskStatus, number> {
+  const out: Record<TaskStatus, number> = { pending: 0, sending: 0, sent: 0, failed: 0, cancelled: 0 }
+  for (const r of db.prepare('SELECT status, COUNT(*) AS n FROM outbox GROUP BY status').all() as { status: TaskStatus; n: number }[]) {
+    out[r.status] = r.n
+  }
+  return out
+}
+
+/** 下一条到时间的待发任务（按计划时间先后） */
+export function nextDue(db: Db, now: number): OutboxTask | null {
+  const row = db
+    .prepare(
+      `SELECT * FROM outbox WHERE status = 'pending' AND scheduled_at <= ? AND (next_try_at IS NULL OR next_try_at <= ?)
+       ORDER BY scheduled_at, id LIMIT 1`
+    )
+    .get(now, now) as TaskRow | undefined
+  return row ? toTask(row) : null
+}
+
+export function tasksWithStatus(db: Db, status: TaskStatus): OutboxTask[] {
+  return (db.prepare('SELECT * FROM outbox WHERE status = ? ORDER BY id').all(status) as TaskRow[]).map(toTask)
+}
+
+/** 计划时间早于 before 的待发任务（过期判断用） */
+export function pendingBefore(db: Db, before: number): OutboxTask[] {
+  return (db.prepare(`SELECT * FROM outbox WHERE status = 'pending' AND scheduled_at < ? ORDER BY id`).all(before) as TaskRow[]).map(toTask)
+}
+
+type Patch = Partial<{
+  status: TaskStatus
+  attempts: number
+  partsSent: number
+  reason: string | null
+  nextTryAt: number | null
+  sendingAt: number | null
+  sentAt: number | null
+}>
+
+const COLS: Record<keyof Patch, string> = {
+  status: 'status',
+  attempts: 'attempts',
+  partsSent: 'parts_sent',
+  reason: 'reason',
+  nextTryAt: 'next_try_at',
+  sendingAt: 'sending_at',
+  sentAt: 'sent_at'
+}
+
+export function updateTask(db: Db, clock: Clock, id: number, patch: Patch): void {
+  const keys = Object.keys(patch) as (keyof Patch)[]
+  if (keys.length === 0) return
+  db.prepare(`UPDATE outbox SET ${keys.map((k) => `${COLS[k]} = ?`).join(', ')}, updated_at = ? WHERE id = ?`).run(
+    ...keys.map((k) => patch[k] ?? null),
+    clock.now(),
+    id
+  )
+}
+
+/** 取消还没发的任务（待发 / 发送中），返回是否取消了。 */
+export function cancelTask(db: Db, clock: Clock, id: number, reason: string): boolean {
+  const res = db
+    .prepare(`UPDATE outbox SET status = 'cancelled', reason = ?, next_try_at = NULL, updated_at = ? WHERE id = ? AND status IN ('pending', 'sending')`)
+    .run(reason, clock.now(), id)
+  return res.changes > 0
+}
+
+/**
+ * 把失败 / 已取消的任务重新排队：立即发送；计划时间和创建时间都改成现在
+ * （过期从现在算；「对方在任务创建后回复过」也从现在算，因为是我确认要重发的）。
+ */
+export function requeueTask(db: Db, clock: Clock, id: number): boolean {
+  const now = clock.now()
+  const res = db
+    .prepare(
+      `UPDATE outbox SET status = 'pending', reason = NULL, attempts = 0, next_try_at = NULL, scheduled_at = ?, created_at = ?, updated_at = ?
+       WHERE id = ? AND status IN ('failed', 'cancelled')`
+    )
+    .run(now, now, now, id)
+  return res.changes > 0
+}
