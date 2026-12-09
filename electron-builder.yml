@@ -1,0 +1,38 @@
+appId: com.creatordesk.app
+productName: Creator Desk
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**
+  - package.json
+  - resources/**
+  - '!**/*.map'
+  # better-sqlite3 的 C 源码和其他平台的预编译二进制不需要打进 Windows 安装包
+  - '!node_modules/better-sqlite3/{deps,src}/**'
+  - '!node_modules/better-sqlite3/prebuilds/{darwin,linux}*'
+  - '!node_modules/better-sqlite3/lib/{darwin,linux}*'
+asarUnpack:
+  - '**/*.node'
+# better-sqlite3 >= 12 自带 N-API 预编译二进制，Node 与 Electron 通用，无需按 Electron 重新编译。
+# 若将来换成非 N-API 的原生模块，改为 true 并安装 VS Build Tools（见 README）。
+npmRebuild: false
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.png
+  artifactName: ${productName}-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: Creator Desk
+# 发布到当前 GitHub 仓库的 Release（CI 中用 GITHUB_TOKEN 上传，令牌不会打进应用）。
+publish:
+  provider: github
+  owner: ziwen52
+  repo: creator-desk
+  private: true
+  releaseType: release

@@ -1,0 +1,31 @@
+import { useEffect, useState } from 'react'
+import type { AppInfo } from '../../../preload/api'
+
+export function SettingsPage(): React.JSX.Element {
+  const [info, setInfo] = useState<AppInfo | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    window.api.app
+      .info()
+      .then(setInfo)
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+  }, [])
+
+  if (error) return <p className="error">读取应用信息失败：{error}</p>
+  if (!info) return <p className="muted">加载中…</p>
+  return (
+    <dl className="info">
+      <dt>版本</dt>
+      <dd>{info.version}</dd>
+      <dt>运行模式</dt>
+      <dd>{info.isDev ? '开发模式（数据在 dev-data/）' : '正式版'}</dd>
+      <dt>数据目录</dt>
+      <dd>{info.dataDir}</dd>
+      <dt>数据库</dt>
+      <dd>{info.dbFile}</dd>
+      <dt>数据库版本</dt>
+      <dd>{info.schemaVersion}</dd>
+    </dl>
+  )
+}
