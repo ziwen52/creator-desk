@@ -35,4 +35,5 @@ publish:
   owner: ziwen52
   repo: creator-desk
   private: true
-  releaseType: release
+  # 上传到 CI 预先建好的草稿 Release，文件齐全后由 CI 改为正式发布（见 .github/workflows/release.yml）
+  releaseType: draft

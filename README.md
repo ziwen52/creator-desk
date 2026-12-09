@@ -45,7 +45,7 @@ npm run package
 
 - 会先清空 `release/`（只保留最新一版），然后类型检查、编译，并生成 NSIS 安装包 `release/Creator Desk-Setup-<版本>.exe`。
 - 本地打的包没有代码签名，运行时 Windows SmartScreen 会提示，选「更多信息 → 仍要运行」。
-- 发布：修改 `package.json` 的 `version` 并更新 `CHANGELOG.md`，然后推送 `vX.Y.Z` 标签，GitHub Actions 会自动打包并发布到 Release。
+- 发布：修改 `package.json` 的 `version` 并更新 `CHANGELOG.md`，然后推送 `vX.Y.Z` 标签，GitHub Actions 会自动打包并发布到 Release：先检查标签与版本一致，再建草稿 Release、上传安装包、检查文件齐全后正式发布。
 - 自动更新（electron-updater + GitHub Releases）已接好，但**默认关闭**：仓库是私有的，应用里也不打包任何令牌。以后要开启，需要先把发布仓库改为公开，再把设置项 `updates.enabled` 设为 `true`。
 
 ## 清理命令

@@ -2,6 +2,11 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [未发布]
+
+### 修复
+- 发布流程：electron-builder 同时上传多个文件时会建出两个同名 Release（安装包和 `.blockmap` 分开）。现在 CI 先建草稿 Release，electron-builder 只往里上传，检查只有一个 Release 且安装包、`.blockmap`、`latest.yml` 齐全后再正式发布；并检查标签与 `package.json` 版本一致。已手动把 v0.1.0、v0.2.0 的重复 Release 合并为一个。
+
 ## [0.2.0] - 2026-12-09 — M1 连接 WhatsApp + 消息中心
 
 ### 新增
