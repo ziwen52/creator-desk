@@ -1,0 +1,18 @@
+# 第三方软件声明
+
+Creator Desk 随附以下第三方软件，它们各自适用自己的许可证。文件存放在 `vendor/` 目录，版本、来源和 SHA-256 见 [vendor/README.md](vendor/README.md)。
+通过 npm 安装的依赖（Electron、React、better-sqlite3、zod 等）的许可证随各自的包分发。
+
+## WPPConnect/WA-JS
+
+- 文件：`vendor/wppconnect-wa.js`（npm 包 `@wppconnect/wa-js` 4.8.6 的 `dist/wppconnect-wa.js`，未修改）
+- SHA-256：`7083613c1b5da452b13952ab9a3ca2479a737e447f3348d5e801326f890c42db`
+- 项目：https://github.com/wppconnect-team/wa-js
+- 版权：Copyright 2021 WPPConnect Team
+- 许可证：Apache License 2.0，全文见 `vendor/wppconnect-wa.LICENSE`
+- 该文件内打包的其他开源组件的版权与许可声明见 `vendor/wppconnect-wa.js.LICENSE.txt`
+- 用途：注入 WhatsApp Web 页面，提供收发消息、读取聊天记录、号码检查等接口。注入前通过 `WPPConfig` 关闭了它默认开启的 Google Analytics 统计上报和第三方链接预览服务器。
+
+---
+
+WhatsApp 是 WhatsApp LLC / Meta Platforms, Inc. 的商标。本应用与 WhatsApp、Meta、WPPConnect 均无关联，也未获得其认可。

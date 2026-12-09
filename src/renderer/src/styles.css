@@ -18,10 +18,57 @@ body { margin: 0; }
 .nav-item:hover { background: rgba(255, 255, 255, 0.08); }
 .nav-item.active { background: #1f8a70; color: #fff; }
 .nav-item:focus-visible { outline: 2px solid #8fd3c1; outline-offset: 1px; }
-.content { flex: 1; padding: 24px 32px; overflow: auto; }
+.content { flex: 1; min-width: 0; padding: 24px 32px; overflow: auto; display: flex; flex-direction: column; }
 .content h1 { margin: 0 0 16px; font-size: 20px; font-weight: 600; }
 .muted { color: #646970; }
 .error { color: #b32d2e; }
 .info { display: grid; grid-template-columns: 120px 1fr; gap: 8px 16px; font-size: 14px; }
 .info dt { color: #646970; }
 .info dd { margin: 0; word-break: break-all; }
+.wa-host { flex: 1; min-height: 0; border: 1px solid #dcdcde; background: #fff; }
+.wa-host p { padding: 16px; margin: 0; }
+.self-check { margin-top: 32px; }
+.self-check h2 { font-size: 16px; font-weight: 600; margin: 0 0 12px; }
+.self-check .info { margin-top: 16px; }
+.button {
+  border: 0; border-radius: 6px; padding: 8px 16px; font-size: 14px; cursor: pointer;
+  background: #1f8a70; color: #fff;
+}
+.button:disabled { opacity: 0.6; cursor: default; }
+.button:focus-visible { outline: 2px solid #8fd3c1; outline-offset: 1px; }
+.result-json { width: 100%; min-height: 240px; font-family: Consolas, monospace; font-size: 12px; }
+.conn-status { margin-top: auto; padding: 10px 12px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+.conn-status .dot { width: 8px; height: 8px; border-radius: 50%; background: #8c8f94; flex-shrink: 0; }
+.conn-connected .dot { background: #3ecf8e; }
+.conn-logging_in .dot { background: #f0b849; }
+.conn-logged_out .dot, .conn-disconnected .dot { background: #f86368; }
+.conn-banned .dot, .conn-unavailable .dot { background: #ff2b2b; box-shadow: 0 0 0 3px rgba(255, 43, 43, 0.35); }
+.banner { margin: 0 0 16px; padding: 10px 14px; border-radius: 6px; background: #fcf0e3; color: #6b3d00; border: 1px solid #f0c38b; font-size: 14px; }
+.banner-severe { background: #b32d2e; color: #fff; border-color: #8a1f20; font-weight: 600; }
+.banner-detail { font-weight: 400; margin-left: 4px; }
+.conversations { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.toolbar { display: flex; align-items: center; gap: 12px; font-size: 13px; }
+.split { flex: 1; min-height: 0; display: flex; border: 1px solid #dcdcde; background: #fff; }
+.contact-list { list-style: none; margin: 0; padding: 0; width: 280px; flex-shrink: 0; overflow: auto; border-right: 1px solid #dcdcde; }
+.contact-list .empty { padding: 16px; }
+.contact { width: 100%; text-align: left; border: 0; border-bottom: 1px solid #f0f0f1; background: transparent; padding: 10px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; font: inherit; color: inherit; }
+.contact:hover { background: #f6f7f7; }
+.contact.active { background: #e7f4f0; }
+.contact:focus-visible { outline: 2px solid #1f8a70; outline-offset: -2px; }
+.contact-name { font-weight: 600; font-size: 14px; word-break: break-all; }
+.contact-last { font-size: 13px; color: #50575e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.contact-meta { font-size: 12px; color: #646970; }
+.chat { flex: 1; min-width: 0; overflow: auto; padding: 16px; background: #f6f7f7; }
+.chat-title { font-size: 15px; margin: 0 0 12px; word-break: break-all; }
+.chat-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.bubble { max-width: 70%; padding: 8px 10px; border-radius: 8px; background: #fff; border: 1px solid #dcdcde; font-size: 14px; }
+.bubble.out { align-self: flex-end; background: #e7f4f0; border-color: #b8e0d3; }
+.bubble-meta { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; color: #50575e; margin-bottom: 4px; }
+.bubble-text { white-space: pre-wrap; word-break: break-word; }
+.source { padding: 0 6px; border-radius: 4px; font-weight: 600; }
+.source-incoming { background: #e5eefb; color: #1d4f91; }
+.source-app { background: #d8f0e6; color: #12573f; }
+.source-manual { background: #fcefd9; color: #7a4b00; }
+.event-table { margin-top: 16px; border-collapse: collapse; font-size: 13px; }
+.event-table caption { text-align: left; font-weight: 600; margin-bottom: 6px; }
+.event-table th, .event-table td { border: 1px solid #dcdcde; padding: 4px 10px; text-align: left; }

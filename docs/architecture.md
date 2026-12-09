@@ -1,4 +1,4 @@
-# 架构说明（M0）
+# 架构说明
 
 ## 进程划分
 
@@ -59,3 +59,26 @@
 better-sqlite3 13 自带 N-API 预编译二进制（ABI 稳定），Node 和 Electron 都能直接加载，因此不需要按 Electron 版本重新编译，也不需要安装 Visual Studio。
 测试通过 `scripts/test.mjs` 在 Electron 自带的 Node（`ELECTRON_RUN_AS_NODE=1`）中运行，验证的就是正式运行时加载的同一个二进制。
 如果以后引入非 N-API 的原生模块：把 `electron-builder.yml` 的 `npmRebuild` 改成 `true`，安装 VS Build Tools，并运行 `npm run rebuild:native`。
+
+## WhatsApp 连接（M1）
+
+```
+主窗口
+ ├─ 界面（React）
+ └─ WhatsApp 视图 WebContentsView（session: persist:whatsapp，UA = 同内核版本的普通 Chrome）
+      ├─ 主世界：WPPConfig → vendor/wppconnect-wa.js → 页面桥（src/main/whatsapp/page-bridge.ts）
+      └─ 隔离世界：preload（src/preload/whatsapp.ts）只在 postMessage 和 ipc 之间转发带固定标识的消息
+主进程
+ ├─ BridgeClient：给页面桥发请求、收事件（zod 校验）
+ ├─ RealConnection：实现 core 的 Connection 接口，状态由 deriveStatus 推导
+ └─ messaging.ts：装配 RealConnection + messages 的同步（实时入库、补抓）
+```
+
+- **连接接口**：`src/core/connection` 定义 `Connection`（status / sendText / sendImage / getMessages / checkNumber / resolvePhone / onIncoming / onOutgoing / onStatus），`FakeConnection` 供测试。发送函数只允许 outbox 调用（`tests/core/boundaries.test.ts` 检查）。
+- **messages 不引用 connection**：core 里只有 outbox 能 import connection，所以 messages 声明了自己的只读接口 `MessageFeed`（结构与 Connection 兼容，不含发送函数），由主进程把真实连接传进去。
+- **连接状态**：未登录 / 登录中 / 已连接 / 断开 / 被封禁 / 不可用。`TOS_BLOCK`、`SMB_TOS_BLOCK` → 被封禁；启动自检缺少要用的 WPP 函数或事件 → 不可用，界面顶部红色提示。
+- **启动自检**：WPP 就绪后页面桥检查 `BRIDGE_REQUIREMENTS`（`src/main/whatsapp/config.ts`）里的函数是否存在、事件是否订阅成功；设置页「连接自检」显示同样的结果和各事件的实际触发次数。
+- **消息入库**：`chat.new_message` 对方发来的和自己发出的都会触发。自己发出的先记为「手动」，发件箱拿到发送结果后调用 `recordSent` 改为「应用发送」（两者先后顺序不定，都能正确归类）。用 WhatsApp 消息 ID 去重。
+- **LID**：只拿到 LID（`xxx@lid`）时，`chat_id` 存原始标识，`phone` 先为空，用 `WPP.contact.getPnLidEntry` 换算；失败记入 `phone_lookup_attempts`，补抓时再试，消息不丢。
+- **补抓**：连接变为「已连接」时和每 30 分钟，对达人表里的号码和已有消息记录的号码各拉取最近 50 条。
+- **隐私**：注入前写入 `WPPConfig` 关闭 wa-js 的 Google Analytics 上报和第三方链接预览；发文字时关闭链接预览和自动已读；日志不记录消息内容和号码。

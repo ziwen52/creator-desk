@@ -5,7 +5,16 @@
 export const IPC = {
   appInfo: 'app:info',
   settingsGet: 'settings:get',
-  settingsSet: 'settings:set'
+  settingsSet: 'settings:set',
+  whatsappSetBounds: 'whatsapp:setBounds',
+  connectionStatus: 'connection:status',
+  connectionSelfCheck: 'connection:selfCheck',
+  messagesConversations: 'messages:conversations',
+  messagesList: 'messages:list',
+  messagesCatchUp: 'messages:catchUp',
+  /** 主进程 → 界面的推送 */
+  evtConnectionStatus: 'evt:connection:status',
+  evtMessagesChanged: 'evt:messages:changed'
 } as const
 
 export interface AppInfo {
@@ -16,6 +25,99 @@ export interface AppInfo {
   schemaVersion: number
 }
 
+/** WhatsApp 区域在窗口里的位置（CSS 像素，整数）；null = 隐藏。 */
+export interface ViewBounds {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/** 与 core/connection 的 ConnectionStatus 一致 */
+export type ConnectionStatusName = 'logged_out' | 'logging_in' | 'connected' | 'disconnected' | 'banned' | 'unavailable'
+
+export interface ConnectionStatusView {
+  status: ConnectionStatusName
+  label: string
+  detail: string | null
+}
+
+export interface EventStat {
+  name: string
+  /** 本次页面加载以来触发次数 */
+  count: number
+  lastAt: number | null
+  /** 只对 chat.new_message：其中自己发出的条数 */
+  fromMe?: number
+  /** 只对 chat.new_message：其中系统提示（不入库）的条数 */
+  system?: number
+}
+
+/** 「连接自检」结果。 */
+export interface ConnectionSelfCheck {
+  checkedAt: number
+  status: ConnectionStatusView
+  userAgent: string
+  electronChrome: string
+  wajs: { version: string; sha256: string; hashOk: boolean }
+  /** 注入前已写入 WPPConfig 关闭 wa-js 的统计上报和第三方链接预览 */
+  analyticsDisabled: boolean
+  page: { state: 'not-created' | 'loading' | 'loaded' | 'failed'; url: string; title: string; error: string | null }
+  injected: boolean
+  injectError: string | null
+  readyAfterMs: number | null
+  wppReady: boolean
+  wppVersion: string | null
+  loggedIn: boolean | null
+  streamMode: string | null
+  streamInfo: string | null
+  /** 启动自检缺少的函数 / 事件；null = 还没检查（WPP 未就绪） */
+  missing: string[] | null
+  required: { functions: string[]; events: string[] }
+  events: EventStat[]
+  chatFunctions: string[]
+  contactFunctions: string[]
+  probeError: string | null
+}
+
+export type MessageSourceName = 'incoming' | 'app' | 'manual'
+
+export interface ConversationView {
+  key: string
+  phone: string | null
+  chatId: string
+  name: string | null
+  lastAt: number
+  lastBody: string
+  lastDirection: 'in' | 'out'
+  count: number
+}
+
+export interface MessageView {
+  id: number
+  waId: string
+  chatId: string
+  phone: string | null
+  direction: 'in' | 'out'
+  sentAt: number
+  type: string
+  body: string
+  mediaFileName: string | null
+  source: MessageSourceName
+  templateId: number | null
+  outboxTaskId: number | null
+  capturedBy: 'live' | 'catchup' | 'send'
+}
+
+export interface CatchUpView {
+  skipped: boolean
+  phones: number
+  inserted: number
+  errors: { phone: string; message: string }[]
+  phonesResolved: number
+  phonesUnresolved: number
+}
+
 export interface CreatorDeskApi {
   app: {
     info(): Promise<AppInfo>
@@ -23,5 +125,20 @@ export interface CreatorDeskApi {
   settings: {
     get(key: string): Promise<unknown>
     set(key: string, value: unknown): Promise<void>
+  }
+  whatsapp: {
+    setBounds(bounds: ViewBounds | null): Promise<void>
+  }
+  connection: {
+    status(): Promise<ConnectionStatusView>
+    selfCheck(): Promise<ConnectionSelfCheck>
+    /** 订阅状态变化，返回取消订阅函数 */
+    onStatus(cb: (status: ConnectionStatusView) => void): () => void
+  }
+  messages: {
+    conversations(): Promise<ConversationView[]>
+    list(key: string): Promise<MessageView[]>
+    catchUp(): Promise<CatchUpView>
+    onChanged(cb: () => void): () => void
   }
 }

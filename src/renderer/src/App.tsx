@@ -1,10 +1,22 @@
 import { useState } from 'react'
 import { PAGES, type PageId } from './pages'
+import { useConnectionStatus } from './useConnectionStatus'
+
+/** 需要醒目提示的状态 */
+const ALERTS: Record<string, string> = {
+  unavailable: 'WhatsApp 连接不可用：启动自检发现缺少要用的功能，暂时不能收发消息。请到「设置 → 连接自检」查看缺少什么。',
+  banned: 'WhatsApp 账号被封禁，已停止收发消息。',
+  logged_out: 'WhatsApp 未登录：请到「WhatsApp」页扫码登录。',
+  disconnected: 'WhatsApp 连接已断开。'
+}
 
 export function App(): React.JSX.Element {
-  const [current, setCurrent] = useState<PageId>('creators')
+  const [current, setCurrent] = useState<PageId>('whatsapp')
+  const status = useConnectionStatus()
   const page = PAGES.find((p) => p.id === current) ?? PAGES[0]!
   const Page = page.component
+  const alert = status ? ALERTS[status.status] : undefined
+  const severe = status?.status === 'unavailable' || status?.status === 'banned'
 
   return (
     <div className="layout">
@@ -21,8 +33,18 @@ export function App(): React.JSX.Element {
             {p.label}
           </button>
         ))}
+        <div className={`conn-status conn-${status?.status ?? 'unknown'}`} role="status" title={status?.detail ?? undefined}>
+          <span className="dot" aria-hidden="true" />
+          WhatsApp：{status?.label ?? '…'}
+        </div>
       </nav>
       <main className="content">
+        {alert && (
+          <div className={severe ? 'banner banner-severe' : 'banner'} role="alert">
+            {alert}
+            {status?.detail ? <span className="banner-detail">（{status.detail}）</span> : null}
+          </div>
+        )}
         <h1>{page.label}</h1>
         <Page />
       </main>
