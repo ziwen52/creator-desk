@@ -20,8 +20,37 @@ jobs:
       - run: npm ci
       - run: npm run check:secrets
       - run: npm test
-      - name: 打包并发布到 GitHub Release
+      - name: 检查标签与 package.json 版本一致
+        # electron-builder 按 package.json 的版本命名安装包和 Release；两者不一致就不发布
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ("v$version" -ne $env:GITHUB_REF_NAME) {
+            Write-Error "标签 $env:GITHUB_REF_NAME 与 package.json 版本 $version 不一致"
+            exit 1
+          }
+      - name: 先建草稿 Release
+        # electron-builder 同时上传多个文件时，若 Release 不存在，每个上传都会各建一个，
+        # 结果出现两个同名 Release（v0.1.0、v0.2.0 都发生过）。先建好草稿，它就只往这一个里上传。
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          gh release create $env:GITHUB_REF_NAME --draft --verify-tag --title $version --notes "见 CHANGELOG.md"
+      - name: 打包并上传到草稿 Release
         # GH_TOKEN 只在 CI 构建时用于上传安装包，不会被打包进应用。
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run release
+      - name: 检查文件齐全后正式发布
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $releases = gh api "repos/$env:GITHUB_REPOSITORY/releases" | ConvertFrom-Json
+          $matched = @($releases | Where-Object { $_.tag_name -eq $env:GITHUB_REF_NAME })
+          if ($matched.Count -ne 1) { Write-Error "标签 $env:GITHUB_REF_NAME 有 $($matched.Count) 个 Release，应为 1 个"; exit 1 }
+          $names = @($matched[0].assets | ForEach-Object { $_.name })
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          foreach ($want in @("Creator-Desk-Setup-$version.exe", "Creator-Desk-Setup-$version.exe.blockmap", 'latest.yml')) {
+            if ($names -notcontains $want) { Write-Error "缺少 $want（现有：$($names -join ', ')）"; exit 1 }
+          }
+          gh release edit $env:GITHUB_REF_NAME --draft=false --latest
