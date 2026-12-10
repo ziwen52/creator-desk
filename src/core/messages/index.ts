@@ -1,6 +1,7 @@
 /** messages：消息记录（收到的和发出的），messages 表归本模块所有。 */
 export {
   getMessageByWaId,
+  lastIncomingAt,
   listConversations,
   listMessages,
   phoneLookupAttempts,

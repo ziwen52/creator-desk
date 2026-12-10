@@ -1,2 +1,65 @@
-/** outbox：发件箱。全应用唯一可以调用 connection 发送函数的模块；其他模块要发消息只能往这里加任务。 */
-export {}
+/** outbox：发件箱。全应用唯一可以调用 connection 发送函数的模块；其他模块要发消息只能往这里加任务。outbox 表归本模块所有。 */
+import { emergencyStop, isStopped } from '../safety'
+import { createSender, type Sender, type SenderOptions } from './sender'
+
+export {
+  cancelTask,
+  countByStatus,
+  enqueue,
+  getTask,
+  getTaskByKey,
+  kindOfKey,
+  listTasks,
+  newTaskSchema,
+  requeueTask,
+  TASK_STATUS_LABELS,
+  TASK_STATUSES,
+  type NewTask,
+  type OutboxTask,
+  type SendMode,
+  type TaskKind,
+  type TaskStatus
+} from './store'
+export { EXPIRE_AFTER_MS, MAX_ATTEMPTS, type Notice, type SenderOptions, type TickOutcome, type TickResult } from './sender'
+export { matchSentParts, partsOf, type Part } from './parts'
+export { enqueueOpeners, type OpenerResult } from './openers'
+export {
+  DEFAULT_NAME_KEY,
+  DEFAULT_OUTBOX_SETTINGS,
+  getOutboxSettings,
+  MAX_EXPIRE_HOURS,
+  outboxSettingsProblems,
+  saveOutboxSettings,
+  type OutboxSettings
+} from './settings'
+export { estimateNextSend, type NextSend } from './estimate'
+
+export interface Outbox extends Sender {
+  /** 订阅连接事件：自己发出的消息（完成人工确认）、被封禁（急停）、连上后核对发送中的任务。 */
+  start(): void
+  stop(): void
+}
+
+export function createOutbox(opts: SenderOptions): Outbox {
+  const sender = createSender(opts)
+  const unsubscribers: (() => void)[] = []
+  return {
+    ...sender,
+    start() {
+      if (unsubscribers.length > 0) return
+      unsubscribers.push(
+        opts.connection.onOutgoing((msg) => void sender.completeManual(msg)),
+        opts.connection.onStatus((info) => {
+          if (info.status === 'banned' && !isStopped(opts.db)) {
+            emergencyStop(opts.db, opts.clock, 'WhatsApp 账号被封禁')
+            opts.notify?.({ level: 'error', title: '已急停：WhatsApp 账号被封禁', body: '发件箱已停止发送。' })
+            opts.onChange?.()
+          }
+        })
+      )
+    },
+    stop() {
+      while (unsubscribers.length > 0) unsubscribers.pop()!()
+    }
+  }
+}

@@ -2,6 +2,31 @@
  * 主进程 <-> 界面通信契约。只放类型和通道名常量（不 import electron），
  * preload、main、renderer 共用，保证三方类型一致。
  */
+import type {
+  BrandInputView,
+  BrandView,
+  CreatorFilterView,
+  CreatorPatchView,
+  CreatorsMeta,
+  CreatorView,
+  ImportedTemplateView,
+  ImportFieldName,
+  ImportPreviewView,
+  ImportSource,
+  ImportTable,
+  OpenerResultView,
+  OutboxStatusView,
+  OutboxTaskView,
+  SendSettingsPatch,
+  SendSettingsView,
+  SendModeName,
+  TaskStatusName,
+  TemplateInputView,
+  TemplatesMeta,
+  TemplateView
+} from './api-m2'
+export type * from './api-m2'
+
 export const IPC = {
   appInfo: 'app:info',
   settingsGet: 'settings:get',
@@ -12,10 +37,45 @@ export const IPC = {
   messagesConversations: 'messages:conversations',
   messagesList: 'messages:list',
   messagesCatchUp: 'messages:catchUp',
+  creatorsMeta: 'creators:meta',
+  creatorsList: 'creators:list',
+  creatorsUpdate: 'creators:update',
+  creatorsRemove: 'creators:remove',
+  creatorsImportParse: 'creators:importParse',
+  creatorsImportPreview: 'creators:importPreview',
+  creatorsImportApply: 'creators:importApply',
+  creatorsExportCsv: 'creators:exportCsv',
+  creatorsSendOpeners: 'creators:sendOpeners',
+  templatesList: 'templates:list',
+  templatesMeta: 'templates:meta',
+  templatesSave: 'templates:save',
+  templatesRemove: 'templates:remove',
+  templatesImportDoc: 'templates:importDoc',
+  templatesImportApply: 'templates:importApply',
+  brandsList: 'brands:list',
+  brandsSave: 'brands:save',
+  brandsRemove: 'brands:remove',
+  imagesSave: 'images:save',
+  imagesData: 'images:data',
+  outboxList: 'outbox:list',
+  outboxStatus: 'outbox:status',
+  outboxCancel: 'outbox:cancel',
+  outboxRetry: 'outbox:retry',
+  outboxManualDone: 'outbox:manualDone',
+  outboxManualAbandon: 'outbox:manualAbandon',
+  safetyGet: 'safety:get',
+  safetySave: 'safety:save',
+  safetyStop: 'safety:stop',
+  safetyResume: 'safety:resume',
   /** 主进程 → 界面的推送 */
   evtConnectionStatus: 'evt:connection:status',
-  evtMessagesChanged: 'evt:messages:changed'
+  evtMessagesChanged: 'evt:messages:changed',
+  evtCreatorsChanged: 'evt:creators:changed',
+  evtOutboxChanged: 'evt:outbox:changed',
+  /** 让界面切到某一页（人工确认发送时切到 WhatsApp 页） */
+  evtNavigate: 'evt:navigate'
 } as const
+
 
 export interface AppInfo {
   version: string
@@ -141,4 +201,61 @@ export interface CreatorDeskApi {
     catchUp(): Promise<CatchUpView>
     onChanged(cb: () => void): () => void
   }
+  creators: {
+    meta(): Promise<CreatorsMeta>
+    list(filter: CreatorFilterView): Promise<CreatorView[]>
+    update(ids: number[], patch: CreatorPatchView): Promise<number>
+    remove(ids: number[]): Promise<number>
+    importParse(source: ImportSource): Promise<ImportTable>
+    importPreview(table: string[][], mapping: ImportFieldName[], defaultCountryCode: string): Promise<ImportPreviewView>
+    importApply(
+      table: string[][],
+      mapping: ImportFieldName[],
+      stageChoices: Record<number, string>,
+      defaultCountryCode: string
+    ): Promise<{ inserted: number; skipped: number }>
+    /** 弹出保存对话框；取消时返回 null */
+    exportCsv(filter: CreatorFilterView): Promise<string | null>
+    sendOpeners(ids: number[], mode: SendModeName): Promise<OpenerResultView>
+    onChanged(cb: () => void): () => void
+  }
+  templates: {
+    list(): Promise<TemplateView[]>
+    meta(): Promise<TemplatesMeta>
+    save(id: number | null, input: TemplateInputView): Promise<TemplateView>
+    remove(id: number): Promise<void>
+    importDoc(name: string, bytes: Uint8Array): Promise<{ items: ImportedTemplateView[]; ignored: number; messages: string[] }>
+    importApply(items: ImportedTemplateView[]): Promise<{ imported: number; failed: { name: string; reason: string }[] }>
+  }
+  brands: {
+    list(): Promise<BrandView[]>
+    save(id: number | null, input: BrandInputView): Promise<BrandView>
+    remove(id: number): Promise<void>
+  }
+  images: {
+    /** 保存图片，返回文件名 */
+    save(bytes: Uint8Array): Promise<string>
+    /** 图片 → data URI（预览用） */
+    data(name: string): Promise<string>
+  }
+  outbox: {
+    list(statuses: TaskStatusName[]): Promise<OutboxTaskView[]>
+    status(): Promise<OutboxStatusView>
+    cancel(id: number): Promise<boolean>
+    retry(id: number): Promise<boolean>
+    /** 人工确认：我已经在 WhatsApp 里发出了 */
+    manualDone(): Promise<boolean>
+    /** 人工确认：这条不发了 */
+    manualAbandon(): Promise<boolean>
+    onChanged(cb: () => void): () => void
+  }
+  safety: {
+    /** 「发送节奏与安全」：设置、当前状态、最近修改 */
+    get(): Promise<SendSettingsView>
+    /** 保存设置，立即生效；不合理时报错并且不保存 */
+    save(patch: SendSettingsPatch): Promise<SendSettingsView>
+    stop(): Promise<void>
+    resume(): Promise<void>
+  }
+  onNavigate(cb: (page: string) => void): () => void
 }

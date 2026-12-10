@@ -30,7 +30,52 @@ const api: CreatorDeskApi = {
     list: (key) => ipcRenderer.invoke(IPC.messagesList, key),
     catchUp: () => ipcRenderer.invoke(IPC.messagesCatchUp),
     onChanged: (cb) => listen<null>(IPC.evtMessagesChanged, () => cb())
-  }
+  },
+  creators: {
+    meta: () => ipcRenderer.invoke(IPC.creatorsMeta),
+    list: (filter) => ipcRenderer.invoke(IPC.creatorsList, filter),
+    update: (ids, patch) => ipcRenderer.invoke(IPC.creatorsUpdate, ids, patch),
+    remove: (ids) => ipcRenderer.invoke(IPC.creatorsRemove, ids),
+    importParse: (source) => ipcRenderer.invoke(IPC.creatorsImportParse, source),
+    importPreview: (table, mapping, code) => ipcRenderer.invoke(IPC.creatorsImportPreview, table, mapping, code),
+    importApply: (table, mapping, choices, code) => ipcRenderer.invoke(IPC.creatorsImportApply, table, mapping, choices, code),
+    exportCsv: (filter) => ipcRenderer.invoke(IPC.creatorsExportCsv, filter),
+    sendOpeners: (ids, mode) => ipcRenderer.invoke(IPC.creatorsSendOpeners, ids, mode),
+    onChanged: (cb) => listen<null>(IPC.evtCreatorsChanged, () => cb())
+  },
+  templates: {
+    list: () => ipcRenderer.invoke(IPC.templatesList),
+    meta: () => ipcRenderer.invoke(IPC.templatesMeta),
+    save: (id, input) => ipcRenderer.invoke(IPC.templatesSave, id, input),
+    remove: (id) => ipcRenderer.invoke(IPC.templatesRemove, id),
+    importDoc: (name, bytes) => ipcRenderer.invoke(IPC.templatesImportDoc, name, bytes),
+    importApply: (items) => ipcRenderer.invoke(IPC.templatesImportApply, items)
+  },
+  brands: {
+    list: () => ipcRenderer.invoke(IPC.brandsList),
+    save: (id, input) => ipcRenderer.invoke(IPC.brandsSave, id, input),
+    remove: (id) => ipcRenderer.invoke(IPC.brandsRemove, id)
+  },
+  images: {
+    save: (bytes) => ipcRenderer.invoke(IPC.imagesSave, bytes),
+    data: (name) => ipcRenderer.invoke(IPC.imagesData, name)
+  },
+  outbox: {
+    list: (statuses) => ipcRenderer.invoke(IPC.outboxList, statuses),
+    status: () => ipcRenderer.invoke(IPC.outboxStatus),
+    cancel: (id) => ipcRenderer.invoke(IPC.outboxCancel, id),
+    retry: (id) => ipcRenderer.invoke(IPC.outboxRetry, id),
+    manualDone: () => ipcRenderer.invoke(IPC.outboxManualDone),
+    manualAbandon: () => ipcRenderer.invoke(IPC.outboxManualAbandon),
+    onChanged: (cb) => listen<null>(IPC.evtOutboxChanged, () => cb())
+  },
+  safety: {
+    get: () => ipcRenderer.invoke(IPC.safetyGet),
+    save: (patch) => ipcRenderer.invoke(IPC.safetySave, patch),
+    stop: () => ipcRenderer.invoke(IPC.safetyStop),
+    resume: () => ipcRenderer.invoke(IPC.safetyResume)
+  },
+  onNavigate: (cb) => listen<string>(IPC.evtNavigate, cb)
 }
 
 contextBridge.exposeInMainWorld('api', api)

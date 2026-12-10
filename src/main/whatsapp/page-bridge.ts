@@ -241,6 +241,13 @@ export function installPageBridge(w: BridgeHost, tag: string, req: BridgeRequire
       })
       return { id: idString(r?.id), ack: Number(r?.ack ?? 0) }
     },
+    /** 人工确认发送：在 WhatsApp 里打开这个对话（不发送）。WPP.chat.openChatBottom 不在必需列表里，缺少时报错。 */
+    async openChat(p) {
+      const t = await target(String(p['phone']))
+      if (!t.exists) return { error: 'NOT_REGISTERED' }
+      await call('WPP.chat.openChatBottom', t.id)
+      return { ok: true }
+    },
     async getMessages(p) {
       const phone = String(p['phone'])
       const t = await target(phone)

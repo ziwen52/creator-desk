@@ -82,3 +82,24 @@ better-sqlite3 13 自带 N-API 预编译二进制（ABI 稳定），Node 和 Ele
 - **LID**：只拿到 LID（`xxx@lid`）时，`chat_id` 存原始标识，`phone` 先为空，用 `WPP.contact.getPnLidEntry` 换算；失败记入 `phone_lookup_attempts`，补抓时再试，消息不丢。
 - **补抓**：连接变为「已连接」时和每 30 分钟，对达人表里的号码和已有消息记录的号码各拉取最近 50 条。
 - **隐私**：注入前写入 `WPPConfig` 关闭 wa-js 的 Google Analytics 上报和第三方链接预览；发文字时关闭链接预览和自动已读；日志不记录消息内容和号码。
+
+## 达人、话术、发件箱、安全阀（M2）
+
+```
+「达人」页 ──发送开场白──▶ outbox.enqueueOpeners（templates 选话术、替换变量）──▶ outbox 表
+                                                                               │
+主进程 outbox-runner：每 5 秒 tick 一次（每次最多一条）                          ▼
+  急停 / 连接 → 核对「发送中」（崩溃恢复）→ 等人工确认 → 过期取消（72 小时）
+  → 下一条到时间的任务 → 实时检查（对方回复过、黑名单、人工接管、历史数据）
+  → safety.checkSend（急停、时间段、随机间隔、每日上限 / 预热 / 减半、每人上限）
+  → 开场白先 checkNumber → connection.sendText / sendImage → messages.recordSent → safety.recordSend
+```
+
+- **表的归属**：`creators` 归 creators；`templates`、`brands` 归 templates；`outbox` 归 outbox；`safety_log` 归 safety；安全阀设置和状态存在 settings 表（`safety.config`、`safety.state`），通过 db 的 `getSetting` / `setSetting` 读写。
+- **不重复发**：任务编号唯一；发之前先把状态写成「发送中」；任何「可能已经发出」（崩溃、`POSSIBLY_SENT`）都先用 `getMessages` 读聊天记录核对（`matchSentParts` 按顺序对文字 / 图片），对上了才算已发，没对上才重新排队。`parts_sent` 记录多部分任务发到哪一部分。
+- **人工确认模式**：发送器把任务标成「发送中」并调用主进程的 `presentManual`（页面桥 `openChat` 打开对话，`webContents.insertText` 填内容，同时复制到剪贴板），之后不再发下一条；收到这个号码自己发出的消息事件（或界面点「我已发送」）就记为已发。
+- **连接不正常**：发送器暂停，任务保持待发；被封禁时自动急停（托盘菜单和「发件箱」页可恢复）。
+- **「每天」**：按本地时间的自然日计算（`startOfLocalDay`）。
+- **发送设置**：安全阀参数存在 `safety.config`（safety 模块），发送模式默认值和过期时限存在 `outbox.settings`、默认称呼存在 `templates.defaultName`（outbox 模块）。都是每次用时重新读取，所以保存后立即生效。校验在 core（`safetyConfigProblems` / `outboxSettingsProblems`，不合理抛 `SettingsInvalidError`）；随机间隔最小值下限正式模式 30 秒、开发模式 5 秒，由主进程按 `app.isPackaged` 传入。每次修改写进 `settings_log`（db 模块）。
+- **图片**：话术 / 品牌图片按内容哈希存在 `<userData>/data/images/`，数据库只存文件名，读写都校验文件名。
+- **导入**：Excel 用 SheetJS（官方 CDN 的 0.20.3，不用 npm 上过时的 `xlsx`），.docx 用 mammoth，都在主进程本地解析；收件地址列不导入。
