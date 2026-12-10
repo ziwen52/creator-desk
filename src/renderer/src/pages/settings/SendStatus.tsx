@@ -10,26 +10,26 @@ export function SendStatus(props: { view: SendSettingsView; onStop: () => void; 
   return (
     <section className={s.state === 'stopped' ? 'safety safety-stopped' : 'safety'} aria-label="当前状态">
       <dl className="info status-grid">
-        <dt>安全阀</dt>
-        <dd>
+        <dt className="status-row-label">安全阀</dt>
+        <dd className="status-row">
           {s.state === 'normal' && <span className="tag tag-green">正常</span>}
           {s.state === 'throttled' && (
             <>
-              <span className="tag tag-amber">已降速</span> <span className="warn">{s.throttleReason}</span>
+              <span className="tag tag-amber">已降速</span>
+              <span className="warn">{s.throttleReason}</span>
             </>
           )}
           {s.state === 'stopped' && (
             <>
-              <span className="tag tag-red">已急停</span> {s.stopReason}
+              <span className="tag tag-red">已急停</span>
+              <span>{s.stopReason}</span>
             </>
           )}
-          <span className="status-actions">
-            {s.state === 'stopped' ? (
-              <button type="button" className="button" onClick={props.onResume}>恢复发送</button>
-            ) : (
-              <button type="button" className="button danger" onClick={props.onStop}>急停</button>
-            )}
-          </span>
+          {s.state === 'stopped' ? (
+            <button type="button" className="button" onClick={props.onResume}>恢复发送</button>
+          ) : (
+            <button type="button" className="button danger" onClick={props.onStop}>急停</button>
+          )}
         </dd>
         <dt>今日已发</dt>
         <dd>
