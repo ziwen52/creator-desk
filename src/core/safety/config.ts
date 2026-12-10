@@ -18,6 +18,8 @@ export const safetyConfigFields = z
     /** 允许发送的时间段（本地时间）；end 小于 start 表示跨午夜 */
     windowStart: hhmm,
     windowEnd: hhmm,
+    /** 全天可发送：打开后不按时间段拦截；开始 / 结束时间保留，关闭后恢复 */
+    windowAllDay: z.boolean(),
     /** 新号预热：开启后前 14 天的每日上限从 10 逐步升到 dailyLimit */
     warmupEnabled: z.boolean(),
     /** 预热开始日期（本地 0 点）；开启时没填就用今天 */
@@ -41,6 +43,7 @@ export const DEFAULT_SAFETY_CONFIG: SafetyConfig = {
   dailyLimit: 40,
   windowStart: '09:00',
   windowEnd: '20:00',
+  windowAllDay: false,
   warmupEnabled: false,
   warmupStartedAt: null,
   perCreatorDailyAuto: 3,
@@ -96,7 +99,9 @@ export function safetyConfigProblems(cfg: Record<keyof SafetyConfig, unknown>, n
   const endOk = typeof cfg.windowEnd === 'string' && HHMM.test(cfg.windowEnd)
   if (!startOk) p.push('允许发送的开始时间应为 HH:MM')
   if (!endOk) p.push('允许发送的结束时间应为 HH:MM')
-  if (startOk && endOk && cfg.windowStart === cfg.windowEnd) p.push('允许发送的开始和结束时间不能相同')
+  if (typeof cfg.windowAllDay !== 'boolean') p.push('全天可发送开关不正确')
+  // 全天用开关表示，不用「开始 = 结束」；开关关闭时两者相同仍算错误
+  else if (!cfg.windowAllDay && startOk && endOk && cfg.windowStart === cfg.windowEnd) p.push('允许发送的开始和结束时间不能相同')
   if (typeof cfg.warmupEnabled !== 'boolean') p.push('新号预热开关不正确')
   if (cfg.warmupStartedAt !== null && (typeof cfg.warmupStartedAt !== 'number' || !Number.isInteger(cfg.warmupStartedAt))) p.push('预热开始日期不正确')
   else if (typeof cfg.warmupStartedAt === 'number' && cfg.warmupStartedAt > now) p.push('预热开始日期不能晚于今天')
@@ -114,6 +119,7 @@ export const SAFETY_LABELS: Partial<Record<keyof SafetyConfig, string>> = {
   dailyLimit: '每日上限',
   windowStart: '允许发送开始时间',
   windowEnd: '允许发送结束时间',
+  windowAllDay: '全天可发送',
   warmupEnabled: '新号预热',
   warmupStartedAt: '预热开始日期',
   perCreatorDailyAuto: '每个达人每天最多自动消息数',
@@ -123,7 +129,7 @@ export const SAFETY_LABELS: Partial<Record<keyof SafetyConfig, string>> = {
   maxRefusalRate: '拒绝率阈值'
 }
 const formatSafety = (field: keyof SafetyConfig, v: unknown): string => {
-  if (field === 'warmupEnabled') return v ? '开' : '关'
+  if (field === 'warmupEnabled' || field === 'windowAllDay') return v ? '开' : '关'
   if (field === 'warmupStartedAt') return typeof v === 'number' ? localDate(v) : '无'
   if (field === 'maxFailureRate' || field === 'maxRefusalRate') return pct(v)
   if (field === 'minIntervalSec' || field === 'maxIntervalSec') return `${String(v)} 秒`

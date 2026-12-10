@@ -13,7 +13,8 @@ import {
   getSafetyState,
   recordSend,
   safetyConfigProblems,
-  saveSafetyConfig
+  saveSafetyConfig,
+  windowCheck
 } from '../../src/core/safety'
 
 /** 本地时间 2026-12-09 hh:mm */
@@ -194,5 +195,73 @@ describe('下一条预计发送时间', () => {
     expect(estimateNextSend(ctx.db, ctx.clock, never).at).toBe(at(9, 0, 10))
     emergencyStop(ctx.db, ctx.clock, '测试')
     expect(estimateNextSend(ctx.db, ctx.clock, never).at).toBeNull()
+  })
+})
+
+describe('全天可发送', () => {
+  const check = ({ db, clock }: Ctx, phone = '15550001') => checkSend(db, clock, { phone, auto: true, isRefused: never })
+
+  it('默认关闭；打开后任意时刻都在时间段内', () => {
+    const ctx = setup(at(3))
+    expect(getSafetyConfig(ctx.db).windowAllDay).toBe(false)
+    expect(check(ctx)).toMatchObject({ ok: false, gate: 'window' })
+    saveSafetyConfig(ctx.db, ctx.clock, { windowAllDay: true })
+    for (const [h, m] of [[0, 0], [3, 0], [8, 59], [20, 0], [23, 59]] as const) {
+      expect(windowCheck(getSafetyConfig(ctx.db), at(h, m)).inside).toBe(true)
+    }
+    expect(check(ctx).ok).toBe(true)
+  })
+
+  it('关闭后恢复原来的时间段（开始 / 结束没有被清空）', () => {
+    const ctx = setup(at(3))
+    saveSafetyConfig(ctx.db, ctx.clock, { windowStart: '08:30', windowEnd: '18:00' })
+    saveSafetyConfig(ctx.db, ctx.clock, { windowAllDay: true })
+    expect(getSafetyConfig(ctx.db)).toMatchObject({ windowAllDay: true, windowStart: '08:30', windowEnd: '18:00' })
+    saveSafetyConfig(ctx.db, ctx.clock, { windowAllDay: false })
+    expect(getSafetyConfig(ctx.db)).toMatchObject({ windowAllDay: false, windowStart: '08:30', windowEnd: '18:00' })
+    expect(check(ctx)).toMatchObject({ ok: false, gate: 'window', retryAt: at(8, 30) })
+  })
+
+  it('校验规则不变：开关关闭时开始 = 结束仍是错误；时间格式照样检查', () => {
+    const ctx = setup()
+    expect(problemsOf(() => saveSafetyConfig(ctx.db, ctx.clock, { windowStart: '10:00', windowEnd: '10:00' }))).toEqual(['允许发送的开始和结束时间不能相同'])
+    expect(problemsOf(() => saveSafetyConfig(ctx.db, ctx.clock, { windowAllDay: true, windowEnd: '24:00' }))).toEqual(['允许发送的结束时间应为 HH:MM'])
+    expect(problemsOf(() => saveSafetyConfig(ctx.db, ctx.clock, { windowAllDay: 'yes' as never }))).toEqual(['全天可发送开关不正确'])
+    // 开始 = 结束不代表全天
+    expect(windowCheck({ ...DEFAULT_SAFETY_CONFIG, windowStart: '10:00', windowEnd: '20:00' }, at(3)).inside).toBe(false)
+  })
+
+  it('每日上限、随机间隔、每个达人上限、急停照常生效', () => {
+    const ctx = setup(at(2))
+    saveSafetyConfig(ctx.db, ctx.clock, { windowAllDay: true, minIntervalSec: 60, maxIntervalSec: 60, dailyLimit: 3, perCreatorDailyAuto: 1 })
+    sendOne(ctx, '15550001')
+    expect(check(ctx, '15550002')).toMatchObject({ ok: false, gate: 'interval' })
+    ctx.clock.advance(60_000)
+    expect(check(ctx, '15550001')).toMatchObject({ ok: false, gate: 'per_creator' })
+    sendOne(ctx, '15550002')
+    ctx.clock.advance(60_000)
+    sendOne(ctx, '15550003')
+    ctx.clock.advance(60_000)
+    expect(check(ctx, '15550004')).toMatchObject({ ok: false, gate: 'daily' })
+    emergencyStop(ctx.db, ctx.clock, '测试')
+    expect(check(ctx, '15550004')).toMatchObject({ ok: false, gate: 'stopped' })
+  })
+
+  it('下一条预计只受间隔和每日上限影响', () => {
+    const ctx = setup(at(23, 50))
+    saveSafetyConfig(ctx.db, ctx.clock, { windowAllDay: true, minIntervalSec: 120, maxIntervalSec: 120, dailyLimit: 2 })
+    enqueue(ctx.db, ctx.clock, { key: 'follow:1:2', phone: '15550009', scheduledAt: at(23, 50), body: 'hi', source: '测试' })
+    expect(estimateNextSend(ctx.db, ctx.clock, never).at).toBe(at(23, 50))
+    sendOne(ctx) // 间隔 2 分钟；深夜也不等时间段
+    expect(estimateNextSend(ctx.db, ctx.clock, never)).toMatchObject({ at: at(23, 52), reason: '随机间隔' })
+    ctx.clock.advance(120_000)
+    sendOne(ctx, '15550002') // 今天已达上限：等到明天 0 点（不是时间段开始）
+    expect(estimateNextSend(ctx.db, ctx.clock, never)).toMatchObject({ at: at(0, 0, 10), reason: '今天已达每日上限，明天再发' })
+  })
+
+  it('开关的修改记进设置日志', () => {
+    const ctx = setup()
+    saveSafetyConfig(ctx.db, ctx.clock, { windowAllDay: true })
+    expect(listSettingChanges(ctx.db).map(({ label, from, to }) => `${label}：${from} → ${to}`)).toEqual(['全天可发送：关 → 开'])
   })
 })

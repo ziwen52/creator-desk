@@ -30,6 +30,7 @@ const patchSchema = z
         dailyLimit: z.number(),
         windowStart: z.string().max(10),
         windowEnd: z.string().max(10),
+        windowAllDay: z.boolean(),
         warmupEnabled: z.boolean(),
         warmupStartedAt: z.number().nullable(),
         perCreatorDailyAuto: z.number(),

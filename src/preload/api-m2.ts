@@ -176,6 +176,8 @@ export interface SafetyConfigView {
   dailyLimit: number
   windowStart: string
   windowEnd: string
+  /** 全天可发送：打开后不按时间段拦截，开始 / 结束时间保留 */
+  windowAllDay: boolean
   warmupEnabled: boolean
   warmupStartedAt: number | null
   perCreatorDailyAuto: number

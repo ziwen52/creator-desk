@@ -100,13 +100,19 @@ export function SendSettingsPanel(): React.JSX.Element {
           <span>每个达人每天最多自动消息数</span>
           <input type="number" min={1} value={Number.isNaN(form.perCreatorDailyAuto) ? '' : form.perCreatorDailyAuto} onChange={num('perCreatorDailyAuto')} />
         </label>
-        <label className="field">
+        <div className="field span-2">
+          <label className="check">
+            <input type="checkbox" checked={form.windowAllDay} onChange={(e) => set('windowAllDay', e.target.checked)} />
+            全天可发送（打开后不按时间段拦截；关闭后恢复下面的时间段）
+          </label>
+        </div>
+        <label className={form.windowAllDay ? 'field disabled' : 'field'}>
           <span>允许发送：开始</span>
-          <input type="time" value={form.windowStart} onChange={(e) => set('windowStart', e.target.value)} />
+          <input type="time" disabled={form.windowAllDay} value={form.windowStart} onChange={(e) => set('windowStart', e.target.value)} />
         </label>
-        <label className="field">
+        <label className={form.windowAllDay ? 'field disabled' : 'field'}>
           <span>允许发送：结束（早于开始表示跨午夜）</span>
-          <input type="time" value={form.windowEnd} onChange={(e) => set('windowEnd', e.target.value)} />
+          <input type="time" disabled={form.windowAllDay} value={form.windowEnd} onChange={(e) => set('windowEnd', e.target.value)} />
         </label>
         <div className="field">
           <label className="check">

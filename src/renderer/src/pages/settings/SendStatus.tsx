@@ -46,8 +46,14 @@ export function SendStatus(props: { view: SendSettingsView; onStop: () => void; 
         </dd>
         <dt>允许发送时间段</dt>
         <dd>
-          {cfg.windowStart}–{cfg.windowEnd}
-          {s.inWindow ? <span className="tag tag-green">现在在时间段内</span> : <span className="tag tag-amber">现在不在时间段内</span>}
+          {cfg.windowAllDay ? (
+            <span className="tag tag-green">全天可发送</span>
+          ) : (
+            <>
+              {cfg.windowStart}–{cfg.windowEnd}
+              {s.inWindow ? <span className="tag tag-green">现在在时间段内</span> : <span className="tag tag-amber">现在不在时间段内</span>}
+            </>
+          )}
         </dd>
         <dt>下一条预计</dt>
         <dd>

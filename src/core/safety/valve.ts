@@ -29,8 +29,9 @@ const minutesOf = (hhmm: string): number => {
   return (h ?? 0) * 60 + (m ?? 0)
 }
 
-/** 是否在允许发送的时间段内；不在时返回下一次开始的时间。 */
+/** 是否在允许发送的时间段内；不在时返回下一次开始的时间。全天可发送时任何时刻都在时间段内（nextStart 为 now）。 */
 export function windowCheck(cfg: SafetyConfig, now: number): { inside: boolean; nextStart: number } {
+  if (cfg.windowAllDay) return { inside: true, nextStart: now }
   const start = minutesOf(cfg.windowStart)
   const end = minutesOf(cfg.windowEnd)
   const d = new Date(now)
