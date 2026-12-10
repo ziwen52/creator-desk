@@ -13,6 +13,20 @@ Creator Desk 随附以下第三方软件，它们各自适用自己的许可证�
 - 该文件内打包的其他开源组件的版权与许可声明见 `vendor/wppconnect-wa.js.LICENSE.txt`
 - 用途：注入 WhatsApp Web 页面，提供收发消息、读取聊天记录、号码检查等接口。注入前通过 `WPPConfig` 关闭了它默认开启的 Google Analytics 统计上报和第三方链接预览服务器。
 
+## SheetJS Community Edition（xlsx）
+
+- 来源：SheetJS 官方 CDN 的 npm 包 `https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`（npm 上的 `xlsx` 停留在 0.18.5，有已知漏洞，不用）
+- 版本：0.20.3
+- 许可证：Apache License 2.0，全文见 `node_modules/xlsx/LICENSE`
+- 用途：「达人」页导入 Excel（.xlsx / .xls），只在本机读取，不联网。
+
+## Mammoth
+
+- 来源：npm 包 `mammoth`
+- 版本：1.13.1
+- 许可证：BSD-2-Clause，全文见 `node_modules/mammoth/LICENSE`
+- 用途：「话术」页导入 .docx，在主进程把文档转成 HTML（图片转成 data URI），不联网。
+
 ---
 
 WhatsApp 是 WhatsApp LLC / Meta Platforms, Inc. 的商标。本应用与 WhatsApp、Meta、WPPConnect 均无关联，也未获得其认可。

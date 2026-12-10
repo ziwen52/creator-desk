@@ -15,7 +15,7 @@ import {
 
 /** 本地时间 2026-12-09 hh:mm */
 const at = (h: number, m = 0, day = 9) => new Date(2026, 11, day, h, m).getTime()
-const never = () => false
+const never = (_phone: string): boolean => false
 
 function setup(start = at(10)) {
   const clock = createManualClock(start)

@@ -4,15 +4,16 @@
  * → 取下一条到时间的任务 → 实时检查（对方回复过、黑名单、人工接管、历史数据）→ 安全阀 → 发送。
  * 全应用只有这里调用连接层的发送函数。
  */
-import type { Clock } from '../clock'
-import { ConnectionError, type Connection, type WaMessage } from '../connection'
+import { ConnectionError, type WaMessage } from '../connection'
 import { getCreator, getCreatorByPhone, updateCreators } from '../creators'
-import type { Db } from '../db'
 import { lastIncomingAt, recordSent } from '../messages'
 import { checkSend, emergencyStop, evaluateHealth, recordSend, type IsRefused } from '../safety'
 import { imagePath } from '../templates'
 import { matchSentParts, partsOf } from './parts'
 import { cancelTask, getTask, nextDue, pendingBefore, tasksWithStatus, updateTask, type OutboxTask } from './store'
+import type { Notice, SenderOptions, TickResult } from './types'
+
+export type { Notice, SenderOptions, TickOutcome, TickResult } from './types'
 
 export const EXPIRE_AFTER_MS = 72 * 60 * 60_000
 export const MAX_ATTEMPTS = 3
@@ -20,48 +21,6 @@ const RETRY_DELAY_MS = 5 * 60_000
 const VERIFY_LIMIT = 50
 /** 核对聊天记录时，往前多看一点（手机时间和电脑时间可能有偏差） */
 const VERIFY_SLACK_MS = 2 * 60_000
-
-export interface Notice {
-  level: 'info' | 'warning' | 'error'
-  title: string
-  body: string
-}
-
-export type TickOutcome =
-  | 'busy'
-  | 'stopped'
-  | 'not_connected'
-  | 'recovered'
-  | 'awaiting_manual'
-  | 'idle'
-  | 'waiting'
-  | 'sent'
-  | 'presented'
-  | 'cancelled'
-  | 'failed'
-  | 'retry'
-  | 'uncertain'
-
-export interface TickResult {
-  outcome: TickOutcome
-  taskId?: number
-  reason?: string
-  retryAt?: number | null
-}
-
-export interface SenderOptions {
-  db: Db
-  clock: Clock
-  connection: Connection
-  /** 话术图片所在目录 */
-  imagesDir: string
-  random?: () => number
-  notify?: (n: Notice) => void
-  /** 人工确认模式：打开对话、填好内容，等我按发送 */
-  presentManual?: (task: OutboxTask) => Promise<void>
-  onChange?: () => void
-  expireAfterMs?: number
-}
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 

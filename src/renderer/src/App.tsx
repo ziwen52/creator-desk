@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { PAGES, type PageId } from './pages'
 import { useConnectionStatus } from './useConnectionStatus'
 
@@ -13,6 +13,8 @@ const ALERTS: Record<string, string> = {
 export function App(): React.JSX.Element {
   const [current, setCurrent] = useState<PageId>('whatsapp')
   const status = useConnectionStatus()
+  // 人工确认发送时主进程让界面切到 WhatsApp 页
+  useEffect(() => window.api.onNavigate((id) => PAGES.some((p) => p.id === id) && setCurrent(id as PageId)), [])
   const page = PAGES.find((p) => p.id === current) ?? PAGES[0]!
   const Page = page.component
   const alert = status ? ALERTS[status.status] : undefined

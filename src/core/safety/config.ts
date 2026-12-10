@@ -4,7 +4,8 @@ import { getSetting, setSetting, type Db } from '../db'
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, '时间格式应为 HH:MM')
 
-export const safetyConfigSchema = z
+/** 不带交叉校验的字段定义（部分更新时用 .partial()） */
+export const safetyConfigFields = z
   .object({
     /** 两条消息之间的随机间隔（秒） */
     minIntervalSec: z.number().int().min(5).max(3600),
@@ -28,7 +29,7 @@ export const safetyConfigSchema = z
     maxRefusalRate: z.number().min(0).max(1)
   })
   .strict()
-  .refine((c) => c.maxIntervalSec >= c.minIntervalSec, { message: '最大间隔不能小于最小间隔' })
+export const safetyConfigSchema = safetyConfigFields.refine((c) => c.maxIntervalSec >= c.minIntervalSec, { message: '最大间隔不能小于最小间隔' })
 export type SafetyConfig = z.infer<typeof safetyConfigSchema>
 
 export const DEFAULT_SAFETY_CONFIG: SafetyConfig = {

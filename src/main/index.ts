@@ -1,20 +1,26 @@
-import { app, BrowserWindow, session, type Tray } from 'electron'
+import { join } from 'node:path'
+import { app, BrowserWindow, session } from 'electron'
 import { systemClock } from '../core/clock'
 import { openDatabase, type Db } from '../core/db'
 import { startMessaging, type Messaging } from './messaging'
-import { configureDataDir, dbFile } from './paths'
+import { registerCreatorsIpc } from './ipc-creators'
+import { registerOutboxIpc } from './ipc-outbox'
+import { startOutboxRunner, type OutboxRunner } from './outbox-runner'
+import { configureDataDir, dataDir, dbFile } from './paths'
 import { registerIpc } from './ipc'
-import { createTray } from './tray'
+import { createTray, type AppTray } from './tray'
 import { initUpdater } from './updater'
 import { createMainWindow } from './window'
+import { IPC } from '../preload/api'
 import { attachWhatsAppView, flushWhatsAppStorage } from './whatsapp/view'
 
 configureDataDir() // 必须在 ready 之前
 
 let mainWindow: BrowserWindow | null = null
-let tray: Tray | null = null
+let tray: AppTray | null = null
 let db: Db | null = null
 let messaging: Messaging | null = null
+let runner: OutboxRunner | null = null
 let quitting = false
 
 if (!app.requestSingleInstanceLock()) {
@@ -39,8 +45,35 @@ function start(): void {
 
   messaging = startMessaging(db, systemClock, () => mainWindow)
   registerIpc({ db, clock: systemClock, connection: messaging.connection, messageSync: messaging.messageSync })
+
+  const imagesDir = join(dataDir(), 'images')
+  const push = (channel: string, data: unknown): void => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, data)
+  }
+  const changed = (): void => {
+    push(IPC.evtCreatorsChanged, null)
+    push(IPC.evtOutboxChanged, null)
+  }
+  runner = startOutboxRunner({
+    db,
+    clock: systemClock,
+    connection: messaging.connection,
+    imagesDir,
+    push,
+    onStopChange: () => tray?.refresh()
+  })
+  registerCreatorsIpc({ db, clock: systemClock, getWindow: () => mainWindow, changed })
+  registerOutboxIpc({ db, clock: systemClock, imagesDir, runner, changed })
+
   mainWindow = createWindowWithTrayBehaviour()
-  tray = createTray({ open: showWindow, quit: quitApp })
+  const r = runner
+  tray = createTray({
+    open: showWindow,
+    quit: quitApp,
+    stop: () => r.stop('托盘急停'),
+    resume: () => r.resume(),
+    isStopped: () => r.isStopped()
+  })
   initUpdater(db)
 }
 
@@ -86,6 +119,8 @@ app.on('before-quit', (event) => {
 app.on('will-quit', () => {
   tray?.destroy()
   tray = null
+  runner?.dispose()
+  runner = null
   messaging?.stop()
   messaging = null
   db?.close()

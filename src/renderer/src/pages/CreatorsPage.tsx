@@ -1,0 +1,142 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { CreatorFilterView, CreatorsMeta, CreatorView } from '../../../preload/api'
+import { errorText, fmtTime } from '../ui'
+import { BatchEditDialog } from './creators/BatchEditDialog'
+import { CreatorEditor } from './creators/CreatorEditor'
+import { ImportDialog } from './creators/ImportDialog'
+import { OpenerDialog } from './creators/OpenerDialog'
+
+type Dialog = { kind: 'import' } | { kind: 'batch' } | { kind: 'opener' } | { kind: 'edit'; creator: CreatorView } | null
+const NO_BRAND = '__none__'
+
+/** 达人：搜索、按阶段和品牌筛选、勾选后批量修改 / 发送开场白、导入、导出 CSV。 */
+export function CreatorsPage(): React.JSX.Element {
+  const [meta, setMeta] = useState<CreatorsMeta | null>(null)
+  const [list, setList] = useState<CreatorView[]>([])
+  const [search, setSearch] = useState('')
+  const [stage, setStage] = useState('')
+  const [brand, setBrand] = useState('')
+  const [selected, setSelected] = useState<Set<number>>(new Set())
+  const [dialog, setDialog] = useState<Dialog>(null)
+  const [message, setMessage] = useState<string | null>(null)
+
+  const filter = useMemo((): CreatorFilterView => {
+    const f: CreatorFilterView = {}
+    if (search.trim()) f.search = search.trim()
+    if (stage) f.stages = [stage]
+    if (brand === NO_BRAND) f.noBrand = true
+    else if (brand) f.brands = [brand]
+    return f
+  }, [search, stage, brand])
+
+  const reload = useCallback(() => {
+    void window.api.creators.meta().then(setMeta)
+    window.api.creators
+      .list(filter)
+      .then((rows) => {
+        setList(rows)
+        const ids = new Set(rows.map((r) => r.id))
+        setSelected((s) => new Set([...s].filter((id) => ids.has(id))))
+      })
+      .catch((e: unknown) => setMessage(errorText(e)))
+  }, [filter])
+
+  useEffect(() => {
+    reload()
+    return window.api.creators.onChanged(reload)
+  }, [reload])
+
+  const allChecked = list.length > 0 && list.every((c) => selected.has(c.id))
+  const toggleAll = (): void => setSelected(allChecked ? new Set() : new Set(list.map((c) => c.id)))
+  const toggle = (id: number): void =>
+    setSelected((s) => {
+      const n = new Set(s)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
+
+  const exportCsv = (): void => {
+    window.api.creators
+      .exportCsv(filter)
+      .then((path) => path && setMessage(`已导出 ${list.length} 个达人到 ${path}`))
+      .catch((e: unknown) => setMessage(`导出失败：${errorText(e)}`))
+  }
+
+  const removeSelected = (): void => {
+    if (!window.confirm(`确定删除选中的 ${selected.size} 个达人？聊天记录不会删除。`)) return
+    window.api.creators
+      .remove([...selected])
+      .then((n) => setMessage(`已删除 ${n} 个达人`))
+      .catch((e: unknown) => setMessage(errorText(e)))
+  }
+
+  const close = (): void => setDialog(null)
+  const ids = [...selected]
+
+  return (
+    <div className="page-fill">
+      <div className="toolbar wrap">
+        <input className="search" type="search" placeholder="搜索号码、名字、TK 账号、备注、订单号" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="搜索" />
+        <select value={stage} onChange={(e) => setStage(e.target.value)} aria-label="按阶段筛选">
+          <option value="">全部阶段</option>
+          {meta?.stages.map((s) => <option key={s}>{s}</option>)}
+        </select>
+        <select value={brand} onChange={(e) => setBrand(e.target.value)} aria-label="按品牌筛选">
+          <option value="">全部品牌</option>
+          <option value={NO_BRAND}>未设品牌</option>
+          {meta?.brands.map((b) => <option key={b}>{b}</option>)}
+        </select>
+        <span className="spacer" />
+        <button type="button" className="button secondary" onClick={() => setDialog({ kind: 'import' })}>导入</button>
+        <button type="button" className="button secondary" onClick={exportCsv}>导出 CSV</button>
+      </div>
+      <div className="toolbar">
+        <span className="muted">共 {list.length} 个，已选 {selected.size} 个</span>
+        <button type="button" className="button" disabled={selected.size === 0} onClick={() => setDialog({ kind: 'opener' })}>发送开场白</button>
+        <button type="button" className="button secondary" disabled={selected.size === 0} onClick={() => setDialog({ kind: 'batch' })}>批量修改</button>
+        <button type="button" className="button danger" disabled={selected.size === 0} onClick={removeSelected}>删除</button>
+        {message && <span className="muted" role="status">{message}</span>}
+      </div>
+      <div className="table-wrap">
+        <table className="grid">
+          <thead>
+            <tr>
+              <th><input type="checkbox" checked={allChecked} onChange={toggleAll} aria-label="全选" /></th>
+              <th>号码</th><th>名字</th><th>TK 账号</th><th>粉丝</th><th>国家</th><th>品牌</th><th>合作类型</th><th>合作阶段</th><th>阶段更新</th><th>标记</th><th>备注</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.length === 0 && (
+              <tr><td colSpan={12} className="muted empty">没有达人。点右上角「导入」粘贴号码，或导入 CSV / Excel（含飞书导出的表格）。</td></tr>
+            )}
+            {list.map((c) => (
+              <tr key={c.id} className={selected.has(c.id) ? 'selected' : undefined}>
+                <td><input type="checkbox" checked={selected.has(c.id)} onChange={() => toggle(c.id)} aria-label={`选择 ${c.phone}`} /></td>
+                <td><button type="button" className="link-button" onClick={() => setDialog({ kind: 'edit', creator: c })}>+{c.phone}</button></td>
+                <td>{c.name}</td>
+                <td>{c.tkAccount}</td>
+                <td>{c.followers ?? ''}</td>
+                <td>{c.country}</td>
+                <td>{c.brand}</td>
+                <td>{c.coopType}</td>
+                <td>{c.stage}</td>
+                <td>{fmtTime(c.stageUpdatedAt)}</td>
+                <td className="tags">
+                  {c.blacklisted && <span className="tag tag-red">黑名单</span>}
+                  {c.fromHistory && <span className="tag">历史数据</span>}
+                  {c.takeoverUntil && c.takeoverUntil > Date.now() && <span className="tag tag-amber">人工接管</span>}
+                </td>
+                <td className="note-cell" title={c.note ?? undefined}>{c.note}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {dialog?.kind === 'import' && meta && <ImportDialog meta={meta} onClose={close} onDone={(m) => { setMessage(m); close() }} />}
+      {dialog?.kind === 'batch' && meta && <BatchEditDialog meta={meta} ids={ids} onClose={close} onDone={(m) => { setMessage(m); close() }} />}
+      {dialog?.kind === 'opener' && <OpenerDialog ids={ids} onClose={close} />}
+      {dialog?.kind === 'edit' && meta && <CreatorEditor meta={meta} creator={dialog.creator} onClose={close} />}
+    </div>
+  )
+}

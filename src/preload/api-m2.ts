@@ -1,0 +1,202 @@
+/**
+ * M2 的通信契约类型：达人、话术与品牌、发件箱、安全阀。
+ * 只放类型（与 core 的结构一致，由主进程的类型检查保证），不 import core 和 electron。
+ */
+export interface CreatorView {
+  id: number
+  phone: string
+  name: string | null
+  tkAccount: string | null
+  followers: number | null
+  country: string | null
+  brand: string | null
+  coopType: string | null
+  stage: string
+  stageUpdatedAt: number | null
+  styleColor: string | null
+  wishlistUrl: string | null
+  orderNo: string | null
+  eta: string | null
+  videoUrl: string | null
+  takeoverUntil: number | null
+  note: string | null
+  blacklisted: boolean
+  fromHistory: boolean
+  createdAt: number
+  updatedAt: number | null
+}
+
+export type CreatorPatchView = Partial<Omit<CreatorView, 'id' | 'phone' | 'stageUpdatedAt' | 'createdAt' | 'updatedAt'>>
+
+export interface CreatorFilterView {
+  search?: string
+  stages?: string[]
+  brands?: string[]
+  noBrand?: boolean
+  blacklisted?: boolean
+}
+
+export type ImportFieldName =
+  | 'ignore'
+  | 'phone'
+  | 'name'
+  | 'tkAccount'
+  | 'followers'
+  | 'country'
+  | 'brand'
+  | 'coopType'
+  | 'stage'
+  | 'note'
+  | 'historyStatus'
+  | 'historyIntent'
+  | 'historyStage'
+
+export type ImportSource = { kind: 'paste'; text: string } | { kind: 'file'; name: string; bytes: Uint8Array }
+
+export interface ImportTable {
+  table: string[][]
+  mapping: ImportFieldName[]
+}
+
+export interface ImportPreviewRow {
+  line: number
+  rawPhone: string
+  phone: string
+  status: 'new' | 'invalid' | 'duplicate' | 'exists'
+  reason: string
+  fields: CreatorPatchView
+  stage: string | null
+  unknown: string | null
+  blacklist: boolean
+}
+
+export interface ImportPreviewView {
+  history: boolean
+  rows: ImportPreviewRow[]
+  counts: { new: number; invalid: number; duplicate: number; exists: number; needsStage: number }
+  addressColumns: string[]
+}
+
+export interface CreatorsMeta {
+  stages: string[]
+  coopTypes: string[]
+  brands: string[]
+  importFields: { value: ImportFieldName; label: string }[]
+  defaultCountryCode: string
+}
+
+export type SendModeName = 'auto' | 'manual'
+
+export interface OpenerResultView {
+  added: number
+  existing: number
+  skipped: { creatorId: number; phone: string | null; reason: string }[]
+}
+
+export type PurposeName = 'opener' | 'followup' | 'nudge'
+
+export interface BrandView {
+  id: number
+  name: string
+  tkAccount: string | null
+  hashtags: string | null
+  disclosure: string | null
+  videoRequirements: string | null
+  facts: string | null
+  links: string | null
+  images: string[]
+  createdAt: number
+  updatedAt: number
+}
+export type BrandInputView = Omit<BrandView, 'id' | 'createdAt' | 'updatedAt'>
+
+export interface TemplateView {
+  id: number
+  code: string
+  name: string
+  purpose: PurposeName
+  round: number | null
+  stages: string[]
+  brands: string[]
+  body: string
+  images: string[]
+  enabled: boolean
+  createdAt: number
+  updatedAt: number
+}
+export type TemplateInputView = Omit<TemplateView, 'id' | 'code' | 'createdAt' | 'updatedAt'>
+
+export interface ImportedTemplateView {
+  category: string
+  name: string
+  purpose: PurposeName
+  round: number | null
+  stages: string[]
+  brands: string[]
+  body: string
+  note: string
+  images: string[]
+  enabled: boolean
+  warnings: string[]
+}
+
+export interface TemplatesMeta {
+  variables: string[]
+  defaultName: string
+}
+
+export type TaskStatusName = 'pending' | 'sending' | 'sent' | 'failed' | 'cancelled'
+
+export interface OutboxTaskView {
+  id: number
+  key: string
+  kind: 'open' | 'follow' | 'other'
+  creatorId: number | null
+  phone: string
+  scheduledAt: number
+  body: string
+  images: string[]
+  templateId: number | null
+  source: string
+  mode: SendModeName
+  status: TaskStatusName
+  attempts: number
+  partsSent: number
+  reason: string | null
+  nextTryAt: number | null
+  sendingAt: number | null
+  sentAt: number | null
+  createdAt: number
+  updatedAt: number
+}
+
+export interface SafetyConfigView {
+  minIntervalSec: number
+  maxIntervalSec: number
+  dailyLimit: number
+  windowStart: string
+  windowEnd: string
+  warmupEnabled: boolean
+  warmupStartedAt: number | null
+  perCreatorDailyAuto: number
+  healthSampleSize: number
+  healthMinSamples: number
+  maxFailureRate: number
+  maxRefusalRate: number
+}
+
+export interface SafetyView {
+  config: SafetyConfigView
+  stopped: boolean
+  stopReason: string | null
+  nextAllowedAt: number | null
+  daily: { limit: number; base: number; warmupDay: number | null; throttled: boolean; usedToday: number }
+  health: { samples: number; failureRate: number; refusalRate: number; abnormal: boolean }
+}
+
+export interface OutboxStatusView {
+  counts: Record<TaskStatusName, number>
+  awaitingManual: number | null
+  /** 最近一次 tick 的结果说明（如「随机间隔，10:32 后再发」） */
+  lastTick: { outcome: string; reason: string | null; at: number } | null
+}

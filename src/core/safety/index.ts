@@ -3,6 +3,7 @@ export {
   DEFAULT_SAFETY_CONFIG,
   getSafetyConfig,
   getSafetyState,
+  safetyConfigFields,
   safetyConfigSchema,
   saveSafetyConfig,
   type SafetyConfig,
