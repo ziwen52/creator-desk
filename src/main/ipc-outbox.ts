@@ -2,10 +2,9 @@
 import { ipcMain } from 'electron'
 import { z } from 'zod'
 import { STAGES } from '../core/creators'
-import { getSetting, setSetting, type Db } from '../core/db'
+import type { Db } from '../core/db'
 import type { Clock } from '../core/clock'
-import { cancelTask, countByStatus, DEFAULT_NAME_KEY, listTasks, requeueTask, TASK_STATUSES } from '../core/outbox'
-import { dailyLimit, getSafetyConfig, getSafetyState, health, safetyConfigFields, saveSafetyConfig } from '../core/safety'
+import { cancelTask, countByStatus, getOutboxSettings, listTasks, requeueTask, TASK_STATUSES } from '../core/outbox'
 import {
   brandInputSchema,
   deleteBrand,
@@ -27,7 +26,7 @@ import {
   TEMPLATE_VARS,
   templateInputSchema
 } from '../core/templates'
-import { IPC, type OutboxStatusView, type SafetyView, type TemplatesMeta } from '../preload/api'
+import { IPC, type OutboxStatusView, type TemplatesMeta } from '../preload/api'
 import type { OutboxRunner } from './outbox-runner'
 
 const idSchema = z.number().int().positive()
@@ -56,13 +55,9 @@ export function registerOutboxIpc(deps: { db: Db; clock: Clock; imagesDir: strin
 
   // ---------- 话术与品牌 ----------
   ipcMain.handle(IPC.templatesList, () => listTemplates(db))
-  ipcMain.handle(IPC.templatesMeta, (): TemplatesMeta => {
-    const name = getSetting(db, DEFAULT_NAME_KEY)
-    return { variables: [...TEMPLATE_VARS], defaultName: typeof name === 'string' ? name : 'there' }
-  })
+  ipcMain.handle(IPC.templatesMeta, (): TemplatesMeta => ({ variables: [...TEMPLATE_VARS], defaultName: getOutboxSettings(db).defaultName }))
   ipcMain.handle(IPC.templatesSave, (_e, id: unknown, input: unknown) => saveTemplate(db, clock, optionalId.parse(id), templateInputSchema.parse(input)))
   ipcMain.handle(IPC.templatesRemove, (_e, id: unknown) => deleteTemplate(db, idSchema.parse(id)))
-  ipcMain.handle(IPC.templatesSetDefaultName, (_e, name: unknown) => setSetting(db, clock, DEFAULT_NAME_KEY, z.string().trim().max(50).parse(name)))
   ipcMain.handle(IPC.templatesImportDoc, async (_e, name: unknown, bytes: unknown) => {
     const doc = await readDocument(z.string().min(1).max(255).parse(name), bytesSchema(50 * 1024 * 1024).parse(bytes))
     return { ...parseBlocks(doc.blocks, STAGES), messages: doc.messages.slice(0, 20) }
@@ -101,26 +96,4 @@ export function registerOutboxIpc(deps: { db: Db; clock: Clock; imagesDir: strin
   })
   ipcMain.handle(IPC.outboxManualDone, () => runner.outbox.completeManual(null))
   ipcMain.handle(IPC.outboxManualAbandon, () => runner.outbox.abandonManual())
-
-  // ---------- 安全阀 ----------
-  const view = (): SafetyView => {
-    const state = getSafetyState(db)
-    return {
-      config: getSafetyConfig(db),
-      stopped: state.stopped,
-      stopReason: state.stopReason,
-      nextAllowedAt: state.nextAllowedAt,
-      daily: dailyLimit(db, clock, runner.outbox.isRefused),
-      health: health(db, runner.outbox.isRefused)
-    }
-  }
-  ipcMain.handle(IPC.safetyGet, view)
-  ipcMain.handle(IPC.safetySave, (_e, patch: unknown) => {
-    const { warmupStartedAt: _ignored, ...rest } = safetyConfigFields.partial().parse(patch)
-    saveSafetyConfig(db, clock, rest)
-    deps.changed()
-    return view()
-  })
-  ipcMain.handle(IPC.safetyStop, () => runner.stop('手动急停'))
-  ipcMain.handle(IPC.safetyResume, () => runner.resume())
 }

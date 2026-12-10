@@ -48,7 +48,6 @@ const api: CreatorDeskApi = {
     meta: () => ipcRenderer.invoke(IPC.templatesMeta),
     save: (id, input) => ipcRenderer.invoke(IPC.templatesSave, id, input),
     remove: (id) => ipcRenderer.invoke(IPC.templatesRemove, id),
-    setDefaultName: (name) => ipcRenderer.invoke(IPC.templatesSetDefaultName, name),
     importDoc: (name, bytes) => ipcRenderer.invoke(IPC.templatesImportDoc, name, bytes),
     importApply: (items) => ipcRenderer.invoke(IPC.templatesImportApply, items)
   },

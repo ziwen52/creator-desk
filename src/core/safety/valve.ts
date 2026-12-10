@@ -6,6 +6,9 @@
 import type { Clock } from '../clock'
 import type { Db } from '../db'
 import { getSafetyConfig, getSafetyState, setSafetyState, type SafetyConfig } from './config'
+import { nextLocalDay, startOfLocalDay } from './days'
+
+export { localDate, nextLocalDay, startOfLocalDay } from './days'
 
 export type SendKind = 'open' | 'follow' | 'other'
 export type GateReason = 'stopped' | 'window' | 'interval' | 'daily' | 'per_creator'
@@ -20,19 +23,6 @@ export type IsRefused = (phone: string) => boolean
 const DAY_MS = 24 * 60 * 60_000
 export const WARMUP_DAYS = 14
 export const WARMUP_START_LIMIT = 10
-
-/** 本地时间当天 0 点 */
-export function startOfLocalDay(ms: number): number {
-  const d = new Date(ms)
-  d.setHours(0, 0, 0, 0)
-  return d.getTime()
-}
-
-function nextLocalDay(ms: number): number {
-  const d = new Date(startOfLocalDay(ms))
-  d.setDate(d.getDate() + 1)
-  return d.getTime()
-}
 
 const minutesOf = (hhmm: string): number => {
   const [h, m] = hhmm.split(':').map(Number)
@@ -81,6 +71,16 @@ export function health(db: Db, isRefused: IsRefused, cfg: SafetyConfig = getSafe
   const refusalRate = rows.filter((r) => r.outcome === 'sent' && isRefused(r.phone)).length / samples
   const abnormal = samples >= cfg.healthMinSamples && (failureRate > cfg.maxFailureRate || refusalRate > cfg.maxRefusalRate)
   return { samples, failureRate, refusalRate, abnormal }
+}
+
+/** 上限减半的原因（给人看）；没有减半返回 null */
+export function throttleReason(h: Health, cfg: SafetyConfig): string | null {
+  if (!h.abnormal) return null
+  const parts: string[] = []
+  const pct = (x: number): string => `${Math.round(x * 100)}%`
+  if (h.failureRate > cfg.maxFailureRate) parts.push(`失败率 ${pct(h.failureRate)}（超过 ${pct(cfg.maxFailureRate)}）`)
+  if (h.refusalRate > cfg.maxRefusalRate) parts.push(`拒绝率 ${pct(h.refusalRate)}（超过 ${pct(cfg.maxRefusalRate)}）`)
+  return `近 ${h.samples} 条新建联${parts.join('、')}，每日上限减半`
 }
 
 export interface DailyLimit {

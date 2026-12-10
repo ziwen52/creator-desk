@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { AppInfo } from '../../../preload/api'
 import { SelfCheckPanel } from './SelfCheckPanel'
+import { SendSettingsPanel } from './settings/SendSettingsPanel'
 
 export function SettingsPage(): React.JSX.Element {
   const [info, setInfo] = useState<AppInfo | null>(null)
@@ -29,6 +30,7 @@ export function SettingsPage(): React.JSX.Element {
         <dt>数据库版本</dt>
         <dd>{info.schemaVersion}</dd>
       </dl>
+      <SendSettingsPanel />
       <SelfCheckPanel />
     </>
   )

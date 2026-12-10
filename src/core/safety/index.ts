@@ -1,6 +1,12 @@
 /** safety：安全阀（频率、时间段、预热、异常减半、急停）。safety_log 表归本模块所有。 */
 export {
   DEFAULT_SAFETY_CONFIG,
+  intervalFloor,
+  MIN_INTERVAL_FLOOR,
+  SAFETY_LABELS,
+  safetyConfigProblems,
+  type SaveOptions,
+  type SaveResult,
   getSafetyConfig,
   getSafetyState,
   safetyConfigFields,
@@ -16,6 +22,9 @@ export {
   evaluateHealth,
   health,
   isStopped,
+  localDate,
+  nextLocalDay,
+  throttleReason,
   recordSend,
   resume,
   startOfLocalDay,

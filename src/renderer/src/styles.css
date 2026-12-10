@@ -132,3 +132,15 @@ input.short { width: 90px; margin-left: 8px; }
 .safety-stopped { border-color: #b32d2e; background: #fdf1f1; }
 .banner .button { margin-left: 8px; }
 ul.compact { margin: 0; padding-left: 20px; font-size: 13px; max-height: 240px; overflow: auto; }
+
+/* 设置页：发送节奏与安全 */
+.send-settings { margin: 24px 0; display: flex; flex-direction: column; gap: 12px; max-width: 880px; }
+.send-settings h2 { font-size: 16px; margin: 0; }
+.status-grid { grid-template-columns: 130px 1fr; font-size: 13px; }
+.status-grid .tag { margin: 0 6px; }
+.status-actions { margin-left: 12px; }
+.tag-green { background: #e5f5ea; color: #1e6b34; }
+.settings-grid em { font-style: normal; font-size: 12px; margin-left: 6px; }
+.dev-only { color: #7a4b00; background: #fcefd9; padding: 0 4px; border-radius: 3px; }
+.send-settings ul.error { margin: 0; padding-left: 18px; }
+.changes ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }

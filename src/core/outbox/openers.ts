@@ -4,11 +4,10 @@
  */
 import type { Clock } from '../clock'
 import { getCreator } from '../creators'
-import { getSetting, type Db } from '../db'
+import type { Db } from '../db'
 import { getBrandByName, listTemplates, pickTemplate, renderText, variablesFor } from '../templates'
+import { getOutboxSettings } from './settings'
 import { enqueue, type SendMode } from './store'
-
-export const DEFAULT_NAME_KEY = 'templates.defaultName'
 
 export interface OpenerResult {
   added: number
@@ -26,8 +25,7 @@ export function enqueueOpeners(
 ): OpenerResult {
   const result: OpenerResult = { added: 0, existing: 0, skipped: [] }
   const templates = listTemplates(db)
-  const stored = getSetting(db, DEFAULT_NAME_KEY)
-  const defaultName = typeof stored === 'string' ? stored : 'there'
+  const defaultName = getOutboxSettings(db).defaultName
   const now = clock.now()
   for (const id of creatorIds) {
     const c = getCreator(db, id)

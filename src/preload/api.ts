@@ -17,8 +17,8 @@ import type {
   OpenerResultView,
   OutboxStatusView,
   OutboxTaskView,
-  SafetyConfigView,
-  SafetyView,
+  SendSettingsPatch,
+  SendSettingsView,
   SendModeName,
   TaskStatusName,
   TemplateInputView,
@@ -50,7 +50,6 @@ export const IPC = {
   templatesMeta: 'templates:meta',
   templatesSave: 'templates:save',
   templatesRemove: 'templates:remove',
-  templatesSetDefaultName: 'templates:setDefaultName',
   templatesImportDoc: 'templates:importDoc',
   templatesImportApply: 'templates:importApply',
   brandsList: 'brands:list',
@@ -225,7 +224,6 @@ export interface CreatorDeskApi {
     meta(): Promise<TemplatesMeta>
     save(id: number | null, input: TemplateInputView): Promise<TemplateView>
     remove(id: number): Promise<void>
-    setDefaultName(name: string): Promise<void>
     importDoc(name: string, bytes: Uint8Array): Promise<{ items: ImportedTemplateView[]; ignored: number; messages: string[] }>
     importApply(items: ImportedTemplateView[]): Promise<{ imported: number; failed: { name: string; reason: string }[] }>
   }
@@ -252,8 +250,10 @@ export interface CreatorDeskApi {
     onChanged(cb: () => void): () => void
   }
   safety: {
-    get(): Promise<SafetyView>
-    save(patch: Partial<SafetyConfigView>): Promise<SafetyView>
+    /** 「发送节奏与安全」：设置、当前状态、最近修改 */
+    get(): Promise<SendSettingsView>
+    /** 保存设置，立即生效；不合理时报错并且不保存 */
+    save(patch: SendSettingsPatch): Promise<SendSettingsView>
     stop(): Promise<void>
     resume(): Promise<void>
   }

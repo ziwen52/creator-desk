@@ -153,6 +153,14 @@ export function nextDue(db: Db, now: number): OutboxTask | null {
   return row ? toTask(row) : null
 }
 
+/** 最早一条待发任务可以发的时间（计划时间和重试时间取较晚的）；没有待发任务返回 null */
+export function earliestPendingAt(db: Db): number | null {
+  const row = db
+    .prepare(`SELECT MIN(MAX(scheduled_at, COALESCE(next_try_at, 0))) AS at FROM outbox WHERE status = 'pending'`)
+    .get() as { at: number | null }
+  return row.at
+}
+
 export function tasksWithStatus(db: Db, status: TaskStatus): OutboxTask[] {
   return (db.prepare('SELECT * FROM outbox WHERE status = ? ORDER BY id').all(status) as TaskRow[]).map(toTask)
 }

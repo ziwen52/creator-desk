@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { OpenerResultView, SendModeName } from '../../../../preload/api'
 import { errorText, Modal } from '../../ui'
 
@@ -11,6 +11,11 @@ export function OpenerDialog(props: { ids: number[]; onClose: () => void }): Rea
   const [riskOk, setRiskOk] = useState(false)
   const [result, setResult] = useState<OpenerResultView | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  // 默认选中「设置」页里的发送模式默认值
+  useEffect(() => {
+    void window.api.safety.get().then((v) => setMode(v.outbox.defaultMode))
+  }, [])
 
   const send = (): void => {
     window.api.creators

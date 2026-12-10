@@ -185,13 +185,42 @@ export interface SafetyConfigView {
   maxRefusalRate: number
 }
 
-export interface SafetyView {
-  config: SafetyConfigView
-  stopped: boolean
-  stopReason: string | null
-  nextAllowedAt: number | null
-  daily: { limit: number; base: number; warmupDay: number | null; throttled: boolean; usedToday: number }
-  health: { samples: number; failureRate: number; refusalRate: number; abnormal: boolean }
+export interface OutboxSettingsView {
+  defaultMode: SendModeName
+  expireHours: number
+  defaultName: string
+}
+
+/** 「设置」页的「发送节奏与安全」 */
+export interface SendSettingsView {
+  isDev: boolean
+  /** 随机间隔最小值的下限（正式 30 秒，开发 5 秒） */
+  intervalFloor: number
+  /** 正式模式的下限（开发模式下用于标注「仅开发模式」） */
+  productionFloor: number
+  safety: SafetyConfigView
+  outbox: OutboxSettingsView
+  status: {
+    usedToday: number
+    /** 今天实际生效的上限 */
+    limit: number
+    /** 设置的每日上限 */
+    base: number
+    /** 预热：day 从 1 起，可能超过 totalDays（预热已结束） */
+    warmup: { day: number; totalDays: number; limitToday: number } | null
+    inWindow: boolean
+    nextSend: { at: number | null; reason: string }
+    state: 'normal' | 'throttled' | 'stopped'
+    stopReason: string | null
+    throttleReason: string | null
+    health: { samples: number; failureRate: number; refusalRate: number; abnormal: boolean }
+  }
+  recentChanges: { id: number; at: number; label: string; from: string; to: string }[]
+}
+
+export interface SendSettingsPatch {
+  safety?: Partial<Omit<SafetyConfigView, 'warmupStartedAt'>> & { warmupStartedAt?: number | null }
+  outbox?: Partial<OutboxSettingsView>
 }
 
 export interface OutboxStatusView {

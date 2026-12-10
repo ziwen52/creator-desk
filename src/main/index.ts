@@ -5,6 +5,7 @@ import { openDatabase, type Db } from '../core/db'
 import { startMessaging, type Messaging } from './messaging'
 import { registerCreatorsIpc } from './ipc-creators'
 import { registerOutboxIpc } from './ipc-outbox'
+import { registerSettingsIpc } from './ipc-settings'
 import { startOutboxRunner, type OutboxRunner } from './outbox-runner'
 import { configureDataDir, dataDir, dbFile } from './paths'
 import { registerIpc } from './ipc'
@@ -64,6 +65,7 @@ function start(): void {
   })
   registerCreatorsIpc({ db, clock: systemClock, getWindow: () => mainWindow, changed })
   registerOutboxIpc({ db, clock: systemClock, imagesDir, runner, changed })
+  registerSettingsIpc({ db, clock: systemClock, runner, changed })
 
   mainWindow = createWindowWithTrayBehaviour()
   const r = runner

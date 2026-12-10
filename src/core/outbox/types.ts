@@ -42,5 +42,6 @@ export interface SenderOptions {
   /** 人工确认模式：打开对话、填好内容，等我按发送 */
   presentManual?: (task: OutboxTask) => Promise<void>
   onChange?: () => void
+  /** 只给测试用；不传时每次读取设置里的过期时限 */
   expireAfterMs?: number
 }

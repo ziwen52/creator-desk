@@ -41,9 +41,6 @@ export function TemplatesPage(): React.JSX.Element {
   const removeBrand = (b: BrandView): void => {
     if (window.confirm(`删除品牌「${b.name}」？达人上的品牌名不会改。`)) void window.api.brands.remove(b.id).then(reload)
   }
-  const saveDefaultName = (name: string): void => {
-    void window.api.templates.setDefaultName(name).then(() => setMessage('已保存默认称呼'))
-  }
 
   return (
     <div className="page-fill">
@@ -64,10 +61,9 @@ export function TemplatesPage(): React.JSX.Element {
             <button type="button" className="button" onClick={() => setDialog({ kind: 'template', item: null })}>新增话术</button>
             <button type="button" className="button secondary" onClick={() => setDialog({ kind: 'import' })}>从文档导入（.docx / .md）</button>
             {meta && (
-              <label className="inline">
-                {'{客户名}'} 为空时的默认称呼
-                <input className="short" defaultValue={meta.defaultName} onBlur={(e) => saveDefaultName(e.target.value)} />
-              </label>
+              <span className="muted">
+                {'{客户名}'} 为空时称呼「{meta.defaultName}」（在「设置」页修改）
+              </span>
             )}
           </div>
           <div className="table-wrap">

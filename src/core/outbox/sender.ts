@@ -10,6 +10,7 @@ import { lastIncomingAt, recordSent } from '../messages'
 import { checkSend, emergencyStop, evaluateHealth, recordSend, type IsRefused } from '../safety'
 import { imagePath } from '../templates'
 import { matchSentParts, partsOf } from './parts'
+import { getOutboxSettings } from './settings'
 import { cancelTask, getTask, nextDue, pendingBefore, tasksWithStatus, updateTask, type OutboxTask } from './store'
 import type { Notice, SenderOptions, TickResult } from './types'
 
@@ -110,7 +111,7 @@ export function createSender(opts: SenderOptions) {
   }
 
   function expire(): number {
-    const ms = opts.expireAfterMs ?? EXPIRE_AFTER_MS
+    const ms = opts.expireAfterMs ?? getOutboxSettings(db).expireHours * 3_600_000
     const old = pendingBefore(db, clock.now() - ms)
     for (const t of old) cancelTask(db, clock, t.id, `过期未发：计划时间已超过 ${Math.round(ms / 3_600_000)} 小时，不再补发`)
     if (old.length > 0) {

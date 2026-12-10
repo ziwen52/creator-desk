@@ -100,5 +100,6 @@ better-sqlite3 13 自带 N-API 预编译二进制（ABI 稳定），Node 和 Ele
 - **人工确认模式**：发送器把任务标成「发送中」并调用主进程的 `presentManual`（页面桥 `openChat` 打开对话，`webContents.insertText` 填内容，同时复制到剪贴板），之后不再发下一条；收到这个号码自己发出的消息事件（或界面点「我已发送」）就记为已发。
 - **连接不正常**：发送器暂停，任务保持待发；被封禁时自动急停（托盘菜单和「发件箱」页可恢复）。
 - **「每天」**：按本地时间的自然日计算（`startOfLocalDay`）。
+- **发送设置**：安全阀参数存在 `safety.config`（safety 模块），发送模式默认值和过期时限存在 `outbox.settings`、默认称呼存在 `templates.defaultName`（outbox 模块）。都是每次用时重新读取，所以保存后立即生效。校验在 core（`safetyConfigProblems` / `outboxSettingsProblems`，不合理抛 `SettingsInvalidError`）；随机间隔最小值下限正式模式 30 秒、开发模式 5 秒，由主进程按 `app.isPackaged` 传入。每次修改写进 `settings_log`（db 模块）。
 - **图片**：话术 / 品牌图片按内容哈希存在 `<userData>/data/images/`，数据库只存文件名，读写都校验文件名。
 - **导入**：Excel 用 SheetJS（官方 CDN 的 0.20.3，不用 npm 上过时的 `xlsx`），.docx 用 mammoth，都在主进程本地解析；收件地址列不导入。
