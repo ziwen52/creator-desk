@@ -7,19 +7,18 @@ import { createManualClock } from '../../src/core/clock'
 import { editablePatchSchema, getCreator, insertCreator, listCreators, updateCreators } from '../../src/core/creators'
 import { builtinMigrations, openDatabase } from '../../src/core/db'
 import {
-  approvePolicy,
   advance,
-  confirmForm,
+  approveItem,
+  enterExplain,
+  markArrived,
+  setPolicy,
+  skipItem,
   explain,
   listLog,
-  markFormFilled,
-  markInfoReceived,
-  markVideoReceived,
   markScammer,
   pendingReplies,
   pendingReviews,
   refuseExplicitly,
-  reviewVideo,
   setIntent,
   setStageManually,
   undoLog
@@ -144,21 +143,20 @@ describe('LID 陌生号码', () => {
     expect(s.alertsFor(c!.id).some((a) => a.kind === 'new_inbound')).toBe(true)
     expect(pendingReplies(s.ctx).map((r) => r.creatorId)).toEqual([c!.id])
     expect(explain(s.ctx, c!.id).recent.some((l) => l.reason.includes('号码待解析'))).toBe(true)
-    // 号码待解析期间，进入等待阶段也不发话术
+    // 号码待解析期间，合作准备中的停留提醒也不发
     advance(s.ctx, c!.id)
     advance(s.ctx, c!.id)
-    expect(s.get(c!.id).stage).toBe('资料收集中')
-    expect(s.alertsFor(c!.id).some((a) => a.kind === 'draft')).toBe(false)
+    expect(s.get(c!.id).stage).toBe('合作准备中')
     expect(explain(s.ctx, c!.id).blockers).toContain('号码待解析：换算出手机号后才能发送')
 
     s.conn.setLidResolvable('15550431', true)
     await s.sync.resolvePendingPhones()
     const after = s.get(c!.id)
-    expect(after).toMatchObject({ phone: '15550431', phonePending: false, stage: '资料收集中' })
+    expect(after).toMatchObject({ phone: '15550431', phonePending: false, stage: '合作准备中' })
     expect(listCreators(s.db)).toHaveLength(1)
     expect(listMessages(s.db, '15550431')).toHaveLength(1)
     expect(listLog(s.db, c!.id, 5)[0]).toMatchObject({ kind: 'merge', from: '900431@lid', to: '15550431' })
-    expect(s.alertsFor(c!.id).some((a) => a.kind === 'draft')).toBe(true) // 换算出号码后补上「索取资料」草稿
+    expect(explain(s.ctx, c!.id).blockers).not.toContain('号码待解析：换算出手机号后才能发送')
   })
 
   it('已有同号记录 → 合并进那条记录（阶段记录、资料一起），不新建；已建联的转为已回复', async () => {
@@ -196,7 +194,7 @@ describe('LID 陌生号码', () => {
 })
 
 describe('主动联系的号码和表里的号码一样处理', () => {
-  it('建档后阶段是已回复；之后跟进、提醒、关口、人工接管和表里的号码完全一致；对方发链接、发视频阶段都不会自己变', async () => {
+  it('建档后阶段是已回复；之后停留提醒、清单、人工接管和表里的号码完全一致；对方发链接、发视频清单和阶段都不会自己变', async () => {
     const s = setupFlow()
     const table = s.creator('15550440', { stage: '已回复' })
     s.conn.addContact('15550441')
@@ -206,54 +204,50 @@ describe('主动联系的号码和表里的号码一样处理', () => {
     expect(listCreators(s.db, { origin: 'outreach' }).map((c) => c.id)).toEqual([table.id])
     const both = [table, inbound]
     const same = <T>(f: (id: number) => T) => expect(f(inbound.id)).toEqual(f(table.id))
-    const draftKinds = (id: number) => s.alertsFor(id).filter((a) => a.kind !== 'new_inbound').map((a) => a.kind).sort()
     // 只比较用了哪条话术（{客户名} 不同：表里的有名字，主动联系的用默认称呼）
     const sentTexts = (id: number) => s.sentTo(s.get(id).phone).map((m) => m.text.split(' ')[0])
+    const alertKinds = (id: number) => s.alertsFor(id).filter((a) => a.kind !== 'new_inbound').map((a) => a.kind).sort()
 
-    // 已回复：没有自动动作
     await s.advance(3 * DAY, HOUR)
     for (const c of both) expect(s.sentTo(c.phone)).toHaveLength(0)
 
-    // 有意向 → 资料收集中：两边都弹「索取资料」草稿；对方发链接不推进，停留 2 天发提醒
     for (const c of both) {
       advance(s.ctx, c.id)
       advance(s.ctx, c.id)
+      expect(s.get(c.id).stage).toBe('合作准备中')
     }
-    same(draftKinds)
+    same(alertKinds)
     for (const c of both) s.conn.simulateReply(c.phone, 'https://www.amazon.com/shop/sample.x @sample.x')
-    for (const c of both) expect(s.get(c.id)).toMatchObject({ stage: '资料收集中', amazonUrl: null, tkAccount: null })
+    for (const c of both) s.conn.simulateReply(c.phone, '', { type: 'video', mediaFileName: 'clip.mp4' })
+    for (const c of both) expect(s.get(c.id)).toMatchObject({ stage: '合作准备中', profileStatus: '未收到', videoStatus: '未收到', amazonUrl: null })
     await s.advance(2 * DAY + 20 * 60_000)
     same(sentTexts)
-    expect(sentTexts(inbound.id)).toHaveLength(1)
+    expect(sentTexts(inbound.id)).toEqual(['测试话术：ask_info-A'])
 
-    // 我点按钮推进：关口只提醒、不发下一步
-    for (const c of both) markInfoReceived(s.ctx, c.id)
-    await s.advance(13 * HOUR)
-    same(sentTexts)
-    expect(pendingReviews(s.ctx).map((r) => r.creatorId).sort()).toEqual([table.id, inbound.id].sort())
-    for (const c of both) approvePolicy(s.ctx, c.id, '示例政策：寄样 1 件')
-    for (const c of both) s.conn.simulateReply(c.phone, '', { type: 'video', mediaFileName: 'clip.mp4' })
-    for (const c of both) expect(s.get(c.id).stage).toBe('待验证视频')
     for (const c of both) {
-      markVideoReceived(s.ctx, c.id)
-      reviewVideo(s.ctx, c.id, true, '')
-      s.conn.simulateReply(c.phone, 'done, filled it')
+      markArrived(s.ctx, c.id, 'video')
+      markArrived(s.ctx, c.id, 'profile')
     }
-    same(draftKinds)
+    await s.advance(13 * HOUR)
+    same(alertKinds)
+    expect(pendingReviews(s.ctx).filter((r) => r.creatorId === inbound.id).map((r) => r.item).sort()).toEqual(['profile', 'video'])
     for (const c of both) {
-      expect(s.alertsFor(c.id).some((a) => a.kind === 'check_form')).toBe(true)
-      markFormFilled(s.ctx, c.id)
-      confirmForm(s.ctx, c.id, true, '')
+      approveItem(s.ctx, c.id, 'profile')
+      approveItem(s.ctx, c.id, 'video')
+      setPolicy(s.ctx, c.id, '示例政策：寄样 1 件')
+      skipItem(s.ctx, c.id, 'form', '这次不用填表')
+      expect(s.get(c.id).stage).toBe('合作准备中') // 软件不会自动进入产品讲解
+      enterExplain(s.ctx, c.id, false)
       expect(s.get(c.id).stage).toBe('产品讲解')
     }
+    same(alertKinds)
 
-    // 人工接管同样适用；「为什么」面板一致
     for (const c of both) s.conn.simulateManualSend(c.phone, 'let me explain the product')
     s.runDelayed()
     for (const c of both) expect(s.get(c.id).takeoverUntil).not.toBeNull()
     same((id) => {
       const w = explain(s.ctx, id)
-      return { stage: w.stage, next: w.next?.label ?? null, blockers: w.blockers, note: w.note }
+      return { stage: w.stage, next: w.next?.label ?? null, blockers: w.blockers, note: w.note, checklist: w.checklist.map((x) => x.status) }
     })
   })
 })

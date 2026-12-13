@@ -29,18 +29,19 @@ export interface TickSummary {
 function execute(ctx: FlowContext, c: Creator, step: NextStep, summary: TickSummary): void {
   const r = step.rule
   if (r.action === 'remind_me') {
-    if (alert(ctx, { key: step.key, creatorId: c.id, kind: 'stay', title: `${who(c)}：${step.label}`, body: '只提醒你，不会给达人发消息。' })) summary.reminded++
+    const kind = r.trigger === 'review_due' ? 'review' : 'stay'
+    if (alert(ctx, { key: step.key, creatorId: c.id, kind, title: `${who(c)}：${step.label}`, body: '只提醒你，不会给达人发消息。' })) summary.reminded++
     return
   }
-  if (!r.purpose) return
-  const t = availableTemplate(ctx, c, r.purpose, r.round, ctx.random)
+  const purpose = step.purpose ?? r.purpose
+  const t = purpose ? availableTemplate(ctx, c, purpose, r.round, ctx.random) : null
   if (!t) {
     summary.noTemplate++
     alert(ctx, {
       key: `notpl:${step.key}`,
       creatorId: c.id,
       kind: 'no_template',
-      title: `没有可用的「${PURPOSE_LABELS[r.purpose]}」话术`,
+      title: `没有可用的「${purpose ? PURPOSE_LABELS[purpose] : '索取资料 / 索取验证视频 / 发送填表链接'}」话术`,
       body: `${who(c)} 到了「${step.label}」的时间，但没有可用话术（可能都发给过 TA 了），没有发送。`
     })
     return
@@ -54,7 +55,8 @@ function execute(ctx: FlowContext, c: Creator, step: NextStep, summary: TickSumm
     images: t.images,
     templateId: t.id,
     source: step.label.slice(0, 40),
-    mode: getOutboxSettings(ctx.db).defaultMode
+    mode: getOutboxSettings(ctx.db).defaultMode,
+    meta: step.missing ? { missing: step.missing } : null
   })
   if (task) summary.queued++
 }
@@ -62,12 +64,13 @@ function execute(ctx: FlowContext, c: Creator, step: NextStep, summary: TickSumm
 /** 重新计算一位达人；到时间的步骤立即执行（加发件箱任务或提醒我）。 */
 export function evaluateCreator(ctx: FlowContext, c: Creator, summary: TickSummary = { checked: 0, queued: 0, reminded: 0, noTemplate: 0 }): TickSummary {
   summary.checked++
-  const plan = planFor(ctx, c)
-  const step = plan.next
-  if (!step || step.queued || step.at > ctx.clock.now()) return summary
-  const onlyNoTemplate = plan.blockers.length > 0 && plan.blockers.every((b) => b.startsWith('没有可用'))
-  if (step.rule.action === 'send' && plan.blockers.length > 0 && !onlyNoTemplate) return summary
-  execute(ctx, c, step, summary)
+  const now = ctx.clock.now()
+  for (const { next: step, blockers } of planFor(ctx, c, now).steps) {
+    if (step.queued || step.at > now) continue
+    const onlyNoTemplate = blockers.length > 0 && blockers.every((b) => b.startsWith('没有可用'))
+    if (step.rule.action === 'send' && blockers.length > 0 && !onlyNoTemplate) continue
+    execute(ctx, c, step, summary)
+  }
   return summary
 }
 

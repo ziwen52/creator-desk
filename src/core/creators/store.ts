@@ -59,6 +59,16 @@ export function listCreators(db: Db, filter: CreatorFilter = {}): Creator[] {
     where.push(`${col} = ?`)
     params.push(v ? 1 : 0)
   }
+  const DONE = `IN ('通过', '跳过')`
+  const CHECKLIST_SQL: Record<string, string> = {
+    profile_review: `profile_status = '待审核'`,
+    video_review: `video_status = '待审核'`,
+    form_review: `form_status = '待核对'`,
+    any_review: `(profile_status = '待审核' OR video_status = '待审核' OR form_status = '待核对')`,
+    missing: `stage = '合作准备中' AND (profile_status = '未收到' OR video_status = '未收到' OR form_status = '未填')`,
+    ready: `stage = '合作准备中' AND profile_status ${DONE} AND video_status ${DONE} AND form_status ${DONE} AND policy IS NOT NULL AND policy != ''`
+  }
+  if (filter.checklist) where.push(CHECKLIST_SQL[filter.checklist]!)
   if (filter.origin === 'inbound') where.push(`source = '主动联系'`)
   else if (filter.origin === 'history') where.push('from_history = 1')
   else if (filter.origin === 'outreach') where.push(`(source IS NULL OR source != '主动联系') AND from_history = 0`)

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 /**
- * 合作阶段（顺序见 docs/architecture.md「流程引擎」）。待定政策 / 待审核视频 / 待确认填表是关口，必须由我点通过。
+ * 合作阶段（顺序见 docs/architecture.md「流程引擎」）。合作准备中是「一个阶段 + 一张清单」，清单项的通过 / 打回 / 跳过和进入产品讲解都由我操作。
  * 「已收货」之后按合作类型分叉；暂不感兴趣 / 明确拒绝 / 不符合要求是结束状态。
  */
 export const STAGES = [
@@ -9,12 +9,7 @@ export const STAGES = [
   '已建联',
   '已回复',
   '有意向',
-  '资料收集中',
-  '待定政策',
-  '待验证视频',
-  '待审核视频',
-  '待填表',
-  '待确认填表',
+  '合作准备中',
   '产品讲解',
   '待下单',
   '已寄样',
@@ -34,6 +29,14 @@ export const COOP_TYPES = ['TK 视频', '私下反馈'] as const
 export const CREATOR_SOURCES = ['导入', '手动', '主动联系'] as const
 export const INTENT_SOURCES = ['手动', 'AI'] as const
 export const DEFAULT_COOP_TYPE = 'TK 视频'
+
+/** 合作清单的状态（打回后回到未收到 / 未填，原因记在备注里） */
+export const RECEIVE_STATUSES = ['未收到', '待审核', '通过', '跳过'] as const
+export type ReceiveStatus = (typeof RECEIVE_STATUSES)[number]
+export const FORM_STATUSES = ['未填', '待核对', '通过', '跳过'] as const
+export type FormStatus = (typeof FORM_STATUSES)[number]
+/** 达人页按清单状态筛选 */
+export const CHECKLIST_FILTERS = ['profile_review', 'video_review', 'form_review', 'any_review', 'missing', 'ready'] as const
 
 export interface Creator {
   id: number
@@ -63,11 +66,20 @@ export interface Creator {
   amazonUrl: string | null
   /** 合作政策（我填的一段文字） */
   policy: string | null
-  videoReceivedAt: number | null
-  /** 验证视频审核结果：通过 / 打回 */
-  videoReview: string | null
-  videoReviewNote: string | null
-  formConfirmed: boolean
+  /** 合作清单：亚马逊主页 + TK 账号 */
+  profileStatus: ReceiveStatus
+  profileNote: string | null
+  profileAt: number | null
+  /** 合作政策最后一次填写的时间（填了 policy = 已定） */
+  policyAt: number | null
+  /** 合作清单：验证视频 */
+  videoStatus: ReceiveStatus
+  videoNote: string | null
+  videoAt: number | null
+  /** 合作清单：报名填表 */
+  formStatus: FormStatus
+  formNote: string | null
+  formAt: number | null
   intent: string | null
   intentProducts: string | null
   /** 再联系日期 YYYY-MM-DD */
@@ -108,10 +120,16 @@ export interface CreatorRow {
   source: string | null
   amazon_url: string | null
   policy: string | null
-  video_received_at: number | null
-  video_review: string | null
-  video_review_note: string | null
-  form_confirmed: number
+  profile_status: ReceiveStatus
+  profile_note: string | null
+  profile_at: number | null
+  policy_at: number | null
+  video_status: ReceiveStatus
+  video_note: string | null
+  video_at: number | null
+  form_status: FormStatus
+  form_note: string | null
+  form_at: number | null
   intent: string | null
   intent_products: string | null
   recontact_on: string | null
@@ -149,10 +167,16 @@ export const toCreator = (r: CreatorRow): Creator => ({
   source: r.source,
   amazonUrl: r.amazon_url,
   policy: r.policy,
-  videoReceivedAt: r.video_received_at,
-  videoReview: r.video_review,
-  videoReviewNote: r.video_review_note,
-  formConfirmed: r.form_confirmed === 1,
+  profileStatus: r.profile_status,
+  profileNote: r.profile_note,
+  profileAt: r.profile_at,
+  policyAt: r.policy_at,
+  videoStatus: r.video_status,
+  videoNote: r.video_note,
+  videoAt: r.video_at,
+  formStatus: r.form_status,
+  formNote: r.form_note,
+  formAt: r.form_at,
   intent: r.intent,
   intentProducts: r.intent_products,
   recontactOn: r.recontact_on,
@@ -193,10 +217,16 @@ export const creatorPatchSchema = z
     source: text(20),
     amazonUrl: text(1000),
     policy: text(5000),
-    videoReceivedAt: ms,
-    videoReview: text(20),
-    videoReviewNote: text(2000),
-    formConfirmed: z.boolean(),
+    profileStatus: z.enum(RECEIVE_STATUSES),
+    profileNote: text(1000),
+    profileAt: ms,
+    policyAt: ms,
+    videoStatus: z.enum(RECEIVE_STATUSES),
+    videoNote: text(1000),
+    videoAt: ms,
+    formStatus: z.enum(FORM_STATUSES),
+    formNote: text(1000),
+    formAt: ms,
     intent: text(20),
     intentProducts: text(1000),
     recontactOn: date,
@@ -240,10 +270,16 @@ export const PATCH_COLUMNS: Record<keyof CreatorPatch, string> = {
   source: 'source',
   amazonUrl: 'amazon_url',
   policy: 'policy',
-  videoReceivedAt: 'video_received_at',
-  videoReview: 'video_review',
-  videoReviewNote: 'video_review_note',
-  formConfirmed: 'form_confirmed',
+  profileStatus: 'profile_status',
+  profileNote: 'profile_note',
+  profileAt: 'profile_at',
+  policyAt: 'policy_at',
+  videoStatus: 'video_status',
+  videoNote: 'video_note',
+  videoAt: 'video_at',
+  formStatus: 'form_status',
+  formNote: 'form_note',
+  formAt: 'form_at',
   intent: 'intent',
   intentProducts: 'intent_products',
   recontactOn: 'recontact_on',
@@ -256,7 +292,7 @@ export const PATCH_COLUMNS: Record<keyof CreatorPatch, string> = {
 }
 
 /** 存成 0 / 1 的字段 */
-export const BOOLEAN_FIELDS: ReadonlySet<keyof CreatorPatch> = new Set(['blacklisted', 'fromHistory', 'formConfirmed', 'scammer'])
+export const BOOLEAN_FIELDS: ReadonlySet<keyof CreatorPatch> = new Set(['blacklisted', 'fromHistory', 'scammer'])
 
 export const creatorFilterSchema = z
   .object({
@@ -269,7 +305,9 @@ export const creatorFilterSchema = z
     fromHistory: z.boolean().optional(),
     scammer: z.boolean().optional(),
     /** 来源：outreach 主动建联（导入 / 手动，非历史）/ inbound 主动联系 / history 来自历史数据 */
-    origin: z.enum(['outreach', 'inbound', 'history']).optional()
+    origin: z.enum(['outreach', 'inbound', 'history']).optional(),
+    /** 合作清单：资料 / 视频 / 填表等我审核、任一项等我审核、还有缺项、都处理完了 */
+    checklist: z.enum(CHECKLIST_FILTERS).optional()
   })
   .strict()
 export type CreatorFilter = z.infer<typeof creatorFilterSchema>

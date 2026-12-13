@@ -25,10 +25,19 @@ export interface CreatorView {
   source: string | null
   amazonUrl: string | null
   policy: string | null
-  videoReceivedAt: number | null
-  videoReview: string | null
-  videoReviewNote: string | null
-  formConfirmed: boolean
+  /** 合作清单：亚马逊主页 + TK 账号（未收到 / 待审核 / 通过 / 跳过） */
+  profileStatus: string
+  profileNote: string | null
+  profileAt: number | null
+  policyAt: number | null
+  /** 合作清单：验证视频（未收到 / 待审核 / 通过 / 跳过） */
+  videoStatus: string
+  videoNote: string | null
+  videoAt: number | null
+  /** 合作清单：报名填表（未填 / 待核对 / 通过 / 跳过） */
+  formStatus: string
+  formNote: string | null
+  formAt: number | null
   intent: string | null
   intentProducts: string | null
   recontactOn: string | null
@@ -59,6 +68,8 @@ export interface CreatorFilterView {
   scammer?: boolean
   /** 来源：outreach 主动建联 / inbound 主动联系 / history 历史数据 */
   origin?: 'outreach' | 'inbound' | 'history'
+  /** 合作清单：资料 / 视频 / 填表等我审核、任一项等我审核、还有缺项、都处理完了 */
+  checklist?: 'profile_review' | 'video_review' | 'form_review' | 'any_review' | 'missing' | 'ready'
 }
 
 export type ImportFieldName =
@@ -192,6 +203,8 @@ export interface OutboxTaskView {
   sentAt: number | null
   createdAt: number
   updatedAt: number
+  /** 附加信息（如还缺哪几项） */
+  meta: Record<string, unknown> | null
 }
 
 export interface SafetyConfigView {

@@ -60,7 +60,7 @@ function RuleRow(props: { rule: FlowRuleView | null; meta: Meta; onSaved: () => 
       <td>
         {r.action === 'send' && (
           <select value={r.purpose ?? ''} onChange={(e) => set('purpose', e.target.value || null)} aria-label="话术用途">
-            <option value="">选择</option>
+            <option value="">{r.stage === '合作准备中' ? '按缺项选话术' : '选择'}</option>
             {props.meta.purposes.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
           </select>
         )}

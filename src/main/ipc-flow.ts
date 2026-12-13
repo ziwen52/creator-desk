@@ -5,14 +5,13 @@ import { COOP_TYPES, getCreator, STAGES, type Creator } from '../core/creators'
 import {
   ACTION_LABELS,
   advance,
-  approvePolicy,
+  approveItem,
   complete,
-  confirmDraft,
-  confirmForm,
   deleteRule,
   dismissAlert,
   endTakeover,
   enroll,
+  enterExplain,
   explain,
   getFlowSettings,
   ignoreCreator,
@@ -20,27 +19,29 @@ import {
   listIgnored,
   listOpenAlerts,
   listRules,
+  markArrived,
   markFeedback,
-  markFormFilled,
-  markInfoReceived,
   markReceived,
   markVideoPublished,
-  markVideoReceived,
   markScammer,
   orderPlaced,
   pendingReplies,
   pendingReviews,
   previewEnroll,
+  RECEIVED_ITEMS,
   refuseExplicitly,
+  rejectItem,
   rejectUnqualified,
   resetRules,
-  reviewVideo,
   ruleInputSchema,
   saveFlowSettings,
   saveRule,
   sendProductImages,
+  sendTemplate,
   setIntent,
+  setPolicy,
   setStageManually,
+  skipItem,
   TRIGGER_LABELS,
   undoLog,
   unignorePhone,
@@ -53,20 +54,21 @@ import { IPC, type FlowSettingsView, type PendingView } from '../preload/api'
 const id = z.number().int().positive()
 const text = (max: number) => z.string().max(max)
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable()
+const item = z.enum(RECEIVED_ITEMS)
 
 const actionSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('approvePolicy'), id, policy: text(5000) }),
+  z.object({ kind: z.literal('itemArrived'), id, item }),
+  z.object({ kind: z.literal('itemApprove'), id, item }),
+  z.object({ kind: z.literal('itemReject'), id, item, reason: text(2000) }),
+  z.object({ kind: z.literal('itemSkip'), id, item, reason: text(2000) }),
+  z.object({ kind: z.literal('setPolicy'), id, policy: text(5000) }),
+  z.object({ kind: z.literal('enterExplain'), id, confirmed: z.boolean() }),
   z.object({ kind: z.literal('rejectUnqualified'), id, note: text(2000) }),
-  z.object({ kind: z.literal('reviewVideo'), id, pass: z.boolean(), note: text(2000) }),
-  z.object({ kind: z.literal('markFormFilled'), id }),
-  z.object({ kind: z.literal('confirmForm'), id, pass: z.boolean(), note: text(2000) }),
   z.object({ kind: z.literal('advance'), id }),
   z.object({ kind: z.literal('orderPlaced'), id, orderNo: text(100), eta: date }),
   z.object({ kind: z.literal('markFeedback'), id, note: text(2000) }),
   z.object({ kind: z.literal('complete'), id }),
   z.object({ kind: z.literal('markReceived'), id }),
-  z.object({ kind: z.literal('markInfoReceived'), id }),
-  z.object({ kind: z.literal('markVideoReceived'), id }),
   z.object({ kind: z.literal('markVideoPublished'), id, url: text(500) }),
   z.object({ kind: z.literal('refuse'), id, note: text(1000) }),
   z.object({ kind: z.literal('setStage'), id, stage: text(40), reason: text(500) }),
@@ -81,7 +83,7 @@ const actionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('endTakeover'), id }),
   z.object({ kind: z.literal('undo'), logId: id }),
   z.object({ kind: z.literal('productImages'), id, templateId: id }),
-  z.object({ kind: z.literal('confirmDraft'), alertId: id, body: text(5000) }),
+  z.object({ kind: z.literal('sendTemplate'), id, templateId: id }),
   z.object({ kind: z.literal('dismissAlert'), alertId: id })
 ])
 type Action = z.infer<typeof actionSchema>
@@ -90,7 +92,6 @@ const list = z.array(z.string().max(100)).max(100)
 const settingsSchema = z
   .object({
     autoCreateInbound: z.boolean(),
-    entrySend: z.enum(['draft', 'outbox', 'off']),
     takeoverHours: z.number(),
     takeoverForever: z.boolean(),
     recontactDays: z.number(),
@@ -103,18 +104,18 @@ const idsSchema = z.array(id).min(1).max(10_000)
 
 function run(ctx: FlowContext, a: Action): Creator | null {
   switch (a.kind) {
-    case 'approvePolicy': return approvePolicy(ctx, a.id, a.policy)
+    case 'itemArrived': return markArrived(ctx, a.id, a.item)
+    case 'itemApprove': return approveItem(ctx, a.id, a.item)
+    case 'itemReject': return rejectItem(ctx, a.id, a.item, a.reason)
+    case 'itemSkip': return skipItem(ctx, a.id, a.item, a.reason)
+    case 'setPolicy': return setPolicy(ctx, a.id, a.policy)
+    case 'enterExplain': return enterExplain(ctx, a.id, a.confirmed)
     case 'rejectUnqualified': return rejectUnqualified(ctx, a.id, a.note)
-    case 'reviewVideo': return reviewVideo(ctx, a.id, a.pass, a.note)
-    case 'markFormFilled': return markFormFilled(ctx, a.id)
-    case 'confirmForm': return confirmForm(ctx, a.id, a.pass, a.note)
     case 'advance': return advance(ctx, a.id)
     case 'orderPlaced': return orderPlaced(ctx, a.id, a.orderNo, a.eta)
     case 'markFeedback': return markFeedback(ctx, a.id, a.note)
     case 'complete': return complete(ctx, a.id)
     case 'markReceived': return markReceived(ctx, a.id)
-    case 'markInfoReceived': return markInfoReceived(ctx, a.id)
-    case 'markVideoReceived': return markVideoReceived(ctx, a.id)
     case 'markVideoPublished': return markVideoPublished(ctx, a.id, a.url)
     case 'refuse': return refuseExplicitly(ctx, a.id, a.note)
     case 'setStage': return setStageManually(ctx, a.id, a.stage, a.reason)
@@ -129,11 +130,12 @@ function run(ctx: FlowContext, a: Action): Creator | null {
     case 'productImages':
       sendProductImages(ctx, a.id, a.templateId)
       return getCreator(ctx.db, a.id)
-    case 'confirmDraft':
+    case 'sendTemplate':
+      sendTemplate(ctx, a.id, a.templateId)
+      return getCreator(ctx.db, a.id)
     case 'dismissAlert': {
       const alert = listOpenAlerts(ctx.db).find((x) => x.id === a.alertId)
-      if (a.kind === 'confirmDraft') confirmDraft(ctx, a.alertId, a.body)
-      else dismissAlert(ctx, a.alertId)
+      dismissAlert(ctx, a.alertId)
       return alert?.creatorId ? getCreator(ctx.db, alert.creatorId) : null
     }
   }

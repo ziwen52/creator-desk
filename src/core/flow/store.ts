@@ -82,7 +82,8 @@ export function markUndone(db: Db, clock: Clock, id: number): void {
 
 // ---------- 通知和草稿 ----------
 
-export type AlertKind = 'review' | 'check_form' | 'other_product' | 'video_published' | 'no_template' | 'stay' | 'draft' | 'new_inbound'
+/** check_form / draft / video_published 只剩旧数据（M3.1 起不再产生） */
+export type AlertKind = 'review' | 'ready' | 'check_form' | 'other_product' | 'video_published' | 'no_template' | 'stay' | 'draft' | 'new_inbound'
 
 export interface DraftPayload {
   taskKey: string

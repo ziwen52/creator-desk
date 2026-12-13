@@ -8,11 +8,16 @@ import type { Clock } from '../clock'
 import { STAGES } from '../creators'
 import { getSetting, setSetting, type Db } from '../db'
 import { PURPOSES, type Purpose } from '../templates'
-import { FlowError, isGate, isManualStage } from './stages'
+import { FlowError, isManualStage, PREP_STAGE } from './stages'
 
-export const TRIGGERS = ['no_reply', 'stay', 'recontact_due'] as const
+export const TRIGGERS = ['no_reply', 'stay', 'recontact_due', 'review_due'] as const
 export type Trigger = (typeof TRIGGERS)[number]
-export const TRIGGER_LABELS: Record<Trigger, string> = { no_reply: '对方没回复', stay: '阶段停留', recontact_due: '到了再联系日期' }
+export const TRIGGER_LABELS: Record<Trigger, string> = {
+  no_reply: '对方没回复',
+  stay: '阶段停留',
+  recontact_due: '到了再联系日期',
+  review_due: '清单项待审核'
+}
 export const ACTIONS = ['send', 'remind_me'] as const
 export type RuleAction = (typeof ACTIONS)[number]
 export const ACTION_LABELS: Record<RuleAction, string> = { send: '给达人发话术', remind_me: '只提醒我' }
@@ -21,6 +26,7 @@ export interface FlowRule {
   id: number
   /** 为空 = 全部合作类型 */
   coopType: string | null
+  /** purpose 为空的「给达人发话术」（只用于合作准备中）= 按缺项选话术 */
   stage: string
   trigger: Trigger
   waitMinutes: number
@@ -46,7 +52,7 @@ export type RuleInput = z.infer<typeof ruleInputSchema>
 
 const H = 60
 const D = 24 * H
-const send = (stage: string, trigger: Trigger, waitMinutes: number, round: number, purpose: Purpose): RuleInput =>
+const send = (stage: string, trigger: Trigger, waitMinutes: number, round: number, purpose: Purpose | null): RuleInput =>
   ({ coopType: null, stage, trigger, waitMinutes, round, action: 'send', purpose, enabled: true }) as RuleInput
 const remind = (stage: string, waitMinutes: number): RuleInput =>
   ({ coopType: null, stage, trigger: 'stay', waitMinutes, round: 1, action: 'remind_me', purpose: null, enabled: true }) as RuleInput
@@ -54,15 +60,10 @@ const remind = (stage: string, waitMinutes: number): RuleInput =>
 export const DEFAULT_RULES: readonly RuleInput[] = [
   send('已建联', 'no_reply', 48 * H, 2, 'followup'),
   send('已建联', 'no_reply', 72 * H, 3, 'followup'),
-  send('资料收集中', 'stay', 2 * D, 1, 'ask_info'),
-  send('资料收集中', 'stay', 2 * D, 2, 'ask_info'),
-  send('待验证视频', 'stay', 2 * D, 1, 'ask_video'),
-  send('待验证视频', 'stay', 2 * D, 2, 'ask_video'),
-  send('待填表', 'stay', 2 * D, 1, 'form_link'),
-  send('待填表', 'stay', 2 * D, 2, 'form_link'),
-  remind('待定政策', 12 * H),
-  remind('待审核视频', 12 * H),
-  remind('待确认填表', 12 * H),
+  // 合作准备中：停留 2 天且还有缺项 → 按缺项选话术发提醒，最多 2 次；清单项待审核超过 12 小时 → 只提醒我
+  send('合作准备中', 'stay', 2 * D, 1, null),
+  send('合作准备中', 'stay', 2 * D, 2, null),
+  { coopType: null, stage: '合作准备中', trigger: 'review_due', waitMinutes: 12 * H, round: 1, action: 'remind_me', purpose: null, enabled: true } as RuleInput,
   remind('产品讲解', 3 * D),
   remind('待下单', 3 * D),
   send('已收货', 'stay', 5 * D, 1, 'nudge'),
@@ -138,12 +139,12 @@ export function rulesFor(db: Db, stage: string, coopType: string | null): FlowRu
 export function ruleProblems(r: RuleInput, others: readonly FlowRule[]): string[] {
   const p: string[] = []
   if (r.action === 'send') {
-    if (!r.purpose) p.push('「给达人发话术」要选用哪类话术')
-    if (isGate(r.stage)) p.push(`「${r.stage}」是关口，只能「只提醒我」，不能给达人发消息`)
+    if (!r.purpose && r.stage !== PREP_STAGE) p.push('「给达人发话术」要选用哪类话术（只有「合作准备中」可以选「按缺项选话术」）')
     if (isManualStage(r.stage)) p.push(`「${r.stage}」全程人工，只能「只提醒我」`)
     if (r.purpose === 'opener') p.push('开场白在「达人」页手动发送，规则里不能用')
   }
   if (r.trigger === 'recontact_due' && r.stage !== '暂不感兴趣') p.push('「到了再联系日期」只用于「暂不感兴趣」阶段')
+  if (r.trigger === 'review_due' && (r.stage !== PREP_STAGE || r.action !== 'remind_me')) p.push('「清单项待审核」只用于「合作准备中」，而且只能「只提醒我」')
   if (r.trigger === 'no_reply' && r.stage !== '已建联') p.push('「对方没回复」只用于「已建联」阶段（其他阶段用「阶段停留」）')
   if (others.some((o) => o.stage === r.stage && o.trigger === r.trigger && o.round === r.round && (o.coopType ?? '') === (r.coopType ?? ''))) {
     p.push(`已经有一条「${r.stage} / ${TRIGGER_LABELS[r.trigger]} / 第 ${r.round} 次」的规则`)

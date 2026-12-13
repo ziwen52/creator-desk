@@ -20,6 +20,7 @@ export function CreatorsPage(): React.JSX.Element {
   const [brand, setBrand] = useState('')
   const [flag, setFlag] = useState<'' | 'scammer'>('')
   const [origin, setOrigin] = useState<'' | 'outreach' | 'inbound' | 'history'>('')
+  const [checklist, setChecklist] = useState<'' | NonNullable<CreatorFilterView['checklist']>>('')
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [dialog, setDialog] = useState<Dialog>(null)
   const [message, setMessage] = useState<string | null>(null)
@@ -31,9 +32,10 @@ export function CreatorsPage(): React.JSX.Element {
     if (brand === NO_BRAND) f.noBrand = true
     else if (brand) f.brands = [brand]
     if (origin) f.origin = origin
+    if (checklist) f.checklist = checklist
     if (flag === 'scammer') f.scammer = true
     return f
-  }, [search, stage, brand, flag, origin])
+  }, [search, stage, brand, flag, origin, checklist])
 
   const reload = useCallback(() => {
     void window.api.creators.meta().then(setMeta)
@@ -92,6 +94,15 @@ export function CreatorsPage(): React.JSX.Element {
           <option value="">全部品牌</option>
           <option value={NO_BRAND}>未设品牌</option>
           {meta?.brands.map((b) => <option key={b}>{b}</option>)}
+        </select>
+        <select value={checklist} onChange={(e) => setChecklist(e.target.value as typeof checklist)} aria-label="按清单状态筛选">
+          <option value="">全部清单状态</option>
+          <option value="any_review">清单有项等我审核</option>
+          <option value="profile_review">资料待审核</option>
+          <option value="video_review">视频待审核</option>
+          <option value="form_review">填表待核对</option>
+          <option value="missing">还有缺项（未收到 / 未填）</option>
+          <option value="ready">清单都处理完了</option>
         </select>
         <select value={origin} onChange={(e) => setOrigin(e.target.value as typeof origin)} aria-label="按来源筛选">
           <option value="">全部来源</option>

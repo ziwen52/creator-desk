@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { CreatorsMeta, CreatorView, TemplateView } from '../../../../preload/api'
 import { fmtTime, Modal } from '../../ui'
-import { ChecklistForm } from './ChecklistForm'
+import { ChecklistPanel } from './ChecklistPanel'
 import { CreatorEditor } from './CreatorEditor'
 import { phoneText, promptText, useFlowAction } from './flow-ui'
 import { IntentForm } from './IntentForm'
 import { StageActions } from './StageActions'
 import { WhyPanel } from './WhyPanel'
 
-const STAGES_BEFORE_EXPLAIN = ['未联系', '已建联', '已回复', '有意向', '资料收集中', '待定政策', '待验证视频', '待审核视频', '待填表', '待确认填表']
+const STAGES_BEFORE_EXPLAIN = ['未联系', '已建联', '已回复', '有意向', '合作准备中']
 
 /** 产品讲解之前：从「产品图片」话术里选一条，走发件箱发送 */
 export function ProductImagesButton(props: { creator: CreatorView; run: ReturnType<typeof useFlowAction>['run']; busy: boolean }): React.JSX.Element | null {
@@ -51,9 +51,6 @@ export function CreatorDetail(props: { meta: CreatorsMeta; creator: CreatorView;
   if (!c) return <Modal title="达人" onClose={props.onClose}><p className="muted">这位达人已被删除。</p></Modal>
   const now = Date.now()
   const takeover = c.takeoverUntil !== null && c.takeoverUntil > now
-  const check = (ok: boolean, label: string, value?: string | null) => (
-    <li className={ok ? 'ok' : 'missing'}>{ok ? '✓' : '○'} {label}{value ? `：${value}` : ''}</li>
-  )
 
   return (
     <Modal title={`${c.name ?? '达人'} ${phoneText(c.phone)}`} onClose={props.onClose} wide>
@@ -75,17 +72,7 @@ export function CreatorDetail(props: { meta: CreatorsMeta; creator: CreatorView;
       </div>
       <div className="detail-grid">
         <div className="stack">
-          <section>
-            <h3>资料清单</h3>
-            <ul className="checklist">
-              {check(!!c.amazonUrl, '亚马逊主页', c.amazonUrl)}
-              {check(!!c.tkAccount, 'TK 账号', c.tkAccount)}
-              {check(!!c.policy, '合作政策', c.policy)}
-              {check(c.videoReview === '通过', '验证视频', c.videoReceivedAt ? `${fmtTime(c.videoReceivedAt)} 收到，${c.videoReview ?? '待审核'}${c.videoReviewNote ? `（${c.videoReviewNote}）` : ''}` : '未收到')}
-              {check(c.formConfirmed, '填表', c.formConfirmed ? '已确认' : '未确认')}
-            </ul>
-            <ChecklistForm key={`check-${c.id}-${c.amazonUrl ?? ''}-${c.tkAccount ?? ''}`} creator={c} onSaved={refresh} />
-          </section>
+          <ChecklistPanel key={`check-${c.id}-${c.updatedAt ?? 0}`} creator={c} run={run} busy={busy} onSaved={refresh} />
           <StageActions key={`${c.id}-${c.stage}`} creator={c} run={run} busy={busy} />
           <IntentForm key={`intent-${c.id}-${c.intentUpdatedAt ?? 0}`} creator={c} run={run} busy={busy} />
           <div className="toolbar wrap">

@@ -24,50 +24,59 @@ export {
   type RuleInput,
   type Trigger
 } from './rules'
-export { DEFAULT_FLOW_SETTINGS, flowSettingsProblems, getFlowSettings, saveFlowSettings, type EntrySend, type FlowSettings } from './settings'
+export { DEFAULT_FLOW_SETTINGS, flowSettingsProblems, getFlowSettings, saveFlowSettings, type FlowSettings } from './settings'
 export { INTENTS, isIntent, type Intent } from './intents'
 export {
   beforeExplain,
   END_STAGES,
   FlowError,
-  GATE_STAGES,
-  isGate,
   isTkVideo,
   MANUAL_STAGES,
-  TAKEOVER_FOREVER,
-  WAITING_STAGES
+  PREP_STAGE,
+  TAKEOVER_FOREVER
 } from './stages'
+export {
+  approveItem,
+  CHECK_ITEMS,
+  checklistOf,
+  enterExplain,
+  ITEM_LABELS,
+  markArrived,
+  missingFromCreator,
+  RECEIVED_ITEMS,
+  rejectItem,
+  setPolicy,
+  skipItem,
+  unfinishedItems,
+  type CheckItem,
+  type ItemState,
+  type ReceivedItem
+} from './checklist'
 export { listIgnored, listLog, listOpenAlerts, type AlertKind, type DraftPayload, type FlowAlert, type FlowLogEntry, type IgnoredPhone } from './store'
 export {
   advance,
   advanceTarget,
-  approvePolicy,
   complete,
-  confirmForm,
   markFeedback,
-  markFormFilled,
-  markInfoReceived,
   markVideoPublished,
-  markVideoReceived,
   markReceived,
   orderPlaced,
   refuseExplicitly,
   rejectUnqualified,
-  reviewVideo,
   setStageManually
 } from './gates'
 export {
-  confirmDraft,
   dismissAlert,
   endTakeover,
   forgetCreators,
   ignoreCreator,
   markScammer,
   sendProductImages,
+  sendTemplate,
   setIntent,
   undoLog,
   unignorePhone,
   unmarkScammer,
   type IntentInput
 } from './actions'
-export { enroll, explain, missingItems, pendingReplies, pendingReviews, previewEnroll, type EnrollPreviewRow, type PendingReply, type PendingReview, type WhyView } from './why'
+export { enroll, explain, pendingReplies, pendingReviews, previewEnroll, type EnrollPreviewRow, type PendingReply, type PendingReview, type WhyView } from './why'

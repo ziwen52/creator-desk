@@ -38,6 +38,8 @@ export interface OutboxTask {
   sentAt: number | null
   createdAt: number
   updatedAt: number
+  /** 附加信息（如合作准备中停留提醒的 missing：还缺哪几项，留给 M4 传给 AI） */
+  meta: Record<string, unknown> | null
 }
 
 interface TaskRow {
@@ -61,6 +63,7 @@ interface TaskRow {
   sent_at: number | null
   created_at: number
   updated_at: number
+  meta: string | null
 }
 
 const toTask = (r: TaskRow): OutboxTask => ({
@@ -83,7 +86,8 @@ const toTask = (r: TaskRow): OutboxTask => ({
   sendingAt: r.sending_at,
   sentAt: r.sent_at,
   createdAt: r.created_at,
-  updatedAt: r.updated_at
+  updatedAt: r.updated_at,
+  meta: r.meta ? (JSON.parse(r.meta) as Record<string, unknown>) : null
 })
 
 export const kindOfKey = (key: string): TaskKind => (key.startsWith('open:') ? 'open' : key.startsWith('follow:') ? 'follow' : 'other')
@@ -97,7 +101,8 @@ export const newTaskSchema = z.object({
   images: z.array(z.string()).max(5).default([]),
   templateId: z.number().int().nullable().default(null),
   source: z.string().min(1).max(40),
-  mode: z.enum(['auto', 'manual']).default('auto')
+  mode: z.enum(['auto', 'manual']).default('auto'),
+  meta: z.record(z.string(), z.unknown()).nullable().default(null)
 })
 export type NewTask = z.input<typeof newTaskSchema>
 
@@ -108,10 +113,10 @@ export function enqueue(db: Db, clock: Clock, input: NewTask): OutboxTask | null
   const now = clock.now()
   const res = db
     .prepare(
-      `INSERT INTO outbox (task_key, kind, creator_id, phone, scheduled_at, body, images, template_id, source, mode, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?) ON CONFLICT(task_key) DO NOTHING`
+      `INSERT INTO outbox (task_key, kind, creator_id, phone, scheduled_at, body, images, template_id, source, mode, status, created_at, updated_at, meta)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?) ON CONFLICT(task_key) DO NOTHING`
     )
-    .run(t.key, kindOfKey(t.key), t.creatorId, t.phone, t.scheduledAt, t.body, JSON.stringify(t.images), t.templateId, t.source, t.mode, now, now)
+    .run(t.key, kindOfKey(t.key), t.creatorId, t.phone, t.scheduledAt, t.body, JSON.stringify(t.images), t.templateId, t.source, t.mode, now, now, t.meta ? JSON.stringify(t.meta) : null)
   return res.changes > 0 ? getTask(db, Number(res.lastInsertRowid)) : null
 }
 
@@ -228,8 +233,8 @@ export function cancelPendingFor(db: Db, clock: Clock, creatorId: number, reason
   return n
 }
 
-/** 我在界面上明确点了发送的任务（如「发产品图」）：人工接管期间也照常发 */
-export const isExplicitKey = (key: string): boolean => key.startsWith('product:')
+/** 我在界面上明确点了发送的任务（「发产品图」「选话术发送」）：人工接管期间、历史达人也照常发 */
+export const isExplicitKey = (key: string): boolean => key.startsWith('product:') || key.startsWith('manual:')
 
 /** 取消还没发的任务（待发 / 发送中），返回是否取消了。 */
 export function cancelTask(db: Db, clock: Clock, id: number, reason: string): boolean {

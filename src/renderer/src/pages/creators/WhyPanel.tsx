@@ -36,8 +36,18 @@ export function WhyPanel(props: { creatorId: number; version: number; run: (a: F
         <dd>
           {why.stage}（已停留 {fmtDuration(why.stayMs)}）
         </dd>
-        <dt>资料还缺</dt>
-        <dd>{why.missing.length ? why.missing.join('、') : '都齐了'}</dd>
+        <dt>合作清单</dt>
+        <dd>
+          <ul className="compact">
+            {why.checklist.map((s) => (
+              <li key={s.item}>
+                {s.label}：{s.status}
+                {s.at ? `（${fmtTime(s.at)}）` : ''}
+                {s.note && s.item !== 'policy' ? ` · ${s.note}` : ''}
+              </li>
+            ))}
+          </ul>
+        </dd>
         <dt>意向</dt>
         <dd>
           {i.value ? `${i.value}（${i.source ?? '手动'}${i.updatedAt ? `，${fmtTime(i.updatedAt)}` : ''}）` : '未填'}

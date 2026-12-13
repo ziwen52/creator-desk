@@ -1,9 +1,8 @@
 /**
  * 对方发来的消息。软件不理解消息内容，只对「来了一条消息」做反应（理解内容是 M4 的 AI 的事）：
  * - 任何回复都取消还没发的跟进和提醒；
- * - 已建联 → 已回复（可撤销）；
- * - 待填表时通知我核对。
- * 资料、验证视频、收货、视频发布、拒绝都由我在详情页点按钮。
+ * - 已建联 → 已回复（可撤销）。
+ * 合作清单各项「到了」、收货、视频发布、拒绝都由我在详情页点按钮（M4 起清单项由 AI 判断）。
  * 陌生号码主动发来消息 → 自动建档（来源：主动联系，只用于统计和筛选；阶段：已回复），之后和表里的号码完全一样。
  * 只显示为 LID、还换算不出手机号的，先用 LID 建档并标「号码待解析」，换算出手机号后合并（见 resolve.ts）。
  * 我在手机 / WhatsApp 页面上手动发的消息 → 人工接管。
@@ -12,8 +11,8 @@ import { getCreatorByPhone, insertCreator, insertPendingCreator, type Creator } 
 import { getMessageByWaId } from '../messages'
 import { alert, changed, who, type FlowContext } from './context'
 import { getFlowSettings } from './settings'
-import { addLog, isIgnored, listOpenAlerts } from './store'
-import { isEndStage, stamp, TAKEOVER_FOREVER } from './stages'
+import { addLog, isIgnored } from './store'
+import { isEndStage, TAKEOVER_FOREVER } from './stages'
 import { cancelFlowTasks, changeStage, patchWithLog } from './transitions'
 
 export interface IncomingMessage {
@@ -75,20 +74,7 @@ export function handleIncoming(ctx: FlowContext, msg: IncomingMessage, capturedB
   // 骗子（黑名单）、历史数据、结束状态（含明确拒绝）：消息照常入库、进「达人有新回复」，但不再自动推进
   if (c.blacklisted || c.fromHistory || isEndStage(c.stage)) return
 
-  switch (c.stage) {
-    case '已建联':
-      changeStage(ctx, c, '已回复', { reason: '达人回复了', auto: true })
-      return
-    case '待填表':
-      if (!listOpenAlerts(ctx.db, c.id).some((a) => a.kind === 'check_form')) {
-        alert(ctx, { key: `checkform:${c.id}:${stamp(msg.at)}`, creatorId: c.id, kind: 'check_form', title: `${who(c)} 回复了，请核对填表`, body: '核对后在达人详情页点「已填表」。' })
-      }
-      return
-  }
-}
-
-export function reviewAlert(ctx: FlowContext, c: Creator, title: string): void {
-  alert(ctx, { key: `review:${c.id}:${c.stage}:${stamp(c.stageUpdatedAt ?? ctx.clock.now())}`, creatorId: c.id, kind: 'review', title: `${who(c)}：${title}`, body: `「${c.stage}」等你审核。` })
+  if (c.stage === '已建联') changeStage(ctx, c, '已回复', { reason: '达人回复了', auto: true })
 }
 
 /** 手动发的消息超过这么久才拿到（补抓到的旧消息）不算人工接管 */

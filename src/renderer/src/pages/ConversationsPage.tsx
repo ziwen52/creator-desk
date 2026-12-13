@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { CatchUpView, ConversationView, CreatorsMeta, CreatorView, MessageSourceName, MessageView } from '../../../preload/api'
 import { LinkedText } from './conversations/LinkedText'
 import { PendingPanel } from './conversations/PendingPanel'
+import { TemplateSendButton } from './conversations/TemplateSendButton'
 import { CreatorDetail, ProductImagesButton } from './creators/CreatorDetail'
 import { promptText, useFlowAction } from './creators/flow-ui'
 
@@ -118,6 +119,7 @@ export function ConversationsPage(): React.JSX.Element {
                   <span className="tag tag-stage">{creator.stage}</span>
                   <button type="button" className="button secondary" onClick={() => setDetail(true)}>达人详情</button>
                   <ProductImagesButton creator={creator} run={run} busy={busy} />
+                  <TemplateSendButton creator={creator} run={run} busy={busy} />
                   <button
                     type="button"
                     className="button secondary"

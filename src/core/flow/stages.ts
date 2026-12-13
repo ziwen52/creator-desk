@@ -1,16 +1,8 @@
-/** 合作阶段在流程里的含义：关口、等待达人动作、人工阶段、结束状态。阶段列表本身在 creators。 */
+/** 合作阶段在流程里的含义：合作准备中、人工阶段、结束状态。阶段列表本身在 creators。 */
 import { STAGES, type Stage } from '../creators'
-import type { Purpose } from '../templates'
 
-/** 关口：必须由我点「通过」才能进入下一步，程序不能越过，也不能提前发下一步的话术 */
-export const GATE_STAGES: readonly Stage[] = ['待定政策', '待审核视频', '待确认填表']
-
-/** 等待达人动作的阶段 → 进入时 / 停留时用的话术用途 */
-export const WAITING_STAGES: Partial<Record<Stage, Purpose>> = {
-  资料收集中: 'ask_info',
-  待验证视频: 'ask_video',
-  待填表: 'form_link'
-}
+/** 合作准备中：一个阶段 + 一张清单（亚马逊主页 + TK 账号、合作政策、验证视频、报名填表），顺序不限，由我审核 */
+export const PREP_STAGE: Stage = '合作准备中'
 
 /** 人工阶段：程序不生成任何给达人的自动任务，只在停留太久时提醒我 */
 export const MANUAL_STAGES: readonly Stage[] = ['产品讲解', '待下单']
@@ -25,10 +17,8 @@ export const FLOW_TASK_PREFIXES = ['follow:', 'remind:', 'recontact:', 'enter:',
 export const TAKEOVER_FOREVER = 8_640_000_000_000_000
 
 export const isStage = (s: string): s is Stage => (STAGES as readonly string[]).includes(s)
-export const isGate = (s: string): boolean => (GATE_STAGES as readonly string[]).includes(s)
 export const isManualStage = (s: string): boolean => (MANUAL_STAGES as readonly string[]).includes(s)
 export const isEndStage = (s: string): boolean => (END_STAGES as readonly string[]).includes(s)
-export const waitingPurpose = (s: string): Purpose | null => (isStage(s) ? (WAITING_STAGES[s] ?? null) : null)
 
 /** 合作类型为空或不是「私下反馈」时，收货后走 TK 视频分支 */
 export const isTkVideo = (coopType: string | null): boolean => coopType !== '私下反馈'

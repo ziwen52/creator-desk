@@ -6,15 +6,16 @@ import { listConversations } from '../messages'
 import { changed, mustGetCreator, type FlowContext } from './context'
 import { planFor, type Plan } from './plan'
 import { TRIGGER_LABELS, ACTION_LABELS } from './rules'
-import { GATE_STAGES, isGate } from './stages'
+import { checklistOf, isAwaitingReview, type ItemState } from './checklist'
+import { PREP_STAGE } from './stages'
 import { addLog, listLog, type FlowLogEntry } from './store'
 
 export interface WhyView {
   creatorId: number
   stage: string
   stayMs: number
-  /** 资料清单还缺什么 */
-  missing: string[]
+  /** 合作清单四项：状态、备注（打回 / 跳过的原因）、更新时间 */
+  checklist: ItemState[]
   intent: { value: string | null; source: string | null; reason: string | null; updatedAt: number | null; products: string | null; recontactOn: string | null }
   next: { label: string; at: number; queued: boolean; rule: string } | null
   /** 不会自动发送的原因 */
@@ -22,17 +23,6 @@ export interface WhyView {
   note: string | null
   takeoverUntil: number | null
   recent: FlowLogEntry[]
-}
-
-export function missingItems(c: Creator): string[] {
-  const out: string[] = []
-  if (!c.amazonUrl) out.push('亚马逊主页链接')
-  if (!c.tkAccount) out.push('TK 账号')
-  if (!c.policy) out.push('合作政策')
-  if (!c.videoReceivedAt) out.push('验证视频（未收到）')
-  else if (c.videoReview !== '通过') out.push(c.videoReview === '打回' ? '验证视频（被打回）' : '验证视频（待审核）')
-  if (!c.formConfirmed) out.push('填表（未确认）')
-  return out
 }
 
 function describePlan(plan: Plan): WhyView['next'] {
@@ -56,7 +46,7 @@ export function explain(ctx: FlowContext, id: number): WhyView {
     creatorId: c.id,
     stage: c.stage,
     stayMs: Math.max(0, now - Math.max(c.stageUpdatedAt ?? c.createdAt, c.enrolledAt ?? 0)),
-    missing: missingItems(c),
+    checklist: checklistOf(c),
     intent: {
       value: c.intent,
       source: c.intentSource,
@@ -83,11 +73,14 @@ export interface PendingReply {
   scammer: boolean
 }
 
+/** 「等你审核」的一项：某达人 · 某清单项待审核（一位达人可以同时有好几项） */
 export interface PendingReview {
   creatorId: number
   phone: string
   name: string | null
-  stage: string
+  item: ItemState['item']
+  label: string
+  status: string
   waitingMs: number
 }
 
@@ -105,13 +98,17 @@ export function pendingReplies(ctx: FlowContext): PendingReply[] {
   return out.sort((a, b) => b.lastAt - a.lastAt)
 }
 
-/** 「等你审核」：待定政策、待审核视频、待确认填表，按等待时长排，久的在前 */
+/** 「等你审核」：合作准备中各清单项的待审核 / 待核对，按等待时长排，久的在前 */
 export function pendingReviews(ctx: FlowContext): PendingReview[] {
   const now = ctx.clock.now()
-  return listCreators(ctx.db, { stages: [...GATE_STAGES], blacklisted: false })
-    .filter((c) => !c.fromHistory && isGate(c.stage))
-    .map((c) => ({ creatorId: c.id, phone: c.phone, name: c.name, stage: c.stage, waitingMs: now - (c.stageUpdatedAt ?? c.createdAt) }))
-    .sort((a, b) => b.waitingMs - a.waitingMs)
+  const out: PendingReview[] = []
+  for (const c of listCreators(ctx.db, { stages: [PREP_STAGE], checklist: 'any_review', blacklisted: false })) {
+    if (c.fromHistory) continue
+    for (const s of checklistOf(c).filter(isAwaitingReview)) {
+      out.push({ creatorId: c.id, phone: c.phone, name: c.name, item: s.item, label: s.label, status: s.status, waitingMs: now - (s.at ?? c.stageUpdatedAt ?? c.createdAt) })
+    }
+  }
+  return out.sort((a, b) => b.waitingMs - a.waitingMs)
 }
 
 export interface EnrollPreviewRow {

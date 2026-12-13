@@ -8,7 +8,7 @@ import { getTemplate } from '../templates'
 import { alert, changed, mustGetCreator, renderFor, who, type FlowContext } from './context'
 import { isIntent, type Intent } from './intents'
 import { getFlowSettings } from './settings'
-import { addLocalDays, beforeExplain, FlowError, isEndStage } from './stages'
+import { addLocalDays, beforeExplain, FlowError, isEndStage, stamp } from './stages'
 import { addIgnored, addLog, deleteFlowDataFor, getAlert, getLogWithUndo, markUndone, removeIgnored, resolveAlert, resolveAlertsFor } from './store'
 import { cancelFlowTasks, changeStage, patchWithLog } from './transitions'
 
@@ -147,26 +147,24 @@ export function sendProductImages(ctx: FlowContext, id: number, templateId: numb
   return { queued: task !== null }
 }
 
-/** 确认草稿（可修改文字）→ 进发件箱 */
-export function confirmDraft(ctx: FlowContext, alertId: number, body: string): { queued: boolean } {
-  const a = getAlert(ctx.db, alertId)
-  if (!a || !a.draft || a.doneAt !== null || a.creatorId === null) throw new FlowError('草稿不存在或已处理')
-  const c = mustGetCreator(ctx, a.creatorId)
+/** 对话页「选话术发送」：我手动选一条话术（开场白除外），走发件箱。阶段不变。 */
+export function sendTemplate(ctx: FlowContext, id: number, templateId: number): { queued: boolean } {
+  const c = mustGetCreator(ctx, id)
   if (c.blacklisted) throw new FlowError('达人在黑名单里，不能发送')
-  const text = body.trim()
-  if (!text && a.draft.images.length === 0) throw new FlowError('内容为空')
+  if (c.phonePending) throw new FlowError('号码待解析，换算出手机号后才能发送')
+  const t = getTemplate(ctx.db, templateId)
+  if (!t || !t.enabled || t.purpose === 'opener') throw new FlowError('请选择一条启用的话术（开场白在「达人」页发送）')
   const task = enqueue(ctx.db, ctx.clock, {
-    key: `confirm:${a.draft.taskKey}`,
+    key: `manual:${c.id}:${t.id}:${stamp(ctx.clock.now())}`,
     creatorId: c.id,
     phone: c.phone,
     scheduledAt: ctx.clock.now(),
-    body: text,
-    images: a.draft.images,
-    templateId: a.draft.templateId,
-    source: a.draft.label,
-    mode: 'auto'
+    body: renderFor(ctx, c, t),
+    images: t.images,
+    templateId: t.id,
+    source: '手动选话术',
+    mode: getOutboxSettings(ctx.db).defaultMode
   })
-  resolveAlert(ctx.db, ctx.clock, a.id)
   changed(ctx)
   return { queued: task !== null }
 }

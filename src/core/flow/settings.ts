@@ -6,13 +6,10 @@ import type { Clock } from '../clock'
 import { diffSettings, getSetting, logSettingChanges, setSetting, SettingsInvalidError, type Db, type SettingChange } from '../db'
 import { INTENTS, type Intent } from './intents'
 
-export type EntrySend = 'draft' | 'outbox' | 'off'
 
 export interface FlowSettings {
   /** 自动给主动联系的号码建档 */
   autoCreateInbound: boolean
-  /** 进入「资料收集中 / 待验证视频 / 待填表」时：弹出草稿由我确认 / 直接进发件箱 / 不发 */
-  entrySend: EntrySend
   /** 人工接管时长（小时） */
   takeoverHours: number
   /** 人工接管改为永久（直到我点「结束接管」） */
@@ -27,7 +24,6 @@ export interface FlowSettings {
 
 export const DEFAULT_FLOW_SETTINGS: FlowSettings = {
   autoCreateInbound: true,
-  entrySend: 'draft',
   takeoverHours: 24,
   takeoverForever: false,
   recontactDays: 60,
@@ -55,7 +51,6 @@ export function getFlowSettings(db: Db): FlowSettings {
   const desc = s.intentDescriptions && typeof s.intentDescriptions === 'object' ? (s.intentDescriptions as Record<string, unknown>) : {}
   return {
     autoCreateInbound: typeof s.autoCreateInbound === 'boolean' ? s.autoCreateInbound : d.autoCreateInbound,
-    entrySend: s.entrySend === 'draft' || s.entrySend === 'outbox' || s.entrySend === 'off' ? s.entrySend : d.entrySend,
     takeoverHours: validHours(s.takeoverHours) ? s.takeoverHours : d.takeoverHours,
     takeoverForever: typeof s.takeoverForever === 'boolean' ? s.takeoverForever : d.takeoverForever,
     recontactDays: validDays(s.recontactDays) ? s.recontactDays : d.recontactDays,
@@ -85,17 +80,14 @@ export function flowSettingsProblems(s: FlowSettings): string[] {
 
 const LABELS: Partial<Record<keyof FlowSettings, string>> = {
   autoCreateInbound: '自动给主动联系的号码建档',
-  entrySend: '进入等待阶段时发送话术',
   takeoverHours: '人工接管时长',
   takeoverForever: '人工接管永久',
   recontactDays: '默认再联系天数',
   intentDescriptions: '意向说明',
   ownPhones: '我的号码'
 }
-const ENTRY_LABELS: Record<EntrySend, string> = { draft: '弹出草稿由我确认', outbox: '直接进发件箱', off: '不发' }
 function format(field: keyof FlowSettings, v: unknown): string {
   if (typeof v === 'boolean') return v ? '开' : '关'
-  if (field === 'entrySend') return ENTRY_LABELS[v as EntrySend]
   if (field === 'takeoverHours') return `${String(v)} 小时`
   if (field === 'recontactDays') return `${String(v)} 天`
   if (Array.isArray(v)) return v.join('、')
@@ -114,8 +106,8 @@ export function saveFlowSettings(db: Db, clock: Clock, patch: Partial<FlowSettin
   merged.ownPhones = (strList(merged.ownPhones) ?? []).map((x) => x.replace(/\D/g, '')).filter((x) => x !== '')
   const problems = flowSettingsProblems(merged)
   if (problems.length > 0) throw new SettingsInvalidError(problems)
-  const { autoCreateInbound, entrySend, takeoverHours, takeoverForever, recontactDays, intentDescriptions, ownPhones } = merged
-  setSetting(db, clock, KEY, { autoCreateInbound, entrySend, takeoverHours, takeoverForever, recontactDays, intentDescriptions, ownPhones })
+  const { autoCreateInbound, takeoverHours, takeoverForever, recontactDays, intentDescriptions, ownPhones } = merged
+  setSetting(db, clock, KEY, { autoCreateInbound, takeoverHours, takeoverForever, recontactDays, intentDescriptions, ownPhones })
   const changes = diffSettings('流程', current, merged, LABELS, format)
   logSettingChanges(db, clock, changes)
   return { config: merged, changes }

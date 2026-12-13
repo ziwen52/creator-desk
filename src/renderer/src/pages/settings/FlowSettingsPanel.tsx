@@ -45,14 +45,6 @@ export function FlowSettingsPanel(): React.JSX.Element {
           自动给主动联系的号码建档（群聊、广播、频道、我的号码、忽略名单除外）
         </label>
         <label className="field">
-          <span>进入「资料收集中 / 待验证视频 / 待填表」时</span>
-          <select value={form.entrySend} onChange={(e) => set('entrySend', e.target.value as FlowSettingsData['entrySend'])}>
-            <option value="draft">弹出已填好的草稿，由我确认</option>
-            <option value="outbox">直接进发件箱</option>
-            <option value="off">不发</option>
-          </select>
-        </label>
-        <label className="field">
           <span>人工接管时长（小时，可填小数，如 0.1 = 6 分钟）</span>
           <input type="number" min={0.05} step={0.05} value={form.takeoverHours} disabled={form.takeoverForever} onChange={(e) => set('takeoverHours', Number(e.target.value))} />
         </label>

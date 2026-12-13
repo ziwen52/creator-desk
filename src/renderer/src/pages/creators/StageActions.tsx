@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import type { CreatorView, FlowAction } from '../../../../preload/api'
+import { unfinished } from './ChecklistPanel'
 import { promptText } from './flow-ui'
 
-const ADVANCE: Record<string, string> = { 已回复: '有意向', 有意向: '资料收集中', 产品讲解: '待下单' }
+const ADVANCE: Record<string, string> = { 已回复: '有意向', 有意向: '合作准备中', 产品讲解: '待下单' }
 
-/** 按当前阶段显示的操作：关口审核、手动推进、已下单、反馈、完成。关口只能由我点「通过」。 */
+/** 按当前阶段显示的操作：进入产品讲解、不符合要求、手动推进、已下单、已收货、视频已发布、完成。 */
 export function StageActions(props: { creator: CreatorView; run: (a: FlowAction, confirmText?: string) => void; busy: boolean }): React.JSX.Element | null {
   const c = props.creator
   const { run, busy } = props
-  const [policy, setPolicy] = useState(c.policy ?? '')
   const [orderNo, setOrderNo] = useState('')
   const [eta, setEta] = useState('')
   const [videoUrl, setVideoUrl] = useState(c.videoUrl ?? '')
@@ -19,89 +19,23 @@ export function StageActions(props: { creator: CreatorView; run: (a: FlowAction,
   const next = ADVANCE[c.stage]
 
   switch (c.stage) {
-    case '资料收集中':
-      return (
-        <div className="toolbar">
-          <span className="muted">在对话里核对亚马逊主页和 TK 账号，填进上面的资料清单后点：</span>
-          <button type="button" className="button" disabled={busy} onClick={() => run({ kind: 'markInfoReceived', id: c.id })}>资料已收到 → 待定政策</button>
-        </div>
-      )
-    case '待验证视频':
-      return (
-        <div className="toolbar">
-          <span className="muted">在对话里看到对方发来的验证视频后点：</span>
-          <button type="button" className="button" disabled={busy} onClick={() => run({ kind: 'markVideoReceived', id: c.id })}>已收到验证视频 → 待审核视频</button>
-        </div>
-      )
-    case '已收货':
-      return c.coopType === '私下反馈' ? (
-        <div className="toolbar"><span className="muted">收到反馈后，在对话页把那条消息标为「反馈」。</span></div>
-      ) : (
-        <div className="toolbar wrap">
-          <span className="muted">看到视频发布后填链接（可不填）点：</span>
-          <input placeholder="TikTok 视频链接" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} aria-label="TikTok 视频链接" />
-          <button type="button" className="button" disabled={busy} onClick={() => run({ kind: 'markVideoPublished', id: c.id, url: videoUrl })}>视频已发布</button>
-        </div>
-      )
-    case '待定政策':
+    case '合作准备中':
       return (
         <div className="gate">
-          <strong>关口：待定政策</strong>
-          <label className="field">
-            <span>合作政策（我填的一段文字）</span>
-            <textarea rows={3} value={policy} onChange={(e) => setPolicy(e.target.value)} />
-          </label>
+          <strong>合作准备中</strong>
+          <span className="muted">清单顺序不限；软件不会自动进入产品讲解，四项都处理完只通知你。</span>
           <div className="toolbar">
-            <button type="button" className="button" disabled={busy || !policy.trim()} onClick={() => run({ kind: 'approvePolicy', id: c.id, policy })}>通过 → 待验证视频</button>
-            <button type="button" className="button danger" disabled={busy} onClick={unqualified}>不符合要求</button>
-          </div>
-        </div>
-      )
-    case '待审核视频':
-      return (
-        <div className="gate">
-          <strong>关口：待审核视频</strong>
-          <span className="muted">程序不分析视频内容，请在对话里查看对方发来的视频。</span>
-          <div className="toolbar">
-            <button type="button" className="button" disabled={busy} onClick={() => run({ kind: 'reviewVideo', id: c.id, pass: true, note: '' })}>通过 → 待填表</button>
             <button
               type="button"
-              className="button secondary"
+              className="button"
               disabled={busy}
               onClick={() => {
-                const note = promptText('打回原因（会记录下来）')
-                if (note) run({ kind: 'reviewVideo', id: c.id, pass: false, note })
+                const left = unfinished(c)
+                if (left.length > 0 && !window.confirm(`清单还有没处理完的项：\n${left.join('\n')}\n\n确定进入产品讲解？`)) return
+                run({ kind: 'enterExplain', id: c.id, confirmed: left.length > 0 })
               }}
             >
-              打回
-            </button>
-            <button type="button" className="button danger" disabled={busy} onClick={unqualified}>不符合要求</button>
-          </div>
-        </div>
-      )
-    case '待填表':
-      return (
-        <div className="toolbar">
-          <span className="muted">达人填好表后，核对无误点：</span>
-          <button type="button" className="button" disabled={busy} onClick={() => run({ kind: 'markFormFilled', id: c.id })}>已填表</button>
-        </div>
-      )
-    case '待确认填表':
-      return (
-        <div className="gate">
-          <strong>关口：待确认填表</strong>
-          <div className="toolbar">
-            <button type="button" className="button" disabled={busy} onClick={() => run({ kind: 'confirmForm', id: c.id, pass: true, note: '' })}>通过 → 产品讲解</button>
-            <button
-              type="button"
-              className="button secondary"
-              disabled={busy}
-              onClick={() => {
-                const note = promptText('打回原因（可不填）', false)
-                if (note !== null) run({ kind: 'confirmForm', id: c.id, pass: false, note })
-              }}
-            >
-              打回
+              进入产品讲解
             </button>
             <button type="button" className="button danger" disabled={busy} onClick={unqualified}>不符合要求</button>
           </div>

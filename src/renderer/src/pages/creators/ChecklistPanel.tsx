@@ -1,0 +1,108 @@
+import { useState } from 'react'
+import type { CreatorView, FlowAction, ReceivedItemName } from '../../../../preload/api'
+import { errorText, fmtTime } from '../../ui'
+import { promptText } from './flow-ui'
+
+/**
+ * 合作清单（详情页）：亚马逊主页 + TK 账号、合作政策、验证视频、报名填表。顺序不限。
+ * 「已收到」由我点（M4 起由 AI 判断）；通过、打回、跳过只能由我点。亚马逊主页、TK 账号、合作政策任何时候都能填。
+ */
+type Run = (a: FlowAction, confirmText?: string) => void
+
+const EMPTY: Record<ReceivedItemName, string> = { profile: '未收到', video: '未收到', form: '未填' }
+const ARRIVED_LABEL: Record<ReceivedItemName, string> = { profile: '资料已收到', video: '视频已收到', form: '已填表' }
+const DONE = ['通过', '跳过', '已定']
+
+/** 还没处理完的项（进入产品讲解前确认用） */
+export function unfinished(c: CreatorView): string[] {
+  const rows: [string, string][] = [
+    ['亚马逊主页', c.profileStatus],
+    ['合作政策', c.policy?.trim() ? '已定' : '未定'],
+    ['验证视频', c.videoStatus],
+    ['报名填表', c.formStatus]
+  ]
+  return rows.filter(([, s]) => !DONE.includes(s)).map(([l, s]) => `${l}（${s}）`)
+}
+
+function ItemButtons(props: { c: CreatorView; item: ReceivedItemName; status: string; run: Run; busy: boolean }): React.JSX.Element | null {
+  const { c, item, status, run, busy } = props
+  if (c.stage !== '合作准备中') return null
+  const ask = (title: string, kind: 'itemReject' | 'itemSkip'): void => {
+    const reason = promptText(title)
+    if (reason) run({ kind, id: c.id, item, reason })
+  }
+  return (
+    <span className="toolbar inline-actions">
+      {status === EMPTY[item] && <button type="button" className="button small" disabled={busy} onClick={() => run({ kind: 'itemArrived', id: c.id, item })}>{ARRIVED_LABEL[item]}</button>}
+      {(status === '待审核' || status === '待核对') && (
+        <>
+          <button type="button" className="button small" disabled={busy} onClick={() => run({ kind: 'itemApprove', id: c.id, item })}>通过</button>
+          <button type="button" className="button small secondary" disabled={busy} onClick={() => ask('打回原因（会记录下来，状态回到未收到 / 未填）', 'itemReject')}>打回</button>
+        </>
+      )}
+      {status !== '跳过' && status !== '通过' && (
+        <button type="button" className="button small secondary" disabled={busy} onClick={() => ask('跳过的原因（会记录下来）', 'itemSkip')}>跳过</button>
+      )}
+    </span>
+  )
+}
+
+function Row(props: { label: string; status: string; at: number | null; note: string | null; children?: React.ReactNode }): React.JSX.Element {
+  const done = DONE.includes(props.status)
+  return (
+    <li className={done ? 'ok' : 'missing'}>
+      <div className="toolbar wrap">
+        <strong>{done ? '✓' : '○'} {props.label}</strong>
+        <span className={`tag${props.status === '待审核' || props.status === '待核对' ? ' tag-amber' : ''}`}>{props.status}</span>
+        {props.at && <span className="muted">{fmtTime(props.at)}</span>}
+        {props.note && <span className="muted">{props.note}</span>}
+      </div>
+      {props.children}
+    </li>
+  )
+}
+
+export function ChecklistPanel(props: { creator: CreatorView; run: Run; busy: boolean; onSaved: () => void }): React.JSX.Element {
+  const { creator: c, run, busy } = props
+  const [amazonUrl, setAmazonUrl] = useState(c.amazonUrl ?? '')
+  const [tkAccount, setTkAccount] = useState(c.tkAccount ?? '')
+  const [policy, setPolicy] = useState(c.policy ?? '')
+  const [error, setError] = useState<string | null>(null)
+  const profileDirty = amazonUrl.trim() !== (c.amazonUrl ?? '') || tkAccount.trim() !== (c.tkAccount ?? '')
+  const saveProfile = (): void => {
+    setError(null)
+    window.api.creators
+      .update([c.id], { amazonUrl: amazonUrl.trim() || null, tkAccount: tkAccount.trim() || null })
+      .then(props.onSaved)
+      .catch((e: unknown) => setError(errorText(e)))
+  }
+  return (
+    <section>
+      <h3>合作清单</h3>
+      {c.stage !== '合作准备中' && <p className="muted">清单的「已收到 / 通过 / 打回 / 跳过」只在「合作准备中」阶段可用；资料和政策随时可以填。</p>}
+      <ul className="checklist">
+        <Row label="亚马逊主页 + TK 账号" status={c.profileStatus} at={c.profileAt} note={c.profileNote}>
+          <div className="toolbar wrap">
+            <input value={amazonUrl} onChange={(e) => setAmazonUrl(e.target.value)} placeholder="亚马逊主页 https://www.amazon.com/shop/…" aria-label="亚马逊主页" />
+            <input value={tkAccount} onChange={(e) => setTkAccount(e.target.value)} placeholder="TK 账号 @用户名" aria-label="TK 账号" />
+            <button type="button" className="button small secondary" disabled={!profileDirty} onClick={saveProfile}>保存</button>
+            <ItemButtons c={c} item="profile" status={c.profileStatus} run={run} busy={busy} />
+          </div>
+        </Row>
+        <Row label="合作政策" status={c.policy?.trim() ? '已定' : '未定'} at={c.policyAt} note={null}>
+          <div className="toolbar wrap">
+            <textarea rows={2} value={policy} onChange={(e) => setPolicy(e.target.value)} placeholder="我填的一段文字，任何时候都能改" aria-label="合作政策" />
+            <button type="button" className="button small secondary" disabled={busy || policy.trim() === (c.policy ?? '').trim()} onClick={() => run({ kind: 'setPolicy', id: c.id, policy })}>保存政策</button>
+          </div>
+        </Row>
+        <Row label="验证视频" status={c.videoStatus} at={c.videoAt} note={c.videoNote}>
+          <span className="muted">程序不分析视频内容，请在对话里查看。</span> <ItemButtons c={c} item="video" status={c.videoStatus} run={run} busy={busy} />
+        </Row>
+        <Row label="报名填表" status={c.formStatus} at={c.formAt} note={c.formNote}>
+          <ItemButtons c={c} item="form" status={c.formStatus} run={run} busy={busy} />
+        </Row>
+      </ul>
+      {error && <p className="error" role="alert">{error}</p>}
+    </section>
+  )
+}

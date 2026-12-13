@@ -9,10 +9,16 @@ import { deleteCreators, getCreator, getCreatorByPhone, resolveCreatorPhone, upd
 import { moveTasks } from '../outbox'
 import { changed, type FlowContext } from './context'
 import { addIgnored, addLog, isIgnored, moveFlowData } from './store'
-import { cancelFlowTasks, changeStage, entrySend } from './transitions'
+import { cancelFlowTasks, changeStage } from './transitions'
 
 /** 合并时，目标记录为空的这些字段从 LID 记录补上 */
-const FILL_FIELDS = ['name', 'tkAccount', 'amazonUrl', 'policy', 'videoReceivedAt', 'videoReview', 'videoReviewNote', 'intent', 'intentProducts', 'intentReason', 'note'] as const
+const FILL_FIELDS = ['name', 'tkAccount', 'amazonUrl', 'policy', 'policyAt', 'intent', 'intentProducts', 'intentReason', 'note'] as const
+/** 合作清单：目标记录这一项还没动过（未收到 / 未填）时，用 LID 记录的状态 */
+const CHECK_FIELDS = [
+  ['profileStatus', 'profileNote', 'profileAt', '未收到'],
+  ['videoStatus', 'videoNote', 'videoAt', '未收到'],
+  ['formStatus', 'formNote', 'formAt', '未填']
+] as const
 
 function fillPatch(target: Creator, from: Creator): CreatorPatch {
   const patch: Record<string, unknown> = {}
@@ -27,7 +33,9 @@ function fillPatch(target: Creator, from: Creator): CreatorPatch {
     patch.source = target.source ?? from.source
   }
   if (from.takeoverUntil !== null && (target.takeoverUntil ?? 0) < from.takeoverUntil) patch.takeoverUntil = from.takeoverUntil
-  if (from.formConfirmed && !target.formConfirmed) patch.formConfirmed = true
+  for (const [st, note, at, empty] of CHECK_FIELDS) {
+    if (target[st] === empty && from[st] !== empty) Object.assign(patch, { [st]: from[st], [note]: from[note], [at]: from[at] })
+  }
   return patch as CreatorPatch
 }
 
@@ -63,8 +71,6 @@ export function resolvePendingPhone(ctx: FlowContext, chatId: string, phone: str
     cancelFlowTasks(ctx, existing.id, '达人回复了')
     if (result.stage === '已建联' && !result.fromHistory && !result.blacklisted) result = changeStage(ctx, result, '已回复', { reason: '达人回复了（号码解析后合并）', auto: true })
   })()
-  // 之前因为号码待解析没发的进入阶段话术，现在补上（任务编号固定，不会重复）
-  entrySend(ctx, result!)
   changed(ctx)
   return result!
 }
