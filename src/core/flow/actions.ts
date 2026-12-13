@@ -104,6 +104,20 @@ export function ignoreCreator(ctx: FlowContext, id: number, note: string | null)
   changed(ctx)
 }
 
+/** 删除达人（「达人」页的删除）：取消待发任务，连同流程记录和通知一起删 */
+export function forgetCreators(ctx: FlowContext, ids: number[]): number {
+  let n = 0
+  ctx.db.transaction(() => {
+    for (const id of ids) {
+      cancelFlowTasks(ctx, id, '达人已删除', 'all')
+      deleteFlowDataFor(ctx.db, id)
+      n += deleteCreators(ctx.db, [id])
+    }
+  })()
+  changed(ctx)
+  return n
+}
+
 export function unignorePhone(ctx: FlowContext, phone: string): boolean {
   const ok = removeIgnored(ctx.db, phone)
   changed(ctx)

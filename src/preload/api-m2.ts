@@ -22,6 +22,22 @@ export interface CreatorView {
   note: string | null
   blacklisted: boolean
   fromHistory: boolean
+  source: string | null
+  amazonUrl: string | null
+  policy: string | null
+  videoReceivedAt: number | null
+  videoReview: string | null
+  videoReviewNote: string | null
+  formConfirmed: boolean
+  intent: string | null
+  intentProducts: string | null
+  recontactOn: string | null
+  intentSource: string | null
+  intentReason: string | null
+  intentUpdatedAt: number | null
+  scammer: boolean
+  blacklistReason: string | null
+  enrolledAt: number | null
   createdAt: number
   updatedAt: number | null
 }
@@ -34,6 +50,8 @@ export interface CreatorFilterView {
   brands?: string[]
   noBrand?: boolean
   blacklisted?: boolean
+  fromHistory?: boolean
+  scammer?: boolean
 }
 
 export type ImportFieldName =
@@ -93,7 +111,7 @@ export interface OpenerResultView {
   skipped: { creatorId: number; phone: string | null; reason: string }[]
 }
 
-export type PurposeName = 'opener' | 'followup' | 'nudge'
+export type PurposeName = 'opener' | 'followup' | 'nudge' | 'ask_info' | 'ask_video' | 'form_link' | 'product_images' | 'recontact'
 
 export interface BrandView {
   id: number

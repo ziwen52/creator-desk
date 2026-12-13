@@ -10,7 +10,6 @@ import {
   creatorFilterSchema,
   creatorPatchSchema,
   creatorsToCsv,
-  deleteCreators,
   detectMapping,
   IMPORT_FIELD_LABELS,
   IMPORT_FIELDS,
@@ -19,10 +18,12 @@ import {
   parsePasted,
   parseSpreadsheet,
   previewImport,
+  getCreator,
   STAGES,
   updateCreators
 } from '../core/creators'
 import { getSetting, setSetting, type Db } from '../core/db'
+import { forgetCreators, setStageManually, type FlowContext } from '../core/flow'
 import { enqueueOpeners } from '../core/outbox'
 import { listBrands } from '../core/templates'
 import { IPC, type CreatorsMeta, type ImportTable } from '../preload/api'
@@ -45,7 +46,14 @@ const choicesSchema = z.record(z.string().regex(/^\d+$/), z.string().max(40)).tr
   Object.fromEntries(Object.entries(r).map(([k, v]) => [Number(k), v]))
 )
 
-export function registerCreatorsIpc(deps: { db: Db; clock: Clock; getWindow: () => BrowserWindow | null; changed: () => void }): void {
+export function registerCreatorsIpc(deps: {
+  db: Db
+  clock: Clock
+  getWindow: () => BrowserWindow | null
+  changed: () => void
+  /** 改阶段、删除都交给流程引擎（写变化记录、取消待发任务） */
+  flow: FlowContext
+}): void {
   const { db, clock, changed } = deps
 
   ipcMain.handle(IPC.creatorsMeta, (): CreatorsMeta => {
@@ -63,13 +71,18 @@ export function registerCreatorsIpc(deps: { db: Db; clock: Clock; getWindow: () 
   ipcMain.handle(IPC.creatorsList, (_e, filter: unknown) => listCreators(db, creatorFilterSchema.parse(filter)))
 
   ipcMain.handle(IPC.creatorsUpdate, (_e, ids: unknown, patch: unknown) => {
-    const n = updateCreators(db, clock, idsSchema.parse(ids), creatorPatchSchema.parse(patch))
+    const list = idsSchema.parse(ids)
+    const { stage, ...rest } = creatorPatchSchema.parse(patch)
+    if (stage !== undefined) {
+      for (const id of list) if (getCreator(db, id)?.stage !== stage) setStageManually(deps.flow, id, stage, '在编辑框里修改')
+    }
+    const n = Object.keys(rest).length > 0 ? updateCreators(db, clock, list, rest) : list.length
     changed()
     return n
   })
 
   ipcMain.handle(IPC.creatorsRemove, (_e, ids: unknown) => {
-    const n = deleteCreators(db, idsSchema.parse(ids))
+    const n = forgetCreators(deps.flow, idsSchema.parse(ids))
     changed()
     return n
   })

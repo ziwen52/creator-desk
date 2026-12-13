@@ -4,7 +4,7 @@
 import type { BrowserWindow } from 'electron'
 import type { Clock } from '../core/clock'
 import type { Db } from '../core/db'
-import { CATCH_UP_INTERVAL_MS, createMessageSync, type MessageSync } from '../core/messages'
+import { CATCH_UP_INTERVAL_MS, createMessageSync, type MessageSync, type MessageSyncOptions } from '../core/messages'
 import { IPC } from '../preload/api'
 import { createRealConnection, type RealConnection } from './whatsapp/real-connection'
 import { statusView } from './whatsapp/self-check'
@@ -17,7 +17,13 @@ export interface Messaging {
   stop(): void
 }
 
-export function startMessaging(db: Db, clock: Clock, getWindow: () => BrowserWindow | null): Messaging {
+export function startMessaging(
+  db: Db,
+  clock: Clock,
+  getWindow: () => BrowserWindow | null,
+  /** 新消息入库后（交给流程引擎） */
+  onStored?: MessageSyncOptions['onStored']
+): Messaging {
   const push = (channel: string, data: unknown): void => {
     const win = getWindow()
     if (win && !win.isDestroyed()) win.webContents.send(channel, data)
@@ -36,6 +42,7 @@ export function startMessaging(db: Db, clock: Clock, getWindow: () => BrowserWin
     clock,
     connection,
     onChange: () => push(IPC.evtMessagesChanged, null),
+    onStored,
     onError: (context, error) => log(context, error)
   })
   messageSync.start()

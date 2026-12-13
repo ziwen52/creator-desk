@@ -55,6 +55,7 @@ export {
   confirmDraft,
   dismissAlert,
   endTakeover,
+  forgetCreators,
   ignoreCreator,
   markScammer,
   sendProductImages,

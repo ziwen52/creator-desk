@@ -4,7 +4,7 @@
 import { Notification } from 'electron'
 import type { Clock } from '../core/clock'
 import type { Db } from '../core/db'
-import { createOutbox, type Notice, type Outbox, type TickResult } from '../core/outbox'
+import { createOutbox, type Notice, type Outbox, type OutboxTask, type TickResult } from '../core/outbox'
 import { emergencyStop, isStopped, resume } from '../core/safety'
 import { IPC, type OutboxStatusView } from '../preload/api'
 import { presentInWhatsApp } from './whatsapp/manual'
@@ -30,6 +30,8 @@ export function startOutboxRunner(opts: {
   push: (channel: string, data: unknown) => void
   /** 急停状态变化（托盘菜单刷新用） */
   onStopChange: () => void
+  /** 任务发出后（交给流程引擎） */
+  onSent?: (task: OutboxTask) => void
 }): OutboxRunner {
   const { db, clock, push } = opts
   let last: OutboxStatusView['lastTick'] = null
@@ -54,6 +56,7 @@ export function startOutboxRunner(opts: {
       if (n.title.startsWith('已急停')) opts.onStopChange()
     },
     onChange: changed,
+    onSent: opts.onSent,
     presentManual: async (task) => {
       await presentInWhatsApp(task, () => push(IPC.evtNavigate, 'whatsapp'))
       notify({

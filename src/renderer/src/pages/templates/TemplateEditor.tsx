@@ -2,8 +2,23 @@ import { useState } from 'react'
 import type { PurposeName, TemplateInputView, TemplateView } from '../../../../preload/api'
 import { errorText, fileBytes, Modal, MultiPick, TextField, Thumb } from '../../ui'
 
-export const purposeText = (p: PurposeName, round: number | null): string =>
-  p === 'opener' ? '开场白' : p === 'nudge' ? '停留提醒' : `第 ${round ?? 2} 轮跟进`
+const PURPOSE_LABELS: Record<Exclude<PurposeName, 'followup'>, string> = {
+  opener: '开场白',
+  nudge: '停留提醒',
+  ask_info: '索取资料',
+  ask_video: '索取验证视频',
+  form_link: '发送填表链接',
+  product_images: '产品图片',
+  recontact: '再次联系'
+}
+export const purposeText = (p: PurposeName, round: number | null): string => (p === 'followup' ? `第 ${round ?? 2} 轮跟进` : PURPOSE_LABELS[p])
+
+/** 用途下拉框的选项（跟进带轮次，写成 followup:N） */
+export const PURPOSE_OPTIONS: string[] = ['opener', ...[2, 3, 4, 5, 6].map((r) => `followup:${r}`), 'nudge', 'ask_info', 'ask_video', 'form_link', 'product_images', 'recontact']
+export const purposeOptionText = (o: string): string => {
+  const [p, r] = o.split(':')
+  return purposeText(p as PurposeName, r ? Number(r) : null)
+}
 
 const MAX_IMAGES = 5
 
@@ -69,9 +84,7 @@ export function TemplateEditor(props: {
               setForm((f) => ({ ...f, purpose: p as PurposeName, round: r ? Number(r) : null }))
             }}
           >
-            <option value="opener">开场白</option>
-            {[2, 3, 4, 5, 6].map((r) => <option key={r} value={`followup:${r}`}>第 {r} 轮跟进</option>)}
-            <option value="nudge">停留提醒</option>
+            {PURPOSE_OPTIONS.map((o) => <option key={o} value={o}>{purposeOptionText(o)}</option>)}
           </select>
         </label>
         <div className="span-2">

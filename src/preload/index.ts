@@ -75,6 +75,20 @@ const api: CreatorDeskApi = {
     stop: () => ipcRenderer.invoke(IPC.safetyStop),
     resume: () => ipcRenderer.invoke(IPC.safetyResume)
   },
+  flow: {
+    why: (id) => ipcRenderer.invoke(IPC.flowWhy, id),
+    pending: () => ipcRenderer.invoke(IPC.flowPending),
+    action: (a) => ipcRenderer.invoke(IPC.flowAction, a),
+    settings: () => ipcRenderer.invoke(IPC.flowSettingsGet),
+    saveSettings: (patch) => ipcRenderer.invoke(IPC.flowSettingsSave, patch),
+    saveRule: (id, input) => ipcRenderer.invoke(IPC.flowRuleSave, id, input),
+    removeRule: (id) => ipcRenderer.invoke(IPC.flowRuleRemove, id),
+    resetRules: () => ipcRenderer.invoke(IPC.flowRulesReset),
+    unignore: (phone) => ipcRenderer.invoke(IPC.flowUnignore, phone),
+    enrollPreview: (ids) => ipcRenderer.invoke(IPC.flowEnrollPreview, ids),
+    enroll: (ids) => ipcRenderer.invoke(IPC.flowEnroll, ids),
+    onChanged: (cb) => listen<null>(IPC.evtFlowChanged, () => cb())
+  },
   onNavigate: (cb) => listen<string>(IPC.evtNavigate, cb)
 }
 

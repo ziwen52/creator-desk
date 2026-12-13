@@ -87,7 +87,7 @@ export function CreatorEditor(props: { meta: CreatorsMeta; creator: CreatorView;
         </label>
         <label className="check">
           <input type="checkbox" checked={form.fromHistory ?? false} onChange={(e) => set('fromHistory')(e.target.checked)} />
-          来自历史数据（M3 前不自动发消息）
+          来自历史数据（不自动发消息；请用「纳入自动流程」）
         </label>
         <div className="span-2">
           <TextField label="备注" multiline value={form.note ?? null} onChange={set('note')} />
