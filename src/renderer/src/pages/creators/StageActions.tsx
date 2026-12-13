@@ -11,6 +11,7 @@ export function StageActions(props: { creator: CreatorView; run: (a: FlowAction,
   const [policy, setPolicy] = useState(c.policy ?? '')
   const [orderNo, setOrderNo] = useState('')
   const [eta, setEta] = useState('')
+  const [videoUrl, setVideoUrl] = useState(c.videoUrl ?? '')
   const unqualified = (): void => {
     const note = promptText('不符合要求的说明（可不填）', false)
     if (note !== null) run({ kind: 'rejectUnqualified', id: c.id, note })
@@ -18,6 +19,30 @@ export function StageActions(props: { creator: CreatorView; run: (a: FlowAction,
   const next = ADVANCE[c.stage]
 
   switch (c.stage) {
+    case '资料收集中':
+      return (
+        <div className="toolbar">
+          <span className="muted">在对话里核对亚马逊主页和 TK 账号，填进上面的资料清单后点：</span>
+          <button type="button" className="button" disabled={busy} onClick={() => run({ kind: 'markInfoReceived', id: c.id })}>资料已收到 → 待定政策</button>
+        </div>
+      )
+    case '待验证视频':
+      return (
+        <div className="toolbar">
+          <span className="muted">在对话里看到对方发来的验证视频后点：</span>
+          <button type="button" className="button" disabled={busy} onClick={() => run({ kind: 'markVideoReceived', id: c.id })}>已收到验证视频 → 待审核视频</button>
+        </div>
+      )
+    case '已收货':
+      return c.coopType === '私下反馈' ? (
+        <div className="toolbar"><span className="muted">收到反馈后，在对话页把那条消息标为「反馈」。</span></div>
+      ) : (
+        <div className="toolbar wrap">
+          <span className="muted">看到视频发布后填链接（可不填）点：</span>
+          <input placeholder="TikTok 视频链接" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} aria-label="TikTok 视频链接" />
+          <button type="button" className="button" disabled={busy} onClick={() => run({ kind: 'markVideoPublished', id: c.id, url: videoUrl })}>视频已发布</button>
+        </div>
+      )
     case '待定政策':
       return (
         <div className="gate">

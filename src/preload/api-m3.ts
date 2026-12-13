@@ -135,6 +135,9 @@ export type FlowAction =
   | { kind: 'markFeedback'; id: number; note: string }
   | { kind: 'complete'; id: number }
   | { kind: 'markReceived'; id: number }
+  | { kind: 'markInfoReceived'; id: number }
+  | { kind: 'markVideoReceived'; id: number }
+  | { kind: 'markVideoPublished'; id: number; url: string }
   | { kind: 'refuse'; id: number; note: string }
   | { kind: 'setStage'; id: number; stage: string; reason: string }
   | { kind: 'setIntent'; id: number; input: IntentInputView }

@@ -9,6 +9,9 @@ import {
   explain,
   listLog,
   markFormFilled,
+  markInfoReceived,
+  markVideoPublished,
+  markVideoReceived,
   markReceived,
   markScammer,
   orderPlaced,
@@ -29,34 +32,33 @@ const AMAZON = 'https://www.amazon.com/shop/sample.creator'
 const TK = 'https://www.tiktok.com/@sample.creator'
 
 describe('资料清单与关口', () => {
-  it('只发一项不推进；亚马逊主页和 TK 账号都齐 → 待定政策，通知我', () => {
+  it('对方发亚马逊主页、TK 链接、@用户名：阶段和资料都不会自己变', () => {
     const s = setupFlow()
     const c = s.creator('15550101', { stage: '资料收集中' })
     s.conn.simulateReply(c.phone, `here is my storefront ${AMAZON}`)
-    expect(s.get(c.id)).toMatchObject({ stage: '资料收集中', amazonUrl: AMAZON, tkAccount: null })
-    s.conn.simulateReply(c.phone, `and my tiktok ${TK}`)
-    expect(s.get(c.id)).toMatchObject({ stage: '待定政策', tkAccount: '@sample.creator' })
-    expect(s.alertsFor(c.id).some((a) => a.kind === 'review')).toBe(true)
-    expect(pendingReviews(s.ctx).map((r) => r.creatorId)).toEqual([c.id])
+    s.conn.simulateReply(c.phone, `and my tiktok ${TK} @sample_handle`)
+    expect(s.get(c.id)).toMatchObject({ stage: '资料收集中', amazonUrl: null, tkAccount: null })
+    expect(listLog(s.db, c.id).filter((l) => l.kind === 'stage' || l.kind === 'checklist')).toHaveLength(0)
   })
 
-  it('@用户名也算 TK 账号；自动写入可以撤销', () => {
+  it('点「资料已收到」→ 待定政策并通知我审核；可以撤销', () => {
     const s = setupFlow()
     const c = s.creator('15550102', { stage: '资料收集中' })
-    s.conn.simulateReply(c.phone, `${AMAZON} my tt is @sample_handle`)
+    expect(() => markInfoReceived(s.ctx, s.creator('15550109').id)).toThrow('不能这样操作')
+    markInfoReceived(s.ctx, c.id)
     expect(s.get(c.id).stage).toBe('待定政策')
-    const stageLog = listLog(s.db, c.id).find((l) => l.kind === 'stage')!
-    undoLog(s.ctx, stageLog.id)
+    expect(s.alertsFor(c.id).some((a) => a.kind === 'review')).toBe(true)
+    expect(pendingReviews(s.ctx).map((r) => r.creatorId)).toEqual([c.id])
+    const log = listLog(s.db, c.id).find((l) => l.to === '待定政策')!
+    expect(log).toMatchObject({ auto: false, undoable: true })
+    undoLog(s.ctx, log.id)
     expect(s.get(c.id).stage).toBe('资料收集中')
-    const checklist = listLog(s.db, c.id).find((l) => l.kind === 'checklist')!
-    undoLog(s.ctx, checklist.id)
-    expect(s.get(c.id)).toMatchObject({ amazonUrl: null, tkAccount: null })
   })
 
   it('我不点通过，程序不发下一步话术；关口停留 12 小时只提醒我；点通过后才进入待验证视频', async () => {
     const s = setupFlow()
     const c = s.creator('15550103', { stage: '资料收集中' })
-    s.conn.simulateReply(c.phone, `${AMAZON} ${TK}`)
+    markInfoReceived(s.ctx, c.id)
     await s.advance(5 * DAY, HOUR)
     expect(s.tasksFor(c.id)).toHaveLength(0)
     expect(s.get(c.id).stage).toBe('待定政策')
@@ -73,19 +75,26 @@ describe('资料清单与关口', () => {
     expect(s.sentTo(c.phone)).toHaveLength(1)
   })
 
-  it('待验证视频时收到视频 → 待审核视频；打回 → 回到待验证视频并记录原因；通过 → 待填表', () => {
+  it('待验证视频时对方发视频，阶段不会自己变；点「已收到验证视频」→ 待审核视频（可撤销）；打回 → 回到待验证视频并记录原因；通过 → 待填表', () => {
     const s = setupFlow()
     const c = s.creator('15550104', { stage: '待验证视频' })
     s.conn.simulateReply(c.phone, 'see this', { type: 'image' })
-    expect(s.get(c.id).stage).toBe('待验证视频')
     s.conn.simulateReply(c.phone, '', { type: 'video' })
+    expect(s.get(c.id)).toMatchObject({ stage: '待验证视频', videoReceivedAt: null })
+    markVideoReceived(s.ctx, c.id)
     expect(s.get(c.id).stage).toBe('待审核视频')
-    expect(s.get(c.id).videoReceivedAt).not.toBeNull()
+    expect(s.get(c.id).videoReceivedAt).toBe(s.clock.now())
+    expect(s.alertsFor(c.id).some((a) => a.kind === 'review')).toBe(true)
+    const log = listLog(s.db, c.id).find((l) => l.to === '待审核视频')!
+    expect(log.undoable).toBe(true)
+    undoLog(s.ctx, log.id)
+    expect(s.get(c.id)).toMatchObject({ stage: '待验证视频', videoReceivedAt: null })
+    markVideoReceived(s.ctx, c.id)
     expect(() => reviewVideo(s.ctx, c.id, false, '')).toThrow('打回需要填写原因')
     reviewVideo(s.ctx, c.id, false, '画面太暗')
     expect(s.get(c.id)).toMatchObject({ stage: '待验证视频', videoReview: '打回', videoReviewNote: '画面太暗' })
     expect(listLog(s.db, c.id).find((l) => l.kind === 'review')).toMatchObject({ to: '打回', reason: '画面太暗', auto: false })
-    s.conn.simulateReply(c.phone, '', { type: 'video' })
+    markVideoReceived(s.ctx, c.id)
     reviewVideo(s.ctx, c.id, true, '')
     expect(s.get(c.id).stage).toBe('待填表')
   })
@@ -115,7 +124,7 @@ describe('资料清单与关口', () => {
 })
 
 describe('寄样之后', () => {
-  it('已下单 → 已寄样；说收到了不推进，点「已收货」→ 已收货（可撤销）；TK 视频链接 → 视频已发布，通知我，点完成 → 已完成', () => {
+  it('已下单 → 已寄样；说收到了不推进，点「已收货」→ 已收货（可撤销）；发视频链接不推进，点「视频已发布」→ 视频已发布（可撤销），点完成 → 已完成', () => {
     const s = setupFlow()
     const c = s.creator('15550201', { stage: '待下单', coopType: 'TK 视频' })
     orderPlaced(s.ctx, c.id, 'ORDER-A1', '2026-12-08')
@@ -132,9 +141,15 @@ describe('寄样之后', () => {
     expect(s.get(c.id).stage).toBe('已寄样')
     expect(() => markReceived(s.ctx, s.creator('15550209').id)).toThrow()
     markReceived(s.ctx, c.id)
-    s.conn.simulateReply(c.phone, 'posted: https://www.tiktok.com/@sample.creator/video/7000001 ')
-    expect(s.get(c.id)).toMatchObject({ stage: '视频已发布', videoUrl: 'https://www.tiktok.com/@sample.creator/video/7000001' })
-    expect(s.alertsFor(c.id).some((a) => a.kind === 'video_published')).toBe(true)
+    const VIDEO = 'https://www.tiktok.com/@sample.creator/video/7000001'
+    s.conn.simulateReply(c.phone, `posted: ${VIDEO} `)
+    expect(s.get(c.id)).toMatchObject({ stage: '已收货', videoUrl: null })
+    markVideoPublished(s.ctx, c.id, VIDEO)
+    expect(s.get(c.id)).toMatchObject({ stage: '视频已发布', videoUrl: VIDEO })
+    const pub = listLog(s.db, c.id, 5).find((l) => l.to === '视频已发布')!
+    undoLog(s.ctx, pub.id)
+    expect(s.get(c.id)).toMatchObject({ stage: '已收货', videoUrl: null })
+    markVideoPublished(s.ctx, c.id, VIDEO)
     complete(s.ctx, c.id)
     expect(s.get(c.id).stage).toBe('已完成')
   })

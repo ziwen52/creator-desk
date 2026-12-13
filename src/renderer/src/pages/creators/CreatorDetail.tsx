@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { CreatorsMeta, CreatorView, TemplateView } from '../../../../preload/api'
 import { fmtTime, Modal } from '../../ui'
+import { ChecklistForm } from './ChecklistForm'
 import { CreatorEditor } from './CreatorEditor'
 import { phoneText, promptText, useFlowAction } from './flow-ui'
 import { IntentForm } from './IntentForm'
@@ -83,6 +84,7 @@ export function CreatorDetail(props: { meta: CreatorsMeta; creator: CreatorView;
               {check(c.videoReview === '通过', '验证视频', c.videoReceivedAt ? `${fmtTime(c.videoReceivedAt)} 收到，${c.videoReview ?? '待审核'}${c.videoReviewNote ? `（${c.videoReviewNote}）` : ''}` : '未收到')}
               {check(c.formConfirmed, '填表', c.formConfirmed ? '已确认' : '未确认')}
             </ul>
+            <ChecklistForm key={`check-${c.id}-${c.amazonUrl ?? ''}-${c.tkAccount ?? ''}`} creator={c} onSaved={refresh} />
           </section>
           <StageActions key={`${c.id}-${c.stage}`} creator={c} run={run} busy={busy} />
           <IntentForm key={`intent-${c.id}-${c.intentUpdatedAt ?? 0}`} creator={c} run={run} busy={busy} />

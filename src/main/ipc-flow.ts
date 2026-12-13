@@ -22,7 +22,10 @@ import {
   listRules,
   markFeedback,
   markFormFilled,
+  markInfoReceived,
   markReceived,
+  markVideoPublished,
+  markVideoReceived,
   markScammer,
   orderPlaced,
   pendingReplies,
@@ -62,6 +65,9 @@ const actionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('markFeedback'), id, note: text(2000) }),
   z.object({ kind: z.literal('complete'), id }),
   z.object({ kind: z.literal('markReceived'), id }),
+  z.object({ kind: z.literal('markInfoReceived'), id }),
+  z.object({ kind: z.literal('markVideoReceived'), id }),
+  z.object({ kind: z.literal('markVideoPublished'), id, url: text(500) }),
   z.object({ kind: z.literal('refuse'), id, note: text(1000) }),
   z.object({ kind: z.literal('setStage'), id, stage: text(40), reason: text(500) }),
   z.object({
@@ -107,6 +113,9 @@ function run(ctx: FlowContext, a: Action): Creator | null {
     case 'markFeedback': return markFeedback(ctx, a.id, a.note)
     case 'complete': return complete(ctx, a.id)
     case 'markReceived': return markReceived(ctx, a.id)
+    case 'markInfoReceived': return markInfoReceived(ctx, a.id)
+    case 'markVideoReceived': return markVideoReceived(ctx, a.id)
+    case 'markVideoPublished': return markVideoPublished(ctx, a.id, a.url)
     case 'refuse': return refuseExplicitly(ctx, a.id, a.note)
     case 'setStage': return setStageManually(ctx, a.id, a.stage, a.reason)
     case 'setIntent': return setIntent(ctx, a.id, { ...a.input, source: '手动' })

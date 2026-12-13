@@ -19,6 +19,38 @@ function review(ctx: FlowContext, c: Creator, result: '通过' | '打回' | '不
 
 const clean = (s: string | null | undefined): string => (s ?? '').trim()
 
+/** 资料收集中：我核对过亚马逊主页和 TK 账号后点「资料已收到」→ 待定政策（可撤销） */
+export function markInfoReceived(ctx: FlowContext, id: number): Creator {
+  const c = mustGetCreator(ctx, id)
+  expectStage(c, '资料收集中')
+  const next = changeStage(ctx, c, '待定政策', { reason: '我标记了「资料已收到」', auto: false, undoable: true })
+  reviewAlert(ctx, next, '资料已收到，请填写合作政策')
+  return next
+}
+
+/** 待验证视频：我在对话里看到视频后点「已收到验证视频」→ 待审核视频（可撤销） */
+export function markVideoReceived(ctx: FlowContext, id: number): Creator {
+  const c = mustGetCreator(ctx, id)
+  expectStage(c, '待验证视频')
+  const next = changeStage(ctx, c, '待审核视频', {
+    reason: '我标记了「已收到验证视频」',
+    auto: false,
+    undoable: true,
+    patch: { videoReceivedAt: ctx.clock.now(), videoReview: null, videoReviewNote: null }
+  })
+  reviewAlert(ctx, next, '已收到验证视频，请审核')
+  return next
+}
+
+/** 已收货（TK 视频类型）：我看到视频发布后填链接点「视频已发布」→ 视频已发布（可撤销） */
+export function markVideoPublished(ctx: FlowContext, id: number, url: string): Creator {
+  const c = mustGetCreator(ctx, id)
+  if (!isTkVideo(c.coopType)) throw new FlowError('「私下反馈」类型的达人请用「标为反馈」')
+  expectStage(c, '已收货')
+  const link = clean(url)
+  return changeStage(ctx, c, '视频已发布', { reason: '我标记了「视频已发布」', auto: false, undoable: true, patch: link ? { videoUrl: link } : {} })
+}
+
 /** 待定政策：填写合作政策并通过 → 待验证视频 */
 export function approvePolicy(ctx: FlowContext, id: number, policy: string): Creator {
   const c = mustGetCreator(ctx, id)

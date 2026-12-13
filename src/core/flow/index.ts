@@ -26,7 +26,6 @@ export {
 } from './rules'
 export { DEFAULT_FLOW_SETTINGS, flowSettingsProblems, getFlowSettings, saveFlowSettings, type EntrySend, type FlowSettings } from './settings'
 export { INTENTS, isIntent, type Intent } from './intents'
-export { findAmazonProfile, findTkAccount, findTkVideo, isVideoMessage } from './signals'
 export {
   beforeExplain,
   END_STAGES,
@@ -47,6 +46,9 @@ export {
   confirmForm,
   markFeedback,
   markFormFilled,
+  markInfoReceived,
+  markVideoPublished,
+  markVideoReceived,
   markReceived,
   orderPlaced,
   refuseExplicitly,

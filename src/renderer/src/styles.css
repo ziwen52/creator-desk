@@ -173,3 +173,9 @@ ul.compact { margin: 0; padding-left: 20px; font-size: 13px; max-height: 240px; 
 .log li { margin-bottom: 2px; }
 .log .link-button { margin-left: 6px; }
 .intent-desc { display: grid; grid-template-columns: 110px 1fr; margin-bottom: 4px; }
+
+.msg-link {
+  color: inherit;
+  text-decoration: underline;
+  word-break: break-all;
+}

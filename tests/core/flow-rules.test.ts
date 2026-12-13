@@ -4,36 +4,12 @@ import { openDatabase } from '../../src/core/db'
 import {
   DEFAULT_RULES,
   ensureDefaultRules,
-  findAmazonProfile,
-  findTkAccount,
-  findTkVideo,
   getFlowSettings,
   listRules,
   resetRules,
   saveFlowSettings,
   saveRule
 } from '../../src/core/flow'
-
-describe('信号识别', () => {
-  it('亚马逊个人主页：店铺页和 profile 页；商品页不算', () => {
-    expect(findAmazonProfile('my page: https://www.amazon.com/shop/sample.name?ref=x.')).toBe('https://www.amazon.com/shop/sample.name?ref=x')
-    expect(findAmazonProfile('https://amazon.co.uk/gp/profile/amzn1.account.SAMPLE')).toBe('https://amazon.co.uk/gp/profile/amzn1.account.SAMPLE')
-    expect(findAmazonProfile('https://www.amazon.com/dp/B000SAMPLE')).toBeNull()
-  })
-
-  it('TK 账号：主页链接或 @用户名；视频链接和邮箱不算账号', () => {
-    expect(findTkAccount('https://www.tiktok.com/@sample.name')).toBe('@sample.name')
-    expect(findTkAccount('my tiktok is @sample_name.')).toBe('@sample_name')
-    expect(findTkAccount('https://www.tiktok.com/@sample.name/video/7000001')).toBeNull()
-    expect(findTkAccount('mail me at someone@example.com')).toBeNull()
-  })
-
-  it('TikTok 视频链接', () => {
-    expect(findTkVideo('https://www.tiktok.com/@sample.name/video/7000001')).toBe('https://www.tiktok.com/@sample.name/video/7000001')
-    expect(findTkVideo('https://vm.tiktok.com/ZMsample/')).toBe('https://vm.tiktok.com/ZMsample/')
-    expect(findTkVideo('https://www.tiktok.com/@sample.name')).toBeNull()
-  })
-})
 
 describe('流程规则与设置', () => {
   const setup = () => {

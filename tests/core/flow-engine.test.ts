@@ -62,18 +62,16 @@ describe('已建联：对方没回复的跟进', () => {
 })
 
 describe('达人主动联系', () => {
-  it('陌生号码发来消息 → 自动建档（主动联系 / 资料收集中），弹出索取资料的草稿，直接进入自动流程', async () => {
+  it('陌生号码发来消息 → 自动建档（来源主动联系，阶段已回复），不弹草稿，进入「达人有新回复」', async () => {
     const s = setupFlow()
     s.conn.addContact('15559999')
-    s.conn.simulateReply('15559999', 'Hi, I saw your post')
+    s.conn.simulateReply('15559999', 'Hi, I saw your post https://www.amazon.com/shop/sample.x')
     const c = listCreators(s.db)[0]!
-    expect(c).toMatchObject({ phone: '15559999', stage: '资料收集中', source: '主动联系' })
+    expect(c).toMatchObject({ phone: '15559999', stage: '已回复', source: '主动联系', amazonUrl: null })
     expect(pendingReplies(s.ctx).map((r) => r.creatorId)).toEqual([c.id])
-    expect(s.alertsFor(c.id).map((a) => a.kind).sort()).toEqual(['draft', 'new_inbound'])
-    // 停留 2 天且没有新回复 → 发第 1 次索取资料提醒
-    await s.advance(2 * DAY + 20 * MIN)
-    expect(s.sentTo(c.phone)).toHaveLength(1)
-    expect(s.sentTo(c.phone)[0]!.text).toMatch(/^测试话术：ask_info/)
+    expect(s.alertsFor(c.id).map((a) => a.kind)).toEqual(['new_inbound'])
+    await s.advance(10 * DAY, HOUR)
+    expect(s.sentTo(c.phone)).toHaveLength(0)
   })
 
   it('群聊、广播、服务号、我的号码、忽略名单不建档', () => {
