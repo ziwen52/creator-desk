@@ -54,6 +54,11 @@ export function parsePurpose(text: string): { purpose: Purpose; round: number | 
     return { purpose: 'followup', round: Math.min(MAX_ROUND, Math.max(2, v)) }
   }
   if (/开场|打招呼|开发信|首次|opener|greeting/.test(t)) return { purpose: 'opener', round: null }
+  if (/验证视频|verification/.test(t)) return { purpose: 'ask_video', round: null }
+  if (/索取资料|资料|主页|profile/.test(t)) return { purpose: 'ask_info', round: null }
+  if (/填表|表单|form/.test(t)) return { purpose: 'form_link', round: null }
+  if (/产品图|图片|photo|image/.test(t)) return { purpose: 'product_images', round: null }
+  if (/再次联系|再联系|recontact/.test(t)) return { purpose: 'recontact', round: null }
   if (/停留|超时|催|nudge/.test(t)) return { purpose: 'nudge', round: null }
   return null
 }

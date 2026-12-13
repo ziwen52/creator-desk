@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import type { ImportedTemplateView, PurposeName } from '../../../../preload/api'
 import { errorText, fileBytes, Modal } from '../../ui'
-import { purposeText } from './TemplateEditor'
+import { PURPOSE_OPTIONS, purposeOptionText } from './TemplateEditor'
 
-const PURPOSE_OPTIONS = ['opener', 'followup:2', 'followup:3', 'followup:4', 'followup:5', 'nudge']
 
 /**
  * 从 .docx / .md / .txt 导入话术。推荐格式：每个二级标题是一条话术，下面以「阶段：」「用途：」「品牌：」开头的行是属性；
@@ -74,10 +73,7 @@ export function DocImportDialog(props: { stages: string[]; onClose: (msg?: strin
                         }}
                         aria-label="用途"
                       >
-                        {PURPOSE_OPTIONS.map((o) => {
-                          const [p, r] = o.split(':')
-                          return <option key={o} value={o}>{purposeText(p as PurposeName, r ? Number(r) : null)}</option>
-                        })}
+                        {PURPOSE_OPTIONS.map((o) => <option key={o} value={o}>{purposeOptionText(o)}</option>)}
                       </select>
                     </td>
                     <td>{it.stages.join('、') || '全部'}</td>

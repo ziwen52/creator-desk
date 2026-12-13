@@ -155,7 +155,7 @@ export function ImportDialog(props: { meta: CreatorsMeta; onClose: () => void; o
                       <td>{r.line}</td>
                       {cells.map((c, i) => <td key={i}>{c}</td>)}
                       <td>{r.phone}</td>
-                      <td>{STATUS_LABELS[r.status]}{r.reason && r.status === 'invalid' ? `：${r.reason}` : ''}{r.blacklist ? ' · 黑名单' : ''}</td>
+                      <td>{STATUS_LABELS[r.status]}{r.reason && r.status === 'invalid' ? `：${r.reason}` : ''}</td>
                       <td>
                         {needs ? (
                           <select value={choices[r.line] ?? ''} onChange={(e) => setChoices((c) => ({ ...c, [r.line]: e.target.value }))} aria-label={`第 ${r.line} 行的阶段（${r.unknown ?? ''}）`}>

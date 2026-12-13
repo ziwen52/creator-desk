@@ -2,13 +2,12 @@ import { useState } from 'react'
 import type { CreatorPatchView, CreatorsMeta } from '../../../../preload/api'
 import { errorText, Modal } from '../../ui'
 
-type Field = 'brand' | 'coopType' | 'stage' | 'country' | 'blacklisted' | 'fromHistory' | 'takeover'
+type Field = 'brand' | 'coopType' | 'stage' | 'country' | 'fromHistory' | 'takeover'
 const FIELDS: { value: Field; label: string }[] = [
   { value: 'brand', label: '品牌' },
   { value: 'coopType', label: '合作类型' },
   { value: 'stage', label: '合作阶段' },
   { value: 'country', label: '国家' },
-  { value: 'blacklisted', label: '黑名单' },
   { value: 'fromHistory', label: '来自历史数据' },
   { value: 'takeover', label: '人工接管' }
 ]
@@ -28,7 +27,6 @@ export function BatchEditDialog(props: { meta: CreatorsMeta; ids: number[]; onCl
         return { [field]: value.trim() || null }
       case 'stage':
         return value ? { stage: value } : null
-      case 'blacklisted':
       case 'fromHistory':
         return value ? { [field]: value === 'yes' } : null
       case 'takeover':
@@ -72,7 +70,7 @@ export function BatchEditDialog(props: { meta: CreatorsMeta; ids: number[]; onCl
               </datalist>
             </>
           )}
-          {(field === 'blacklisted' || field === 'fromHistory') && (
+          {field === 'fromHistory' && (
             <select value={value} onChange={(e) => setValue(e.target.value)} aria-label="新的值">
               <option value="">请选择</option>
               <option value="yes">是</option>

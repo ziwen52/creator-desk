@@ -1,6 +1,7 @@
 import type { Clock } from '../clock'
 import type { Db } from '../db'
 import {
+  BOOLEAN_FIELDS,
   creatorPatchSchema,
   FIRST_STAGE,
   PATCH_COLUMNS,
@@ -52,10 +53,25 @@ export function listCreators(db: Db, filter: CreatorFilter = {}): Creator[] {
   }
   if (filter.noBrand) brandConds.push(`(brand IS NULL OR brand = '')`)
   if (brandConds.length > 0) where.push(`(${brandConds.join(' OR ')})`)
-  if (filter.blacklisted !== undefined) {
-    where.push('blacklisted = ?')
-    params.push(filter.blacklisted ? 1 : 0)
+  for (const [key, col] of [['blacklisted', 'blacklisted'], ['fromHistory', 'from_history'], ['scammer', 'scammer']] as const) {
+    const v = filter[key]
+    if (v === undefined) continue
+    where.push(`${col} = ?`)
+    params.push(v ? 1 : 0)
   }
+  const DONE = `IN ('通过', '跳过')`
+  const CHECKLIST_SQL: Record<string, string> = {
+    profile_review: `profile_status = '待审核'`,
+    video_review: `video_status = '待审核'`,
+    form_review: `form_status = '待核对'`,
+    any_review: `(profile_status = '待审核' OR video_status = '待审核' OR form_status = '待核对')`,
+    missing: `stage = '合作准备中' AND (profile_status = '未收到' OR video_status = '未收到' OR form_status = '未填')`,
+    ready: `stage = '合作准备中' AND profile_status ${DONE} AND video_status ${DONE} AND form_status ${DONE} AND policy IS NOT NULL AND policy != ''`
+  }
+  if (filter.checklist) where.push(CHECKLIST_SQL[filter.checklist]!)
+  if (filter.origin === 'inbound') where.push(`source = '主动联系'`)
+  else if (filter.origin === 'history') where.push('from_history = 1')
+  else if (filter.origin === 'outreach') where.push(`(source IS NULL OR source != '主动联系') AND from_history = 0`)
   const sql = `SELECT * FROM creators ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at, id`
   return (db.prepare(sql).all(...params) as CreatorRow[]).map(toCreator)
 }
@@ -80,7 +96,7 @@ export function creatorNames(db: Db): Map<string, string> {
 }
 
 function toDbValue(key: keyof CreatorPatch, value: unknown): unknown {
-  if (key === 'blacklisted' || key === 'fromHistory') return value ? 1 : 0
+  if (BOOLEAN_FIELDS.has(key)) return value ? 1 : 0
   if (typeof value === 'string' && value === '') return null
   return value
 }
@@ -142,4 +158,18 @@ export function insertCreator(db: Db, clock: Clock, input: NewCreator): Creator 
     .prepare(`INSERT INTO creators (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')}) ON CONFLICT(phone) DO NOTHING`)
     .run(...vals)
   return res.changes > 0 ? getCreatorByPhone(db, phone) : null
+}
+
+/** 主动联系、只拿到 LID 的号码：先用 LID 对话标识建档，标「号码待解析」。已存在时返回 null。 */
+export function insertPendingCreator(db: Db, clock: Clock, chatId: string, input: CreatorPatch): Creator | null {
+  const c = insertCreator(db, clock, { phone: chatId, ...input })
+  if (!c) return null
+  db.prepare('UPDATE creators SET phone_pending = 1 WHERE id = ?').run(c.id)
+  return getCreator(db, c.id)
+}
+
+/** 换算出了手机号：把「号码待解析」的记录改成真实号码（号码已被别的记录占用时抛错，由调用方先合并）。 */
+export function resolveCreatorPhone(db: Db, clock: Clock, id: number, phone: string): Creator {
+  db.prepare('UPDATE creators SET phone = ?, phone_pending = 0, updated_at = ? WHERE id = ? AND phone_pending = 1').run(phone, clock.now(), id)
+  return getCreator(db, id)!
 }

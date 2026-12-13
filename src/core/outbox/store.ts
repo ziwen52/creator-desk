@@ -38,6 +38,8 @@ export interface OutboxTask {
   sentAt: number | null
   createdAt: number
   updatedAt: number
+  /** 附加信息（如合作准备中停留提醒的 missing：还缺哪几项，留给 M4 传给 AI） */
+  meta: Record<string, unknown> | null
 }
 
 interface TaskRow {
@@ -61,6 +63,7 @@ interface TaskRow {
   sent_at: number | null
   created_at: number
   updated_at: number
+  meta: string | null
 }
 
 const toTask = (r: TaskRow): OutboxTask => ({
@@ -83,7 +86,8 @@ const toTask = (r: TaskRow): OutboxTask => ({
   sendingAt: r.sending_at,
   sentAt: r.sent_at,
   createdAt: r.created_at,
-  updatedAt: r.updated_at
+  updatedAt: r.updated_at,
+  meta: r.meta ? (JSON.parse(r.meta) as Record<string, unknown>) : null
 })
 
 export const kindOfKey = (key: string): TaskKind => (key.startsWith('open:') ? 'open' : key.startsWith('follow:') ? 'follow' : 'other')
@@ -97,7 +101,8 @@ export const newTaskSchema = z.object({
   images: z.array(z.string()).max(5).default([]),
   templateId: z.number().int().nullable().default(null),
   source: z.string().min(1).max(40),
-  mode: z.enum(['auto', 'manual']).default('auto')
+  mode: z.enum(['auto', 'manual']).default('auto'),
+  meta: z.record(z.string(), z.unknown()).nullable().default(null)
 })
 export type NewTask = z.input<typeof newTaskSchema>
 
@@ -108,10 +113,10 @@ export function enqueue(db: Db, clock: Clock, input: NewTask): OutboxTask | null
   const now = clock.now()
   const res = db
     .prepare(
-      `INSERT INTO outbox (task_key, kind, creator_id, phone, scheduled_at, body, images, template_id, source, mode, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?) ON CONFLICT(task_key) DO NOTHING`
+      `INSERT INTO outbox (task_key, kind, creator_id, phone, scheduled_at, body, images, template_id, source, mode, status, created_at, updated_at, meta)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?) ON CONFLICT(task_key) DO NOTHING`
     )
-    .run(t.key, kindOfKey(t.key), t.creatorId, t.phone, t.scheduledAt, t.body, JSON.stringify(t.images), t.templateId, t.source, t.mode, now, now)
+    .run(t.key, kindOfKey(t.key), t.creatorId, t.phone, t.scheduledAt, t.body, JSON.stringify(t.images), t.templateId, t.source, t.mode, now, now, t.meta ? JSON.stringify(t.meta) : null)
   return res.changes > 0 ? getTask(db, Number(res.lastInsertRowid)) : null
 }
 
@@ -200,6 +205,37 @@ export function updateTask(db: Db, clock: Clock, id: number, patch: Patch): void
   )
 }
 
+/** 编号以 prefix 开头的任务（流程引擎判断某一轮发没发过） */
+export function tasksByKeyPrefix(db: Db, prefix: string): OutboxTask[] {
+  const like = `${prefix.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+  return (db.prepare(`SELECT * FROM outbox WHERE task_key LIKE ? ESCAPE '\\' ORDER BY id`).all(like) as TaskRow[]).map(toTask)
+}
+
+/** 这位达人发过（已发）的话术编号：同一达人不重复收到同一条话术 */
+export function templatesSentTo(db: Db, creatorId: number): Set<number> {
+  const rows = db
+    .prepare(`SELECT DISTINCT template_id FROM outbox WHERE creator_id = ? AND template_id IS NOT NULL AND status IN ('pending', 'sending', 'sent')`)
+    .all(creatorId) as { template_id: number }[]
+  return new Set(rows.map((r) => r.template_id))
+}
+
+/**
+ * 取消这位达人还没发（待发）的任务。prefixes 为空 = 全部；否则只取消编号以其中之一开头的。
+ * 「发送中」的不动（可能已经发出，由发件箱核对）。返回取消的条数。
+ */
+export function cancelPendingFor(db: Db, clock: Clock, creatorId: number, reason: string, prefixes: readonly string[] = []): number {
+  const rows = db.prepare(`SELECT id, task_key FROM outbox WHERE creator_id = ? AND status = 'pending'`).all(creatorId) as { id: number; task_key: string }[]
+  let n = 0
+  for (const r of rows) {
+    if (prefixes.length > 0 && !prefixes.some((p) => r.task_key.startsWith(p))) continue
+    if (cancelTask(db, clock, r.id, reason)) n++
+  }
+  return n
+}
+
+/** 我在界面上明确点了发送的任务（「发产品图」「选话术发送」）：人工接管期间、历史达人也照常发 */
+export const isExplicitKey = (key: string): boolean => key.startsWith('product:') || key.startsWith('manual:')
+
 /** 取消还没发的任务（待发 / 发送中），返回是否取消了。 */
 export function cancelTask(db: Db, clock: Clock, id: number, reason: string): boolean {
   const res = db
@@ -221,4 +257,9 @@ export function requeueTask(db: Db, clock: Clock, id: number): boolean {
     )
     .run(now, now, now, id)
   return res.changes > 0
+}
+
+/** 合并记录：把一位达人的发件箱任务（含已发记录）移到另一位名下，并改成真实手机号。 */
+export function moveTasks(db: Db, fromId: number, toId: number, phone: string): number {
+  return db.prepare('UPDATE outbox SET creator_id = ?, phone = ? WHERE creator_id = ?').run(toId, phone, fromId).changes
 }

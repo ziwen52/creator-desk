@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest'
+import { createManualClock } from '../../src/core/clock'
+import { openDatabase } from '../../src/core/db'
+import {
+  DEFAULT_RULES,
+  ensureDefaultRules,
+  getFlowSettings,
+  listRules,
+  resetRules,
+  saveFlowSettings,
+  saveRule
+} from '../../src/core/flow'
+
+describe('流程规则与设置', () => {
+  const setup = () => {
+    const clock = createManualClock(0)
+    const { db } = openDatabase({ file: ':memory:', clock })
+    ensureDefaultRules(db, clock)
+    return { db, clock }
+  }
+
+  it('第一次写入默认规则；删光后不会再自动写入；可以恢复默认', () => {
+    const { db, clock } = setup()
+    expect(listRules(db)).toHaveLength(DEFAULT_RULES.length)
+    db.prepare('DELETE FROM flow_rules').run()
+    ensureDefaultRules(db, clock)
+    expect(listRules(db)).toHaveLength(0)
+    resetRules(db, clock)
+    expect(listRules(db)).toHaveLength(DEFAULT_RULES.length)
+  })
+
+  it('关口和人工阶段只能「只提醒我」；重复的规则不能保存', () => {
+    const { db, clock } = setup()
+    const base = { coopType: null, trigger: 'stay' as const, waitMinutes: 60, round: 5, purpose: 'nudge' as const, enabled: true }
+    expect(() => saveRule(db, clock, null, { ...base, stage: '合作准备中', trigger: 'review_due', action: 'send' })).toThrow('清单项待审核')
+    expect(() => saveRule(db, clock, null, { ...base, stage: '已收货', purpose: null, action: 'send' })).toThrow('按缺项选话术')
+    expect(() => saveRule(db, clock, null, { ...base, stage: '产品讲解', action: 'send' })).toThrow('全程人工')
+    expect(() => saveRule(db, clock, null, { ...base, stage: '已收货', action: 'send', round: 1 })).toThrow('已经有一条')
+    expect(saveRule(db, clock, null, { ...base, stage: '已收货', action: 'send', waitMinutes: 3 })).toMatchObject({ waitMinutes: 3, round: 5 })
+  })
+
+  it('流程设置：默认值、保存、校验', () => {
+    const { db, clock } = setup()
+    expect(getFlowSettings(db)).toMatchObject({ autoCreateInbound: true, takeoverHours: 24, recontactDays: 60 })
+    saveFlowSettings(db, clock, { takeoverHours: 0.1, ownPhones: ['+1 555 0000'], intentDescriptions: { 犹豫: '自定义说明' } as never })
+    expect(getFlowSettings(db)).toMatchObject({ takeoverHours: 0.1, ownPhones: ['15550000'] })
+    expect(getFlowSettings(db).intentDescriptions.犹豫).toBe('自定义说明')
+    expect(() => saveFlowSettings(db, clock, { takeoverHours: -1 })).toThrow()
+    // 不再有收货关键词、退订说法这类设置：程序不用关键词判断回复的意思
+    expect(Object.keys(getFlowSettings(db))).not.toContain('unsubscribePhrases')
+    expect(Object.keys(getFlowSettings(db))).not.toContain('receivedKeywords')
+  })
+})

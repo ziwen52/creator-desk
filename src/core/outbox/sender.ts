@@ -11,7 +11,7 @@ import { checkSend, emergencyStop, evaluateHealth, recordSend, type IsRefused } 
 import { imagePath } from '../templates'
 import { matchSentParts, partsOf } from './parts'
 import { getOutboxSettings } from './settings'
-import { cancelTask, getTask, nextDue, pendingBefore, tasksWithStatus, updateTask, type OutboxTask } from './store'
+import { cancelTask, getTask, isExplicitKey, nextDue, pendingBefore, tasksWithStatus, updateTask, type OutboxTask } from './store'
 import type { Notice, SenderOptions, TickResult } from './types'
 
 export type { Notice, SenderOptions, TickOutcome, TickResult } from './types'
@@ -19,6 +19,8 @@ export type { Notice, SenderOptions, TickOutcome, TickResult } from './types'
 export const EXPIRE_AFTER_MS = 72 * 60 * 60_000
 export const MAX_ATTEMPTS = 3
 const RETRY_DELAY_MS = 5 * 60_000
+/** 这些阶段一律不发（黑名单只放骗子，明确拒绝、不符合要求靠阶段拦住） */
+export const NEVER_SEND_STAGES: ReadonlySet<string> = new Set(['明确拒绝', '不符合要求'])
 const VERIFY_LIMIT = 50
 /** 核对聊天记录时，往前多看一点（手机时间和电脑时间可能有偏差） */
 const VERIFY_SLACK_MS = 2 * 60_000
@@ -36,7 +38,7 @@ export function createSender(opts: SenderOptions) {
 
   const isRefused: IsRefused = (phone) => {
     const c = getCreatorByPhone(db, phone)
-    return c !== null && (c.blacklisted || c.stage === '不感兴趣')
+    return c !== null && (c.blacklisted || c.stage === '明确拒绝' || c.stage === '暂不感兴趣')
   }
 
   function afterRecord(change: 'throttled' | 'recovered' | null): void {
@@ -63,6 +65,7 @@ export function createSender(opts: SenderOptions) {
       if (c && c.stage === '未联系') updateCreators(db, clock, [c.id], { stage: '已建联' })
     }
     afterRecord(recordSend(db, clock, { phone: task.phone, kind: task.kind, auto: task.mode === 'auto', outcome: 'sent', isRefused }, random))
+    opts.onSent?.(getTask(db, task.id)!)
   }
 
   function fail(task: OutboxTask, reason: string, countAsFailure: boolean): TickResult {
@@ -125,8 +128,10 @@ export function createSender(opts: SenderOptions) {
   async function liveCheck(task: OutboxTask): Promise<string | null> {
     const creator = task.creatorId !== null ? getCreator(db, task.creatorId) : getCreatorByPhone(db, task.phone)
     if (creator?.blacklisted) return '达人在黑名单里'
-    if (creator?.fromHistory) return '来自历史数据的达人，M3 流程引擎上线、确认后才自动发消息'
-    if (creator?.takeoverUntil && creator.takeoverUntil > clock.now()) return '人工接管中'
+    if (creator?.phonePending) return '号码待解析（只有 LID），换算出手机号后才能发送'
+    if (creator && NEVER_SEND_STAGES.has(creator.stage)) return `达人阶段是「${creator.stage}」，不再发消息`
+    if (creator?.fromHistory && !isExplicitKey(task.key)) return '来自历史数据的达人，「纳入自动流程」后才自动发消息'
+    if (creator?.takeoverUntil && creator.takeoverUntil > clock.now() && !isExplicitKey(task.key)) return '人工接管中'
     const local = lastIncomingAt(db, task.phone)
     if (local !== null && local > task.createdAt) return '对方在这条任务创建之后发过消息'
     const recent = await connection.getMessages(task.phone, 20)
@@ -270,7 +275,7 @@ export function createSender(opts: SenderOptions) {
       changed()
       return ok
     },
-    /** 失败率 / 拒绝率重新判断（达人被标为不感兴趣后调用） */
+    /** 失败率 / 拒绝率重新判断（达人被标为暂不感兴趣 / 明确拒绝后调用） */
     reevaluate: () => afterRecord(evaluateHealth(db, clock, isRefused)),
     isRefused
   }

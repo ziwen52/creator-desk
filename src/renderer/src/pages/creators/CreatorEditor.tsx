@@ -27,7 +27,6 @@ export function CreatorEditor(props: { meta: CreatorsMeta; creator: CreatorView;
     videoUrl: c.videoUrl,
     takeoverUntil: c.takeoverUntil,
     note: c.note,
-    blacklisted: c.blacklisted,
     fromHistory: c.fromHistory
   })
   const [error, setError] = useState<string | null>(null)
@@ -41,7 +40,7 @@ export function CreatorEditor(props: { meta: CreatorsMeta; creator: CreatorView;
   }
 
   return (
-    <Modal title={`达人 +${c.phone}`} onClose={props.onClose} wide>
+    <Modal title={`达人 ${c.phone.endsWith('@lid') ? '（号码待解析）' : `+${c.phone}`}`} onClose={props.onClose} wide>
       <div className="form-grid">
         <TextField label="名字" value={form.name ?? null} onChange={set('name')} />
         <TextField label="TK 账号" value={form.tkAccount ?? null} onChange={set('tkAccount')} />
@@ -82,12 +81,8 @@ export function CreatorEditor(props: { meta: CreatorsMeta; creator: CreatorView;
           />
         </label>
         <label className="check">
-          <input type="checkbox" checked={form.blacklisted ?? false} onChange={(e) => set('blacklisted')(e.target.checked)} />
-          黑名单（不发任何消息）
-        </label>
-        <label className="check">
           <input type="checkbox" checked={form.fromHistory ?? false} onChange={(e) => set('fromHistory')(e.target.checked)} />
-          来自历史数据（M3 前不自动发消息）
+          来自历史数据（不自动发消息；请用「纳入自动流程」）
         </label>
         <div className="span-2">
           <TextField label="备注" multiline value={form.note ?? null} onChange={set('note')} />

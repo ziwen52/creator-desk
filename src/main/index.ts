@@ -3,7 +3,9 @@ import { app, BrowserWindow, session } from 'electron'
 import { systemClock } from '../core/clock'
 import { openDatabase, type Db } from '../core/db'
 import { startMessaging, type Messaging } from './messaging'
+import { startFlowRunner, type FlowRunner } from './flow-runner'
 import { registerCreatorsIpc } from './ipc-creators'
+import { registerFlowIpc } from './ipc-flow'
 import { registerOutboxIpc } from './ipc-outbox'
 import { registerSettingsIpc } from './ipc-settings'
 import { startOutboxRunner, type OutboxRunner } from './outbox-runner'
@@ -22,6 +24,7 @@ let tray: AppTray | null = null
 let db: Db | null = null
 let messaging: Messaging | null = null
 let runner: OutboxRunner | null = null
+let flow: FlowRunner | null = null
 let quitting = false
 
 if (!app.requestSingleInstanceLock()) {
@@ -44,13 +47,19 @@ function start(): void {
     console.info('[db] 已执行迁移', opened.migration.applied, '备份：', opened.migration.backupPath ?? '无')
   }
 
-  messaging = startMessaging(db, systemClock, () => mainWindow)
-  registerIpc({ db, clock: systemClock, connection: messaging.connection, messageSync: messaging.messageSync })
-
-  const imagesDir = join(dataDir(), 'images')
   const push = (channel: string, data: unknown): void => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, data)
   }
+  // 流程引擎先建好：消息同步和发件箱都要把事件交给它
+  const flowRunner = startFlowRunner({ db, clock: systemClock, push })
+  flow = flowRunner
+  messaging = startMessaging(db, systemClock, () => mainWindow, {
+    onStored: (msg, capturedBy) => flowRunner.engine.onStored(msg, capturedBy),
+    onPhoneResolved: (chatId, phone) => flowRunner.engine.onPhoneResolved(chatId, phone)
+  })
+  registerIpc({ db, clock: systemClock, connection: messaging.connection, messageSync: messaging.messageSync })
+
+  const imagesDir = join(dataDir(), 'images')
   const changed = (): void => {
     push(IPC.evtCreatorsChanged, null)
     push(IPC.evtOutboxChanged, null)
@@ -61,9 +70,11 @@ function start(): void {
     connection: messaging.connection,
     imagesDir,
     push,
-    onStopChange: () => tray?.refresh()
+    onStopChange: () => tray?.refresh(),
+    onSent: (task) => flowRunner.engine.onSent(task)
   })
-  registerCreatorsIpc({ db, clock: systemClock, getWindow: () => mainWindow, changed })
+  registerCreatorsIpc({ db, clock: systemClock, getWindow: () => mainWindow, changed, flow: flowRunner.ctx })
+  registerFlowIpc(flowRunner.ctx)
   registerOutboxIpc({ db, clock: systemClock, imagesDir, runner, changed })
   registerSettingsIpc({ db, clock: systemClock, runner, changed })
 
@@ -123,6 +134,8 @@ app.on('will-quit', () => {
   tray = null
   runner?.dispose()
   runner = null
+  flow?.dispose()
+  flow = null
   messaging?.stop()
   messaging = null
   db?.close()

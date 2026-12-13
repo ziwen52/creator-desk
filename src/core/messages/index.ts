@@ -2,6 +2,7 @@
 export {
   getMessageByWaId,
   lastIncomingAt,
+  lastOutgoingAt,
   listConversations,
   listMessages,
   phoneLookupAttempts,

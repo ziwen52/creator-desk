@@ -1,0 +1,60 @@
+import { useCallback, useEffect, useState } from 'react'
+import type { PendingView } from '../../../../preload/api'
+import { fmtTime } from '../../ui'
+import { fmtDuration, phoneText } from '../creators/flow-ui'
+
+/** 对话页顶部：「达人有新回复」「等你审核」（按清单项）和未处理的通知（提醒等）。 */
+export function PendingPanel(props: { onOpen: (phone: string) => void }): React.JSX.Element {
+  const [data, setData] = useState<PendingView | null>(null)
+  const reload = useCallback(() => void window.api.flow.pending().then(setData), [])
+  useEffect(() => {
+    reload()
+    const offs = [window.api.flow.onChanged(reload), window.api.messages.onChanged(reload), window.api.creators.onChanged(reload)]
+    return () => offs.forEach((off) => off())
+  }, [reload])
+  if (!data) return <div className="pending muted">加载中…</div>
+  const phoneOf = (id: number | null): string | null =>
+    id === null ? null : (data.replies.find((r) => r.creatorId === id)?.phone ?? data.reviews.find((r) => r.creatorId === id)?.phone ?? null)
+  return (
+    <div className="pending">
+      <section>
+        <h3>达人有新回复（{data.replies.length}）</h3>
+        <ul className="compact">
+          {data.replies.length === 0 && <li className="muted">没有</li>}
+          {data.replies.map((r) => (
+            <li key={r.creatorId}>
+              <button type="button" className="link-button" onClick={() => props.onOpen(r.phone)}>{r.name ?? phoneText(r.phone)}</button>
+              {r.scammer && <span className="tag tag-red">骗子</span>} <span className="tag">{r.stage}</span> <span className="muted">{fmtTime(r.lastAt)} {r.lastBody.slice(0, 40)}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section>
+        <h3>等你审核（{data.reviews.length}）</h3>
+        <ul className="compact">
+          {data.reviews.length === 0 && <li className="muted">没有</li>}
+          {data.reviews.map((r) => (
+            <li key={`${r.creatorId}-${r.item}`}>
+              <button type="button" className="link-button" onClick={() => props.onOpen(r.phone)}>{r.name ?? phoneText(r.phone)}</button> ·{' '}
+              <span className="tag tag-amber">{r.label}{r.status}</span>{' '}
+              <span className="muted">已等 {fmtDuration(r.waitingMs)}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section>
+        <h3>通知（{data.alerts.length}）</h3>
+        <ul className="compact">
+          {data.alerts.length === 0 && <li className="muted">没有</li>}
+          {data.alerts.map((a) => (
+            <li key={a.id}>
+              <span title={a.body}>{a.title}</span> <span className="muted">{fmtTime(a.createdAt)}</span>{' '}
+              {phoneOf(a.creatorId) && <button type="button" className="link-button" onClick={() => props.onOpen(phoneOf(a.creatorId)!)}>打开对话</button>}{' '}
+              <button type="button" className="link-button" onClick={() => void window.api.flow.action({ kind: 'dismissAlert', alertId: a.id }).then(reload)}>知道了</button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  )
+}

@@ -25,7 +25,9 @@ import type {
   TemplatesMeta,
   TemplateView
 } from './api-m2'
+import type { EnrollPreviewView, FlowAction, FlowRuleInputView, FlowRuleView, FlowSettingsData, FlowSettingsView, PendingView, WhyViewData } from './api-m3'
 export type * from './api-m2'
+export type * from './api-m3'
 
 export const IPC = {
   appInfo: 'app:info',
@@ -67,11 +69,23 @@ export const IPC = {
   safetySave: 'safety:save',
   safetyStop: 'safety:stop',
   safetyResume: 'safety:resume',
+  flowWhy: 'flow:why',
+  flowPending: 'flow:pending',
+  flowAction: 'flow:action',
+  flowSettingsGet: 'flow:settingsGet',
+  flowSettingsSave: 'flow:settingsSave',
+  flowRuleSave: 'flow:ruleSave',
+  flowRuleRemove: 'flow:ruleRemove',
+  flowRulesReset: 'flow:rulesReset',
+  flowUnignore: 'flow:unignore',
+  flowEnrollPreview: 'flow:enrollPreview',
+  flowEnroll: 'flow:enroll',
   /** 主进程 → 界面的推送 */
   evtConnectionStatus: 'evt:connection:status',
   evtMessagesChanged: 'evt:messages:changed',
   evtCreatorsChanged: 'evt:creators:changed',
   evtOutboxChanged: 'evt:outbox:changed',
+  evtFlowChanged: 'evt:flow:changed',
   /** 让界面切到某一页（人工确认发送时切到 WhatsApp 页） */
   evtNavigate: 'evt:navigate'
 } as const
@@ -256,6 +270,23 @@ export interface CreatorDeskApi {
     save(patch: SendSettingsPatch): Promise<SendSettingsView>
     stop(): Promise<void>
     resume(): Promise<void>
+  }
+  flow: {
+    /** 「为什么」面板 */
+    why(creatorId: number): Promise<WhyViewData>
+    /** 「达人有新回复」「等你审核」和未处理的通知 */
+    pending(): Promise<PendingView>
+    /** 关口与其他流程操作；返回操作后的达人（忽略号码时为 null） */
+    action(action: FlowAction): Promise<CreatorView | null>
+    settings(): Promise<FlowSettingsView>
+    saveSettings(patch: Partial<FlowSettingsData>): Promise<FlowSettingsView>
+    saveRule(id: number | null, input: FlowRuleInputView): Promise<FlowRuleView>
+    removeRule(id: number): Promise<void>
+    resetRules(): Promise<void>
+    unignore(phone: string): Promise<boolean>
+    enrollPreview(ids: number[]): Promise<EnrollPreviewView[]>
+    enroll(ids: number[]): Promise<number>
+    onChanged(cb: () => void): () => void
   }
   onNavigate(cb: (page: string) => void): () => void
 }

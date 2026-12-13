@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { CatchUpView, ConversationView, MessageSourceName, MessageView } from '../../../preload/api'
+import type { CatchUpView, ConversationView, CreatorsMeta, CreatorView, MessageSourceName, MessageView } from '../../../preload/api'
+import { LinkedText } from './conversations/LinkedText'
+import { PendingPanel } from './conversations/PendingPanel'
+import { TemplateSendButton } from './conversations/TemplateSendButton'
+import { CreatorDetail, ProductImagesButton } from './creators/CreatorDetail'
+import { promptText, useFlowAction } from './creators/flow-ui'
 
 const SOURCE_LABELS: Record<MessageSourceName, string> = {
   incoming: '达人',
@@ -21,7 +26,7 @@ function contactTitle(c: ConversationView): string {
   return `${c.chatId}（号码待换算）`
 }
 
-/** 对话：左边是有消息的联系人，右边是只读的聊天记录，每条消息标明来源。 */
+/** 对话：顶部是待处理（新回复、等你审核、通知）；左边是有消息的联系人，右边是只读的聊天记录，每条消息标明来源。 */
 export function ConversationsPage(): React.JSX.Element {
   const [conversations, setConversations] = useState<ConversationView[]>([])
   const [selected, setSelected] = useState<string | null>(null)
@@ -32,15 +37,25 @@ export function ConversationsPage(): React.JSX.Element {
     error: null
   })
 
+  const [creator, setCreator] = useState<CreatorView | null>(null)
+  const [meta, setMeta] = useState<CreatorsMeta | null>(null)
+  const [detail, setDetail] = useState(false)
+
   const reload = useCallback(() => {
     void window.api.messages.conversations().then(setConversations)
     if (selected) void window.api.messages.list(selected).then(setMessages)
+    if (selected) void window.api.creators.list({ search: selected }).then((rows) => setCreator(rows.find((r) => r.phone === selected) ?? null))
+    else setCreator(null)
   }, [selected])
 
   useEffect(() => {
     reload()
-    return window.api.messages.onChanged(reload)
+    void window.api.creators.meta().then(setMeta)
+    const offs = [window.api.messages.onChanged(reload), window.api.creators.onChanged(reload)]
+    return () => offs.forEach((off) => off())
   }, [reload])
+  const { run, busy, error } = useFlowAction(() => reload())
+  const feedbackAllowed = creator !== null && creator.coopType === '私下反馈' && creator.stage === '已收货'
 
   const runCatchUp = (): void => {
     setCatchUp({ running: true, result: null, error: null })
@@ -54,6 +69,7 @@ export function ConversationsPage(): React.JSX.Element {
 
   return (
     <div className="conversations">
+      <PendingPanel onOpen={setSelected} />
       <div className="toolbar">
         <button type="button" className="button" onClick={runCatchUp} disabled={catchUp.running}>
           {catchUp.running ? '补抓中…' : '立即补抓'}
@@ -97,6 +113,27 @@ export function ConversationsPage(): React.JSX.Element {
           {current && (
             <>
               <h2 className="chat-title">{contactTitle(current)}</h2>
+              {creator?.scammer && <div className="banner banner-severe" role="alert">已标记为骗子：{creator.blacklistReason}</div>}
+              {creator && (
+                <div className="toolbar wrap">
+                  <span className="tag tag-stage">{creator.stage}</span>
+                  <button type="button" className="button secondary" onClick={() => setDetail(true)}>达人详情</button>
+                  <ProductImagesButton creator={creator} run={run} busy={busy} />
+                  <TemplateSendButton creator={creator} run={run} busy={busy} />
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      const note = promptText('忽略此号码（例如朋友、同事）：取消待发任务、删除记录、以后不再建档。备注（可不填）', false)
+                      if (note !== null) run({ kind: 'ignore', id: creator.id, note: note || null })
+                    }}
+                  >
+                    忽略此号码
+                  </button>
+                  {error && <span className="error" role="alert">{error}</span>}
+                </div>
+              )}
               <ol className="chat-log">
                 {messages.map((m) => (
                   <li key={m.id} className={m.direction === 'out' ? 'bubble out' : 'bubble in'}>
@@ -107,7 +144,10 @@ export function ConversationsPage(): React.JSX.Element {
                       {m.type !== 'chat' && <span>[{m.type}]</span>}
                     </div>
                     {m.mediaFileName && <div className="muted">附件：{m.mediaFileName}</div>}
-                    <div className="bubble-text">{m.body || <span className="muted">[无文字]</span>}</div>
+                    <div className="bubble-text">{m.body ? <LinkedText text={m.body} /> : <span className="muted">[无文字]</span>}</div>
+                    {feedbackAllowed && m.direction === 'in' && (
+                      <button type="button" className="link-button" onClick={() => run({ kind: 'markFeedback', id: creator.id, note: m.body })}>标为反馈</button>
+                    )}
                   </li>
                 ))}
               </ol>
@@ -115,6 +155,7 @@ export function ConversationsPage(): React.JSX.Element {
           )}
         </section>
       </div>
+      {detail && creator && meta && <CreatorDetail meta={meta} creator={creator} onClose={() => setDetail(false)} />}
     </div>
   )
 }

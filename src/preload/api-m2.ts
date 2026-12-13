@@ -22,11 +22,41 @@ export interface CreatorView {
   note: string | null
   blacklisted: boolean
   fromHistory: boolean
+  source: string | null
+  amazonUrl: string | null
+  policy: string | null
+  /** 合作清单：亚马逊主页 + TK 账号（未收到 / 待审核 / 通过 / 跳过） */
+  profileStatus: string
+  profileNote: string | null
+  profileAt: number | null
+  policyAt: number | null
+  /** 合作清单：验证视频（未收到 / 待审核 / 通过 / 跳过） */
+  videoStatus: string
+  videoNote: string | null
+  videoAt: number | null
+  /** 合作清单：报名填表（未填 / 待核对 / 通过 / 跳过） */
+  formStatus: string
+  formNote: string | null
+  formAt: number | null
+  intent: string | null
+  intentProducts: string | null
+  recontactOn: string | null
+  intentSource: string | null
+  intentReason: string | null
+  intentUpdatedAt: number | null
+  scammer: boolean
+  blacklistReason: string | null
+  enrolledAt: number | null
+  /** 号码待解析：只拿到 LID，phone 暂时是 LID 对话标识 */
+  phonePending: boolean
   createdAt: number
   updatedAt: number | null
 }
 
-export type CreatorPatchView = Partial<Omit<CreatorView, 'id' | 'phone' | 'stageUpdatedAt' | 'createdAt' | 'updatedAt'>>
+/** 黑名单 / 骗子不在这里改（只能「标记为骗子」） */
+export type CreatorPatchView = Partial<
+  Omit<CreatorView, 'id' | 'phone' | 'phonePending' | 'stageUpdatedAt' | 'createdAt' | 'updatedAt' | 'blacklisted' | 'scammer' | 'blacklistReason'>
+>
 
 export interface CreatorFilterView {
   search?: string
@@ -34,6 +64,12 @@ export interface CreatorFilterView {
   brands?: string[]
   noBrand?: boolean
   blacklisted?: boolean
+  fromHistory?: boolean
+  scammer?: boolean
+  /** 来源：outreach 主动建联 / inbound 主动联系 / history 历史数据 */
+  origin?: 'outreach' | 'inbound' | 'history'
+  /** 合作清单：资料 / 视频 / 填表等我审核、任一项等我审核、还有缺项、都处理完了 */
+  checklist?: 'profile_review' | 'video_review' | 'form_review' | 'any_review' | 'missing' | 'ready'
 }
 
 export type ImportFieldName =
@@ -67,7 +103,6 @@ export interface ImportPreviewRow {
   fields: CreatorPatchView
   stage: string | null
   unknown: string | null
-  blacklist: boolean
 }
 
 export interface ImportPreviewView {
@@ -93,7 +128,7 @@ export interface OpenerResultView {
   skipped: { creatorId: number; phone: string | null; reason: string }[]
 }
 
-export type PurposeName = 'opener' | 'followup' | 'nudge'
+export type PurposeName = 'opener' | 'followup' | 'nudge' | 'ask_info' | 'ask_video' | 'form_link' | 'product_images' | 'recontact'
 
 export interface BrandView {
   id: number
@@ -168,6 +203,8 @@ export interface OutboxTaskView {
   sentAt: number | null
   createdAt: number
   updatedAt: number
+  /** 附加信息（如还缺哪几项） */
+  meta: Record<string, unknown> | null
 }
 
 export interface SafetyConfigView {

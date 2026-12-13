@@ -2,20 +2,25 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { CreatorFilterView, CreatorsMeta, CreatorView } from '../../../preload/api'
 import { errorText, fmtTime } from '../ui'
 import { BatchEditDialog } from './creators/BatchEditDialog'
-import { CreatorEditor } from './creators/CreatorEditor'
+import { CreatorDetail } from './creators/CreatorDetail'
+import { EnrollDialog } from './creators/EnrollDialog'
+import { phoneText } from './creators/flow-ui'
 import { ImportDialog } from './creators/ImportDialog'
 import { OpenerDialog } from './creators/OpenerDialog'
 
-type Dialog = { kind: 'import' } | { kind: 'batch' } | { kind: 'opener' } | { kind: 'edit'; creator: CreatorView } | null
+type Dialog = { kind: 'import' } | { kind: 'batch' } | { kind: 'opener' } | { kind: 'enroll' } | { kind: 'edit'; creator: CreatorView } | null
 const NO_BRAND = '__none__'
 
-/** 达人：搜索、按阶段和品牌筛选、勾选后批量修改 / 发送开场白、导入、导出 CSV。 */
+/** 达人：搜索、按阶段和品牌筛选（含历史数据、骗子名单）、勾选后批量修改 / 发送开场白 / 纳入自动流程、导入、导出 CSV。 */
 export function CreatorsPage(): React.JSX.Element {
   const [meta, setMeta] = useState<CreatorsMeta | null>(null)
   const [list, setList] = useState<CreatorView[]>([])
   const [search, setSearch] = useState('')
   const [stage, setStage] = useState('')
   const [brand, setBrand] = useState('')
+  const [flag, setFlag] = useState<'' | 'scammer'>('')
+  const [origin, setOrigin] = useState<'' | 'outreach' | 'inbound' | 'history'>('')
+  const [checklist, setChecklist] = useState<'' | NonNullable<CreatorFilterView['checklist']>>('')
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [dialog, setDialog] = useState<Dialog>(null)
   const [message, setMessage] = useState<string | null>(null)
@@ -26,8 +31,11 @@ export function CreatorsPage(): React.JSX.Element {
     if (stage) f.stages = [stage]
     if (brand === NO_BRAND) f.noBrand = true
     else if (brand) f.brands = [brand]
+    if (origin) f.origin = origin
+    if (checklist) f.checklist = checklist
+    if (flag === 'scammer') f.scammer = true
     return f
-  }, [search, stage, brand])
+  }, [search, stage, brand, flag, origin, checklist])
 
   const reload = useCallback(() => {
     void window.api.creators.meta().then(setMeta)
@@ -87,6 +95,25 @@ export function CreatorsPage(): React.JSX.Element {
           <option value={NO_BRAND}>未设品牌</option>
           {meta?.brands.map((b) => <option key={b}>{b}</option>)}
         </select>
+        <select value={checklist} onChange={(e) => setChecklist(e.target.value as typeof checklist)} aria-label="按清单状态筛选">
+          <option value="">全部清单状态</option>
+          <option value="any_review">清单有项等我审核</option>
+          <option value="profile_review">资料待审核</option>
+          <option value="video_review">视频待审核</option>
+          <option value="form_review">填表待核对</option>
+          <option value="missing">还有缺项（未收到 / 未填）</option>
+          <option value="ready">清单都处理完了</option>
+        </select>
+        <select value={origin} onChange={(e) => setOrigin(e.target.value as typeof origin)} aria-label="按来源筛选">
+          <option value="">全部来源</option>
+          <option value="outreach">主动建联</option>
+          <option value="inbound">主动联系</option>
+          <option value="history">历史数据</option>
+        </select>
+        <select value={flag} onChange={(e) => setFlag(e.target.value as typeof flag)} aria-label="按标记筛选">
+          <option value="">全部标记</option>
+          <option value="scammer">骗子（黑名单）</option>
+        </select>
         <span className="spacer" />
         <button type="button" className="button secondary" onClick={() => setDialog({ kind: 'import' })}>导入</button>
         <button type="button" className="button secondary" onClick={exportCsv}>导出 CSV</button>
@@ -95,6 +122,9 @@ export function CreatorsPage(): React.JSX.Element {
         <span className="muted">共 {list.length} 个，已选 {selected.size} 个</span>
         <button type="button" className="button" disabled={selected.size === 0} onClick={() => setDialog({ kind: 'opener' })}>发送开场白</button>
         <button type="button" className="button secondary" disabled={selected.size === 0} onClick={() => setDialog({ kind: 'batch' })}>批量修改</button>
+        {origin === 'history' && (
+          <button type="button" className="button secondary" disabled={selected.size === 0} onClick={() => setDialog({ kind: 'enroll' })}>纳入自动流程</button>
+        )}
         <button type="button" className="button danger" disabled={selected.size === 0} onClick={removeSelected}>删除</button>
         {message && <span className="muted" role="status">{message}</span>}
       </div>
@@ -113,7 +143,7 @@ export function CreatorsPage(): React.JSX.Element {
             {list.map((c) => (
               <tr key={c.id} className={selected.has(c.id) ? 'selected' : undefined}>
                 <td><input type="checkbox" checked={selected.has(c.id)} onChange={() => toggle(c.id)} aria-label={`选择 ${c.phone}`} /></td>
-                <td><button type="button" className="link-button" onClick={() => setDialog({ kind: 'edit', creator: c })}>+{c.phone}</button></td>
+                <td><button type="button" className="link-button" onClick={() => setDialog({ kind: 'edit', creator: c })}>{phoneText(c.phone)}</button></td>
                 <td>{c.name}</td>
                 <td>{c.tkAccount}</td>
                 <td>{c.followers ?? ''}</td>
@@ -123,7 +153,9 @@ export function CreatorsPage(): React.JSX.Element {
                 <td>{c.stage}</td>
                 <td>{fmtTime(c.stageUpdatedAt)}</td>
                 <td className="tags">
-                  {c.blacklisted && <span className="tag tag-red">黑名单</span>}
+                  {c.scammer && <span className="tag tag-red">骗子</span>}
+                  {c.phonePending && <span className="tag tag-amber">号码待解析</span>}
+                  {c.source === '主动联系' && <span className="tag">主动联系</span>}
                   {c.fromHistory && <span className="tag">历史数据</span>}
                   {c.takeoverUntil && c.takeoverUntil > Date.now() && <span className="tag tag-amber">人工接管</span>}
                 </td>
@@ -136,7 +168,8 @@ export function CreatorsPage(): React.JSX.Element {
       {dialog?.kind === 'import' && meta && <ImportDialog meta={meta} onClose={close} onDone={(m) => { setMessage(m); close() }} />}
       {dialog?.kind === 'batch' && meta && <BatchEditDialog meta={meta} ids={ids} onClose={close} onDone={(m) => { setMessage(m); close() }} />}
       {dialog?.kind === 'opener' && <OpenerDialog ids={ids} onClose={close} />}
-      {dialog?.kind === 'edit' && meta && <CreatorEditor meta={meta} creator={dialog.creator} onClose={close} />}
+      {dialog?.kind === 'enroll' && <EnrollDialog ids={ids} onClose={close} onDone={(m) => { setMessage(m); close() }} />}
+      {dialog?.kind === 'edit' && meta && <CreatorDetail meta={meta} creator={dialog.creator} onClose={close} />}
     </div>
   )
 }
