@@ -3,17 +3,21 @@ import { emergencyStop, isStopped } from '../safety'
 import { createSender, type Sender, type SenderOptions } from './sender'
 
 export {
+  cancelPendingFor,
   cancelTask,
   countByStatus,
   enqueue,
   getTask,
   getTaskByKey,
+  isExplicitKey,
   kindOfKey,
   listTasks,
   newTaskSchema,
   requeueTask,
   TASK_STATUS_LABELS,
   TASK_STATUSES,
+  tasksByKeyPrefix,
+  templatesSentTo,
   type NewTask,
   type OutboxTask,
   type SendMode,

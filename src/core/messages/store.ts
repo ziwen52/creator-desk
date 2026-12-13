@@ -215,3 +215,9 @@ export function lastIncomingAt(db: Db, phone: string): number | null {
   const row = db.prepare(`SELECT MAX(sent_at) AS at FROM messages WHERE phone = ? AND direction = 'in'`).get(phone) as { at: number | null }
   return row.at
 }
+
+/** 这个号码最近一条我发出的消息的时间（应用发送和手动都算）；没有返回 null。 */
+export function lastOutgoingAt(db: Db, phone: string): number | null {
+  const row = db.prepare(`SELECT MAX(sent_at) AS at FROM messages WHERE phone = ? AND direction = 'out'`).get(phone) as { at: number | null }
+  return row.at
+}

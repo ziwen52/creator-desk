@@ -1,23 +1,38 @@
 import { z } from 'zod'
 
-/** 合作阶段：依次推进；「不感兴趣」「不符合要求」是结束状态。 */
+/**
+ * 合作阶段（顺序见 docs/architecture.md「流程引擎」）。待定政策 / 待审核视频 / 待确认填表是关口，必须由我点通过。
+ * 「已收货」之后按合作类型分叉；暂不感兴趣 / 明确拒绝 / 不符合要求是结束状态。
+ */
 export const STAGES = [
   '未联系',
   '已建联',
+  '已回复',
   '有意向',
-  '已确认',
-  '待寄样',
+  '资料收集中',
+  '待定政策',
+  '待验证视频',
+  '待审核视频',
+  '待填表',
+  '待确认填表',
+  '产品讲解',
+  '待下单',
   '已寄样',
   '已收货',
   '视频已发布',
+  '已收到反馈',
   '已完成',
-  '不感兴趣',
+  '暂不感兴趣',
+  '明确拒绝',
   '不符合要求'
 ] as const
 export type Stage = (typeof STAGES)[number]
 export const FIRST_STAGE: Stage = '未联系'
 
-export const COOP_TYPES = ['TK 视频', 'TK 直播', '其他'] as const
+/** 合作类型：TK 视频（收货后发视频）/ 私下反馈（收货后私下反馈）。为空按 TK 视频处理。 */
+export const COOP_TYPES = ['TK 视频', '私下反馈'] as const
+export const CREATOR_SOURCES = ['导入', '手动', '主动联系'] as const
+export const INTENT_SOURCES = ['手动', 'AI'] as const
 export const DEFAULT_COOP_TYPE = 'TK 视频'
 
 export interface Creator {
@@ -43,6 +58,27 @@ export interface Creator {
   blacklisted: boolean
   /** 从飞书表格导入的历史达人 */
   fromHistory: boolean
+  /** 来源：导入 / 手动 / 主动联系 */
+  source: string | null
+  amazonUrl: string | null
+  /** 合作政策（我填的一段文字） */
+  policy: string | null
+  videoReceivedAt: number | null
+  /** 验证视频审核结果：通过 / 打回 */
+  videoReview: string | null
+  videoReviewNote: string | null
+  formConfirmed: boolean
+  intent: string | null
+  intentProducts: string | null
+  /** 再联系日期 YYYY-MM-DD */
+  recontactOn: string | null
+  intentSource: string | null
+  intentReason: string | null
+  intentUpdatedAt: number | null
+  scammer: boolean
+  blacklistReason: string | null
+  /** 历史达人纳入自动流程的时刻 */
+  enrolledAt: number | null
   createdAt: number
   updatedAt: number | null
 }
@@ -67,6 +103,22 @@ export interface CreatorRow {
   note: string | null
   blacklisted: number
   from_history: number
+  source: string | null
+  amazon_url: string | null
+  policy: string | null
+  video_received_at: number | null
+  video_review: string | null
+  video_review_note: string | null
+  form_confirmed: number
+  intent: string | null
+  intent_products: string | null
+  recontact_on: string | null
+  intent_source: string | null
+  intent_reason: string | null
+  intent_updated_at: number | null
+  scammer: number
+  blacklist_reason: string | null
+  enrolled_at: number | null
   created_at: number
   updated_at: number | null
 }
@@ -91,11 +143,29 @@ export const toCreator = (r: CreatorRow): Creator => ({
   note: r.note,
   blacklisted: r.blacklisted === 1,
   fromHistory: r.from_history === 1,
+  source: r.source,
+  amazonUrl: r.amazon_url,
+  policy: r.policy,
+  videoReceivedAt: r.video_received_at,
+  videoReview: r.video_review,
+  videoReviewNote: r.video_review_note,
+  formConfirmed: r.form_confirmed === 1,
+  intent: r.intent,
+  intentProducts: r.intent_products,
+  recontactOn: r.recontact_on,
+  intentSource: r.intent_source,
+  intentReason: r.intent_reason,
+  intentUpdatedAt: r.intent_updated_at,
+  scammer: r.scammer === 1,
+  blacklistReason: r.blacklist_reason,
+  enrolledAt: r.enrolled_at,
   createdAt: r.created_at,
   updatedAt: r.updated_at
 })
 
 const text = (max: number) => z.string().trim().max(max).nullable()
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '日期格式应为 YYYY-MM-DD').nullable()
+const ms = z.number().int().min(0).nullable()
 
 /** 可编辑的字段（单个编辑和批量修改共用；IPC 入参也用它校验）。号码不能改。 */
 export const creatorPatchSchema = z
@@ -110,12 +180,28 @@ export const creatorPatchSchema = z
     styleColor: text(200),
     wishlistUrl: text(1000),
     orderNo: text(100),
-    eta: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '日期格式应为 YYYY-MM-DD').nullable(),
+    eta: date,
     videoUrl: text(1000),
-    takeoverUntil: z.number().int().min(0).nullable(),
+    takeoverUntil: ms,
     note: text(5000),
     blacklisted: z.boolean(),
-    fromHistory: z.boolean()
+    fromHistory: z.boolean(),
+    source: text(20),
+    amazonUrl: text(1000),
+    policy: text(5000),
+    videoReceivedAt: ms,
+    videoReview: text(20),
+    videoReviewNote: text(2000),
+    formConfirmed: z.boolean(),
+    intent: text(20),
+    intentProducts: text(1000),
+    recontactOn: date,
+    intentSource: text(10),
+    intentReason: text(2000),
+    intentUpdatedAt: ms,
+    scammer: z.boolean(),
+    blacklistReason: text(1000),
+    enrolledAt: ms
   })
   .partial()
   .strict()
@@ -138,8 +224,27 @@ export const PATCH_COLUMNS: Record<keyof CreatorPatch, string> = {
   takeoverUntil: 'takeover_until',
   note: 'note',
   blacklisted: 'blacklisted',
-  fromHistory: 'from_history'
+  fromHistory: 'from_history',
+  source: 'source',
+  amazonUrl: 'amazon_url',
+  policy: 'policy',
+  videoReceivedAt: 'video_received_at',
+  videoReview: 'video_review',
+  videoReviewNote: 'video_review_note',
+  formConfirmed: 'form_confirmed',
+  intent: 'intent',
+  intentProducts: 'intent_products',
+  recontactOn: 'recontact_on',
+  intentSource: 'intent_source',
+  intentReason: 'intent_reason',
+  intentUpdatedAt: 'intent_updated_at',
+  scammer: 'scammer',
+  blacklistReason: 'blacklist_reason',
+  enrolledAt: 'enrolled_at'
 }
+
+/** 存成 0 / 1 的字段 */
+export const BOOLEAN_FIELDS: ReadonlySet<keyof CreatorPatch> = new Set(['blacklisted', 'fromHistory', 'formConfirmed', 'scammer'])
 
 export const creatorFilterSchema = z
   .object({
@@ -148,7 +253,9 @@ export const creatorFilterSchema = z
     brands: z.array(z.string().max(100)).max(100).optional(),
     /** 品牌为空的达人（筛选「未设品牌」） */
     noBrand: z.boolean().optional(),
-    blacklisted: z.boolean().optional()
+    blacklisted: z.boolean().optional(),
+    fromHistory: z.boolean().optional(),
+    scammer: z.boolean().optional()
   })
   .strict()
 export type CreatorFilter = z.infer<typeof creatorFilterSchema>

@@ -175,7 +175,7 @@ describe('发件箱：实时检查', () => {
     expect(tasks.map((t) => getTask(db, t.id)!.reason)).toEqual([
       '达人在黑名单里',
       '人工接管中',
-      '来自历史数据的达人，M3 流程引擎上线、确认后才自动发消息'
+      '来自历史数据的达人，「纳入自动流程」后才自动发消息'
     ])
     expect(conn.sent).toHaveLength(0)
   })
@@ -275,7 +275,7 @@ describe('开场白', () => {
     updateCreators(db, clock, [d!.id], { stage: '已建联' })
     const r = enqueueOpeners(db, clock, [a!.id, b!.id, c!.id, d!.id], 'auto')
     expect(r.added).toBe(1)
-    expect(r.skipped.map((s) => s.reason)).toEqual(['在黑名单里', '来自历史数据（M3 前不自动发消息）', '已经联系过（已建联）'])
+    expect(r.skipped.map((s) => s.reason)).toEqual(['在黑名单里', '来自历史数据（先「纳入自动流程」）', '已经联系过（已建联）'])
     expect(enqueueOpeners(db, clock, [a!.id], 'auto')).toMatchObject({ added: 0, existing: 1 })
     expect(listTasks(db)[0]).toMatchObject({ key: `open:${a!.id}`, body: 'Hi 达人01!', source: '开场白' })
     await run(2)

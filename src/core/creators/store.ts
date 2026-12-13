@@ -1,6 +1,7 @@
 import type { Clock } from '../clock'
 import type { Db } from '../db'
 import {
+  BOOLEAN_FIELDS,
   creatorPatchSchema,
   FIRST_STAGE,
   PATCH_COLUMNS,
@@ -52,9 +53,11 @@ export function listCreators(db: Db, filter: CreatorFilter = {}): Creator[] {
   }
   if (filter.noBrand) brandConds.push(`(brand IS NULL OR brand = '')`)
   if (brandConds.length > 0) where.push(`(${brandConds.join(' OR ')})`)
-  if (filter.blacklisted !== undefined) {
-    where.push('blacklisted = ?')
-    params.push(filter.blacklisted ? 1 : 0)
+  for (const [key, col] of [['blacklisted', 'blacklisted'], ['fromHistory', 'from_history'], ['scammer', 'scammer']] as const) {
+    const v = filter[key]
+    if (v === undefined) continue
+    where.push(`${col} = ?`)
+    params.push(v ? 1 : 0)
   }
   const sql = `SELECT * FROM creators ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at, id`
   return (db.prepare(sql).all(...params) as CreatorRow[]).map(toCreator)
@@ -80,7 +83,7 @@ export function creatorNames(db: Db): Map<string, string> {
 }
 
 function toDbValue(key: keyof CreatorPatch, value: unknown): unknown {
-  if (key === 'blacklisted' || key === 'fromHistory') return value ? 1 : 0
+  if (BOOLEAN_FIELDS.has(key)) return value ? 1 : 0
   if (typeof value === 'string' && value === '') return null
   return value
 }

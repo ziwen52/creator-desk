@@ -35,7 +35,7 @@ export function enqueueOpeners(
       continue
     }
     if (c.blacklisted) skip('在黑名单里')
-    else if (c.fromHistory) skip('来自历史数据（M3 前不自动发消息）')
+    else if (c.fromHistory) skip('来自历史数据（先「纳入自动流程」）')
     else if (c.stage !== '未联系') skip(`已经联系过（${c.stage}）`)
     else {
       const t = pickTemplate(templates, 'opener', c, { random })

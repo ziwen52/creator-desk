@@ -41,6 +41,11 @@ export interface MessageSyncOptions {
   connection: MessageFeed
   /** 有新消息入库或手机号补算后调用（界面刷新用） */
   onChange?: () => void
+  /**
+   * 一条新消息入库后调用（实时和补抓都会；重复的不调用）。手机号还没换算出来的，换算成功后再调用；换算失败的不调用。
+   * 流程引擎从这里拿「有新消息」的信号。
+   */
+  onStored?: (msg: InboundMessage & { phone: string }, capturedBy: CapturedBy) => void
   onError?: (context: string, error: unknown) => void
 }
 
@@ -59,7 +64,16 @@ export function createMessageSync(opts: MessageSyncOptions): MessageSync {
     return recordMessage(db, clock, msg, { source, capturedBy }) === 'inserted'
   }
 
-  async function resolveChat(chatId: string): Promise<boolean> {
+  function stored(msg: InboundMessage, capturedBy: CapturedBy): void {
+    if (msg.phone === null || !opts.onStored) return
+    try {
+      opts.onStored({ ...msg, phone: msg.phone }, capturedBy)
+    } catch (error) {
+      fail('处理新消息', error)
+    }
+  }
+
+  async function resolveChat(chatId: string): Promise<string | null> {
     let phone: string | null = null
     try {
       phone = await connection.resolvePhone(chatId)
@@ -68,10 +82,10 @@ export function createMessageSync(opts: MessageSyncOptions): MessageSync {
     }
     if (phone) {
       setPhoneForChat(db, chatId, phone)
-      return true
+      return phone
     }
     markPhoneLookupFailed(db, clock, chatId)
-    return false
+    return null
   }
 
   /** 实时消息：先入库（就算没有手机号也不丢），再尝试换算 LID。 */
@@ -79,7 +93,13 @@ export function createMessageSync(opts: MessageSyncOptions): MessageSync {
     try {
       if (!store(msg, 'live')) return
       changed()
-      if (msg.phone === null) void resolveChat(msg.chatId).then((ok) => ok && changed())
+      if (msg.phone !== null) stored(msg, 'live')
+      else
+        void resolveChat(msg.chatId).then((phone) => {
+          if (!phone) return
+          changed()
+          stored({ ...msg, phone }, 'live')
+        })
     } catch (error) {
       fail('保存实时消息', error)
     }
@@ -89,7 +109,7 @@ export function createMessageSync(opts: MessageSyncOptions): MessageSync {
     let resolved = 0
     let unresolved = 0
     for (const chatId of chatsWithoutPhone(db)) {
-      if (await resolveChat(chatId)) resolved++
+      if ((await resolveChat(chatId)) !== null) resolved++
       else unresolved++
     }
     if (resolved > 0) changed()
@@ -105,7 +125,11 @@ export function createMessageSync(opts: MessageSyncOptions): MessageSync {
       try {
         for (const msg of await connection.getMessages(phone, CATCH_UP_LIMIT)) {
           // 按号码拉取的消息，即使对话用的是 LID，也知道手机号
-          if (store({ ...msg, phone: msg.phone ?? phone }, 'catchup')) result.inserted++
+          const full = { ...msg, phone: msg.phone ?? phone }
+          if (store(full, 'catchup')) {
+            result.inserted++
+            stored(full, 'catchup')
+          }
         }
       } catch (error) {
         result.errors.push({ phone, message: errorText(error) })

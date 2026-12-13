@@ -1,9 +1,9 @@
 /**
  * 飞书表格（插件时期的达人数据）的「状态 / 阶段」→ 合作阶段。
  * 规则（拒绝类最优先，其次看「阶段」列，最后看「状态」列）：
- * - 状态为已拒绝，或阶段为已流失 → 不感兴趣，并加入黑名单
- * - 阶段：已回复 → 有意向；已报价 → 已确认；已寄样 → 已寄样；已成交 → 已完成
- * - 阶段为空时看状态：已发送 / 待跟进 / 已结束-无回复 → 已建联；已回复 → 有意向；
+ * - 状态为已拒绝，或阶段为已流失 → 明确拒绝，并加入黑名单
+ * - 阶段：已回复 → 已回复；已报价 → 待下单；已寄样 → 已寄样；已成交 → 已完成
+ * - 阶段为空时看状态：已发送 / 待跟进 / 已结束-无回复 → 已建联；已回复 → 已回复；
  *   待发送 / 跳过 → 未联系；失败 → 未联系，并在备注写「历史发送失败」
  * - 其他对不上的值：unknown，预览里标黄，由用户选。
  */
@@ -25,12 +25,12 @@ export interface HistoryResult {
   unknown: string | null
 }
 
-const BY_STAGE: Record<string, Stage> = { 已回复: '有意向', 已报价: '已确认', 已寄样: '已寄样', 已成交: '已完成' }
+const BY_STAGE: Record<string, Stage> = { 已回复: '已回复', 已报价: '待下单', 已寄样: '已寄样', 已成交: '已完成' }
 const BY_STATUS: Record<string, Stage> = {
   已发送: '已建联',
   待跟进: '已建联',
   '已结束-无回复': '已建联',
-  已回复: '有意向',
+  已回复: '已回复',
   待发送: '未联系',
   跳过: '未联系',
   失败: '未联系'
@@ -54,7 +54,7 @@ export function historyStage(input: HistoryInput): HistoryResult {
   if (input.status.trim()) notes.push(`历史状态：${input.status.trim()}`)
   if (input.stage.trim()) notes.push(`历史阶段：${input.stage.trim()}`)
 
-  if (status === '已拒绝' || stage === '已流失') return { stage: '不感兴趣', blacklist: true, notes, unknown: null }
+  if (status === '已拒绝' || stage === '已流失') return { stage: '明确拒绝', blacklist: true, notes, unknown: null }
   if (stage) {
     const s = BY_STAGE[stage]
     return s ? { stage: s, blacklist: false, notes, unknown: null } : { stage: null, blacklist: false, notes, unknown: `阶段「${input.stage.trim()}」` }

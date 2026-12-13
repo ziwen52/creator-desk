@@ -200,6 +200,37 @@ export function updateTask(db: Db, clock: Clock, id: number, patch: Patch): void
   )
 }
 
+/** 编号以 prefix 开头的任务（流程引擎判断某一轮发没发过） */
+export function tasksByKeyPrefix(db: Db, prefix: string): OutboxTask[] {
+  const like = `${prefix.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+  return (db.prepare(`SELECT * FROM outbox WHERE task_key LIKE ? ESCAPE '\\' ORDER BY id`).all(like) as TaskRow[]).map(toTask)
+}
+
+/** 这位达人发过（已发）的话术编号：同一达人不重复收到同一条话术 */
+export function templatesSentTo(db: Db, creatorId: number): Set<number> {
+  const rows = db
+    .prepare(`SELECT DISTINCT template_id FROM outbox WHERE creator_id = ? AND template_id IS NOT NULL AND status IN ('pending', 'sending', 'sent')`)
+    .all(creatorId) as { template_id: number }[]
+  return new Set(rows.map((r) => r.template_id))
+}
+
+/**
+ * 取消这位达人还没发（待发）的任务。prefixes 为空 = 全部；否则只取消编号以其中之一开头的。
+ * 「发送中」的不动（可能已经发出，由发件箱核对）。返回取消的条数。
+ */
+export function cancelPendingFor(db: Db, clock: Clock, creatorId: number, reason: string, prefixes: readonly string[] = []): number {
+  const rows = db.prepare(`SELECT id, task_key FROM outbox WHERE creator_id = ? AND status = 'pending'`).all(creatorId) as { id: number; task_key: string }[]
+  let n = 0
+  for (const r of rows) {
+    if (prefixes.length > 0 && !prefixes.some((p) => r.task_key.startsWith(p))) continue
+    if (cancelTask(db, clock, r.id, reason)) n++
+  }
+  return n
+}
+
+/** 我在界面上明确点了发送的任务（如「发产品图」）：人工接管期间也照常发 */
+export const isExplicitKey = (key: string): boolean => key.startsWith('product:')
+
 /** 取消还没发的任务（待发 / 发送中），返回是否取消了。 */
 export function cancelTask(db: Db, clock: Clock, id: number, reason: string): boolean {
   const res = db

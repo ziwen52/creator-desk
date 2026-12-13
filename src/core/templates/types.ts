@@ -1,9 +1,21 @@
 import { z } from 'zod'
 
-/** 用途：开场白 / 第 N 轮跟进（N ≥ 2）/ 停留提醒 */
-export const PURPOSES = ['opener', 'followup', 'nudge'] as const
+/**
+ * 用途：开场白 / 第 N 轮跟进（N ≥ 2）/ 停留提醒 / 索取资料 / 索取验证视频 / 发送填表链接 / 产品图片 / 再次联系。
+ * 流程引擎按用途挑话术，程序里不写任何业务话术。
+ */
+export const PURPOSES = ['opener', 'followup', 'nudge', 'ask_info', 'ask_video', 'form_link', 'product_images', 'recontact'] as const
 export type Purpose = (typeof PURPOSES)[number]
-export const PURPOSE_LABELS: Record<Purpose, string> = { opener: '开场白', followup: '跟进', nudge: '停留提醒' }
+export const PURPOSE_LABELS: Record<Purpose, string> = {
+  opener: '开场白',
+  followup: '跟进',
+  nudge: '停留提醒',
+  ask_info: '索取资料',
+  ask_video: '索取验证视频',
+  form_link: '发送填表链接',
+  product_images: '产品图片',
+  recontact: '再次联系'
+}
 export const MAX_ROUND = 9
 export const MAX_IMAGES = 5
 export const MAX_BRAND_IMAGES = 3

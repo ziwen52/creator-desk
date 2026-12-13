@@ -192,7 +192,7 @@ export interface ImportResult {
 
 /**
  * 写入「新」的行。stageChoices：行号 → 用户为标黄的行选的阶段；有标黄的行没选会报错，什么都不写。
- * 选「不感兴趣」的同时加入黑名单。
+ * 选「明确拒绝」的同时加入黑名单。所有导入的达人来源记为「导入」。
  */
 export function applyImport(
   db: Db,
@@ -210,8 +210,8 @@ export function applyImport(
     for (const r of preview.rows) {
       if (r.status !== 'new') continue
       const stage = r.stage ?? (stageChoices[r.line] as Stage)
-      const fields: CreatorPatch = { ...r.fields, stage }
-      if (stage === '不感兴趣') fields.blacklisted = true
+      const fields: CreatorPatch = { ...r.fields, stage, source: '导入' }
+      if (stage === '明确拒绝') fields.blacklisted = true
       if (insertCreator(db, clock, { phone: r.phone, ...fields })) inserted++
     }
   })()
