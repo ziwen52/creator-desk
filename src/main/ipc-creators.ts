@@ -8,7 +8,7 @@ import {
   COOP_TYPES,
   creatorBrands,
   creatorFilterSchema,
-  creatorPatchSchema,
+  editablePatchSchema,
   creatorsToCsv,
   detectMapping,
   IMPORT_FIELD_LABELS,
@@ -72,7 +72,8 @@ export function registerCreatorsIpc(deps: {
 
   ipcMain.handle(IPC.creatorsUpdate, (_e, ids: unknown, patch: unknown) => {
     const list = idsSchema.parse(ids)
-    const { stage, ...rest } = creatorPatchSchema.parse(patch)
+    // 黑名单只能通过「标记为骗子」设置，这里不接受
+    const { stage, ...rest } = editablePatchSchema.parse(patch)
     if (stage !== undefined) {
       for (const id of list) if (getCreator(db, id)?.stage !== stage) setStageManually(deps.flow, id, stage, '在编辑框里修改')
     }

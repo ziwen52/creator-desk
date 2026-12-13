@@ -19,6 +19,8 @@ export type { Notice, SenderOptions, TickOutcome, TickResult } from './types'
 export const EXPIRE_AFTER_MS = 72 * 60 * 60_000
 export const MAX_ATTEMPTS = 3
 const RETRY_DELAY_MS = 5 * 60_000
+/** 这些阶段一律不发（黑名单只放骗子，明确拒绝、不符合要求靠阶段拦住） */
+export const NEVER_SEND_STAGES: ReadonlySet<string> = new Set(['明确拒绝', '不符合要求'])
 const VERIFY_LIMIT = 50
 /** 核对聊天记录时，往前多看一点（手机时间和电脑时间可能有偏差） */
 const VERIFY_SLACK_MS = 2 * 60_000
@@ -126,6 +128,8 @@ export function createSender(opts: SenderOptions) {
   async function liveCheck(task: OutboxTask): Promise<string | null> {
     const creator = task.creatorId !== null ? getCreator(db, task.creatorId) : getCreatorByPhone(db, task.phone)
     if (creator?.blacklisted) return '达人在黑名单里'
+    if (creator?.phonePending) return '号码待解析（只有 LID），换算出手机号后才能发送'
+    if (creator && NEVER_SEND_STAGES.has(creator.stage)) return `达人阶段是「${creator.stage}」，不再发消息`
     if (creator?.fromHistory && !isExplicitKey(task.key)) return '来自历史数据的达人，「纳入自动流程」后才自动发消息'
     if (creator?.takeoverUntil && creator.takeoverUntil > clock.now() && !isExplicitKey(task.key)) return '人工接管中'
     const local = lastIncomingAt(db, task.phone)

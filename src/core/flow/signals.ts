@@ -1,5 +1,6 @@
 /**
- * 只认「明确的信号」：链接、视频消息、明确的退订说法、设置里的关键词。不用关键词猜意图。
+ * 只认「明确的信号」：亚马逊主页链接、TK 账号、TikTok 视频链接、视频消息。
+ * 不用关键词判断对方回复的意思（收货、拒绝、意向都由我手动判断）。
  */
 
 /** 亚马逊个人主页：amazon.xx/shop/<名字>（店铺页）或 amazon.xx/gp/profile/<账号> */
@@ -34,45 +35,3 @@ export function findTkAccount(text: string): string | null {
 
 /** 对方发来的是视频（WhatsApp 消息类型 video） */
 export const isVideoMessage = (type: string): boolean => type === 'video'
-
-/** 统一大小写、引号、空白，去掉首尾标点和表情 */
-export function normalizeText(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[‘’`´]/g, "'")
-    .replace(/\s+/g, ' ')
-    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
-    .trim()
-}
-
-const ASCII = /^[\x20-\x7e]+$/
-const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
-/** 文字里是否含这个说法：英文按整词匹配，中文按包含匹配 */
-function containsPhrase(norm: string, phrase: string): boolean {
-  const p = normalizeText(phrase)
-  if (!p) return false
-  if (!ASCII.test(p)) return norm.includes(p)
-  return new RegExp(`(^|[^a-z0-9'])${escapeRe(p)}($|[^a-z0-9'])`).test(norm)
-}
-
-/**
- * 明确的退订说法。只有一个英文单词的说法（如 STOP、unsubscribe）必须是整条消息；
- * 多个词或中文的说法出现在消息里就算。「还有别的产品吗」这类不会命中。
- */
-export function isUnsubscribe(text: string, phrases: readonly string[]): boolean {
-  const norm = normalizeText(text)
-  if (!norm) return false
-  return phrases.some((raw) => {
-    const p = normalizeText(raw)
-    if (!p) return false
-    if (ASCII.test(p) && !p.includes(' ')) return norm === p
-    return containsPhrase(norm, p)
-  })
-}
-
-/** 「收到了」类说法（设置里可编辑） */
-export function mentionsReceived(text: string, keywords: readonly string[]): boolean {
-  const norm = normalizeText(text)
-  return norm !== '' && keywords.some((k) => containsPhrase(norm, k))
-}

@@ -102,6 +102,7 @@ function chain(ctx: FlowContext, c: Creator, trigger: Trigger, rules: FlowRule[]
     if (r.action === 'send') {
       if (c.takeoverUntil !== null && c.takeoverUntil > now) blockers.push(`人工接管中（到 ${fmtUntil(c.takeoverUntil)}）`)
       if (isStopped(ctx.db)) blockers.push('安全阀急停中')
+      if (c.phonePending) blockers.push('号码待解析：换算出手机号后才能发送')
       if (r.purpose && !availableTemplate(ctx, c, r.purpose, r.round)) blockers.push(`没有可用的「${purposeName(r.purpose, r.round)}」话术`)
     }
     return { next, blockers }

@@ -253,3 +253,8 @@ export function requeueTask(db: Db, clock: Clock, id: number): boolean {
     .run(now, now, now, id)
   return res.changes > 0
 }
+
+/** 合并记录：把一位达人的发件箱任务（含已发记录）移到另一位名下，并改成真实手机号。 */
+export function moveTasks(db: Db, fromId: number, toId: number, phone: string): number {
+  return db.prepare('UPDATE outbox SET creator_id = ?, phone = ? WHERE creator_id = ?').run(toId, phone, fromId).changes
+}

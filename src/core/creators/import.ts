@@ -104,7 +104,6 @@ export interface PreviewRow {
   stage: Stage | null
   /** 对不上的历史值（标黄） */
   unknown: string | null
-  blacklist: boolean
 }
 
 export interface ImportPreview {
@@ -152,12 +151,10 @@ export function previewImport(db: Db, table: Table, mappingInput: Mapping, optio
     }
     let stage: Stage | null = '未联系'
     let unknown: string | null = null
-    let blacklist = false
     if (history) {
       const r = historyStage({ status: get('historyStatus'), stage: get('historyStage'), intent: get('historyIntent') })
       stage = r.stage
       unknown = r.unknown
-      blacklist = r.blacklist
       notes.push(...r.notes)
       fields.coopType ??= DEFAULT_COOP_TYPE
       fields.fromHistory = true
@@ -169,7 +166,6 @@ export function previewImport(db: Db, table: Table, mappingInput: Mapping, optio
     } else if (direct) notes.push(`原合作阶段：${direct}`)
     const note = [get('note'), ...notes].filter(Boolean).join('\n')
     if (note) fields.note = note.slice(0, 5000)
-    if (blacklist) fields.blacklisted = true
 
     let status: RowStatus = 'new'
     let reason = ''
@@ -179,7 +175,7 @@ export function previewImport(db: Db, table: Table, mappingInput: Mapping, optio
     if (cleaned.valid) seen.add(cleaned.phone)
     counts[status]++
     if (status === 'new' && stage === null) counts.needsStage++
-    return { line: i + 2, rawPhone, phone: cleaned.phone, status, reason, fields, stage, unknown, blacklist }
+    return { line: i + 2, rawPhone, phone: cleaned.phone, status, reason, fields, stage, unknown }
   })
   const addressColumns = header.filter((h) => isAddressHeader(h))
   return { history, rows, counts, addressColumns }
@@ -192,7 +188,7 @@ export interface ImportResult {
 
 /**
  * 写入「新」的行。stageChoices：行号 → 用户为标黄的行选的阶段；有标黄的行没选会报错，什么都不写。
- * 选「明确拒绝」的同时加入黑名单。所有导入的达人来源记为「导入」。
+ * 所有导入的达人来源记为「导入」；不会加入黑名单（黑名单只放骗子）。
  */
 export function applyImport(
   db: Db,
@@ -211,7 +207,6 @@ export function applyImport(
       if (r.status !== 'new') continue
       const stage = r.stage ?? (stageChoices[r.line] as Stage)
       const fields: CreatorPatch = { ...r.fields, stage, source: '导入' }
-      if (stage === '明确拒绝') fields.blacklisted = true
       if (insertCreator(db, clock, { phone: r.phone, ...fields })) inserted++
     }
   })()

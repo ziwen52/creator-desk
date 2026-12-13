@@ -6,7 +6,8 @@ import { getCreator, getCreatorByPhone, listCreators, type Creator } from '../cr
 import { enqueue, getOutboxSettings, type OutboxTask } from '../outbox'
 import { PURPOSE_LABELS } from '../templates'
 import { alert, availableTemplate, changed, renderFor, who, type FlowContext } from './context'
-import { checkTakeover, handleIncoming, type IncomingMessage } from './inbound'
+import { checkTakeover, creatorKey, handleIncoming, type IncomingMessage } from './inbound'
+import { resolvePendingPhone } from './resolve'
 import { planFor, type NextStep } from './plan'
 import { ensureDefaultRules } from './rules'
 import { isEndStage } from './stages'
@@ -98,6 +99,8 @@ export interface FlowEngine {
   onStored(msg: IncomingMessage, capturedBy: 'live' | 'catchup' | 'send'): void
   /** 发件箱发出任务后（outbox 的 onSent） */
   onSent(task: OutboxTask): void
+  /** 一个 LID 对话换算出了手机号（messages 的 onPhoneResolved）：合并「号码待解析」的记录 */
+  onPhoneResolved(chatId: string, phone: string): void
   tick(): TickSummary
   /** 停止还没执行的延迟检查 */
   dispose(): void
@@ -122,7 +125,8 @@ export function createFlowEngine(opts: FlowEngineOptions): FlowEngine {
     onStored(msg, capturedBy) {
       if (msg.direction === 'in') {
         handleIncoming(ctx, msg, capturedBy)
-        const c = getCreatorByPhone(ctx.db, msg.phone)
+        const key = creatorKey(msg)
+        const c = key === null ? null : getCreatorByPhone(ctx.db, key)
         if (c && !c.fromHistory && !c.blacklisted) evaluateCreator(ctx, c)
         return
       }
@@ -136,6 +140,10 @@ export function createFlowEngine(opts: FlowEngineOptions): FlowEngine {
     },
     onSent(task) {
       handleSent(ctx, task)
+    },
+    onPhoneResolved(chatId, phone) {
+      const c = resolvePendingPhone(ctx, chatId, phone)
+      if (c && !c.fromHistory && !c.blacklisted) evaluateCreator(ctx, c)
     },
     tick: () => tick(ctx),
     dispose() {

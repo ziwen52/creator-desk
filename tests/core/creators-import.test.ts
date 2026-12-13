@@ -113,9 +113,10 @@ describe('导入预览与写入', () => {
 describe('飞书历史数据', () => {
   const h = (status: string, stage: string, intent = '') => historyStage({ status, stage, intent })
 
-  it('拒绝类最优先：状态已拒绝、阶段已流失 → 明确拒绝 + 黑名单', () => {
-    expect(h('已拒绝', '已寄样')).toMatchObject({ stage: '明确拒绝', blacklist: true })
-    expect(h('已回复', '已流失')).toMatchObject({ stage: '明确拒绝', blacklist: true })
+  it('拒绝类最优先：状态已拒绝、阶段已流失 → 明确拒绝（不进黑名单）', () => {
+    expect(h('已拒绝', '已寄样')).toMatchObject({ stage: '明确拒绝' })
+    expect(h('已回复', '已流失')).toMatchObject({ stage: '明确拒绝' })
+    expect(h('已拒绝', '')).not.toHaveProperty('blacklist')
   })
 
   it('其次看阶段列', () => {
@@ -158,15 +159,15 @@ describe('飞书历史数据', () => {
     const [a, b, c] = listCreators(db)
     expect(a).toMatchObject({ stage: '待下单', source: '导入', coopType: 'TK 视频', brand: null, fromHistory: true, blacklisted: false })
     expect(a!.note).toBe('历史意向：高\n历史状态：已发送\n历史阶段：已报价')
-    expect(b).toMatchObject({ stage: '明确拒绝', blacklisted: true, fromHistory: true })
+    expect(b).toMatchObject({ stage: '明确拒绝', blacklisted: false, fromHistory: true })
     expect(c).toMatchObject({ stage: '已建联', note: '历史意向：低\n历史状态：奇怪' })
   })
 
-  it('为标黄的行选「明确拒绝」同时加入黑名单', () => {
+  it('为标黄的行选「明确拒绝」不加入黑名单（黑名单只放骗子）', () => {
     const { db, clock } = setup()
     const table: Table = [['手机号', '状态'], ['15550001', '？？']]
     applyImport(db, clock, table, detectMapping(table[0]!), { 2: '明确拒绝' })
-    expect(listCreators(db)[0]).toMatchObject({ stage: '明确拒绝', blacklisted: true })
+    expect(listCreators(db)[0]).toMatchObject({ stage: '明确拒绝', blacklisted: false })
   })
 })
 

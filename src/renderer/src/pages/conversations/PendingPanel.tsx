@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FlowAlertView, PendingView } from '../../../../preload/api'
 import { errorText, fmtTime, Modal } from '../../ui'
-import { fmtDuration } from '../creators/flow-ui'
+import { fmtDuration, phoneText } from '../creators/flow-ui'
 
 /** 确认草稿：可以改文字，确认后进发件箱 */
 function DraftDialog(props: { alert: FlowAlertView; onClose: () => void }): React.JSX.Element {
@@ -48,7 +48,7 @@ export function PendingPanel(props: { onOpen: (phone: string) => void }): React.
           {data.replies.length === 0 && <li className="muted">没有</li>}
           {data.replies.map((r) => (
             <li key={r.creatorId}>
-              <button type="button" className="link-button" onClick={() => props.onOpen(r.phone)}>{r.name ?? `+${r.phone}`}</button>
+              <button type="button" className="link-button" onClick={() => props.onOpen(r.phone)}>{r.name ?? phoneText(r.phone)}</button>
               {r.scammer && <span className="tag tag-red">骗子</span>} <span className="tag">{r.stage}</span> <span className="muted">{fmtTime(r.lastAt)} {r.lastBody.slice(0, 40)}</span>
             </li>
           ))}
@@ -60,7 +60,7 @@ export function PendingPanel(props: { onOpen: (phone: string) => void }): React.
           {data.reviews.length === 0 && <li className="muted">没有</li>}
           {data.reviews.map((r) => (
             <li key={r.creatorId}>
-              <button type="button" className="link-button" onClick={() => props.onOpen(r.phone)}>{r.name ?? `+${r.phone}`}</button> <span className="tag tag-amber">{r.stage}</span>{' '}
+              <button type="button" className="link-button" onClick={() => props.onOpen(r.phone)}>{r.name ?? phoneText(r.phone)}</button> <span className="tag tag-amber">{r.stage}</span>{' '}
               <span className="muted">已等 {fmtDuration(r.waitingMs)}</span>
             </li>
           ))}

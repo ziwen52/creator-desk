@@ -38,11 +38,16 @@ export interface CreatorView {
   scammer: boolean
   blacklistReason: string | null
   enrolledAt: number | null
+  /** 号码待解析：只拿到 LID，phone 暂时是 LID 对话标识 */
+  phonePending: boolean
   createdAt: number
   updatedAt: number | null
 }
 
-export type CreatorPatchView = Partial<Omit<CreatorView, 'id' | 'phone' | 'stageUpdatedAt' | 'createdAt' | 'updatedAt'>>
+/** 黑名单 / 骗子不在这里改（只能「标记为骗子」） */
+export type CreatorPatchView = Partial<
+  Omit<CreatorView, 'id' | 'phone' | 'phonePending' | 'stageUpdatedAt' | 'createdAt' | 'updatedAt' | 'blacklisted' | 'scammer' | 'blacklistReason'>
+>
 
 export interface CreatorFilterView {
   search?: string
@@ -52,6 +57,8 @@ export interface CreatorFilterView {
   blacklisted?: boolean
   fromHistory?: boolean
   scammer?: boolean
+  /** 来源：outreach 主动建联 / inbound 主动联系 / history 历史数据 */
+  origin?: 'outreach' | 'inbound' | 'history'
 }
 
 export type ImportFieldName =
@@ -85,7 +92,6 @@ export interface ImportPreviewRow {
   fields: CreatorPatchView
   stage: string | null
   unknown: string | null
-  blacklist: boolean
 }
 
 export interface ImportPreviewView {

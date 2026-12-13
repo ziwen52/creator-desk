@@ -9,6 +9,7 @@ import {
   explain,
   listLog,
   markFormFilled,
+  markReceived,
   markScammer,
   orderPlaced,
   pendingReviews,
@@ -114,7 +115,7 @@ describe('资料清单与关口', () => {
 })
 
 describe('寄样之后', () => {
-  it('已下单 → 已寄样；说收到了 → 已收货；TK 视频链接 → 视频已发布，通知我，点完成 → 已完成', () => {
+  it('已下单 → 已寄样；说收到了不推进，点「已收货」→ 已收货（可撤销）；TK 视频链接 → 视频已发布，通知我，点完成 → 已完成', () => {
     const s = setupFlow()
     const c = s.creator('15550201', { stage: '待下单', coopType: 'TK 视频' })
     orderPlaced(s.ctx, c.id, 'ORDER-A1', '2026-12-08')
@@ -122,7 +123,15 @@ describe('寄样之后', () => {
     s.conn.simulateReply(c.phone, 'any update?')
     expect(s.get(c.id).stage).toBe('已寄样')
     s.conn.simulateReply(c.phone, 'I received it today, thanks!')
+    expect(s.get(c.id).stage).toBe('已寄样')
+    markReceived(s.ctx, c.id)
     expect(s.get(c.id).stage).toBe('已收货')
+    const log = listLog(s.db, c.id, 5).find((l) => l.to === '已收货')!
+    expect(log.undoable).toBe(true)
+    undoLog(s.ctx, log.id)
+    expect(s.get(c.id).stage).toBe('已寄样')
+    expect(() => markReceived(s.ctx, s.creator('15550209').id)).toThrow()
+    markReceived(s.ctx, c.id)
     s.conn.simulateReply(c.phone, 'posted: https://www.tiktok.com/@sample.creator/video/7000001 ')
     expect(s.get(c.id)).toMatchObject({ stage: '视频已发布', videoUrl: 'https://www.tiktok.com/@sample.creator/video/7000001' })
     expect(s.alertsFor(c.id).some((a) => a.kind === 'video_published')).toBe(true)
@@ -157,7 +166,7 @@ describe('骗子、意向、产品图', () => {
     expect(s.get(c.id)).toMatchObject({ scammer: false, blacklisted: false })
   })
 
-  it('有兴趣 → 已回复改为有意向；明确拒绝 → 黑名单；意向变化写进记录', () => {
+  it('有兴趣 → 已回复改为有意向；意向明确拒绝 → 明确拒绝（不进黑名单）；意向变化写进记录', () => {
     const s = setupFlow()
     const c = s.creator('15550302', { stage: '已回复' })
     setIntent(s.ctx, c.id, { intent: '犹豫', source: '手动', reason: '说要考虑' })
@@ -167,7 +176,7 @@ describe('骗子、意向、产品图', () => {
     setIntent(s.ctx, c.id, { intent: '想要其他产品', products: '蓝色款', source: '手动' })
     expect(s.alertsFor(c.id).some((a) => a.kind === 'other_product')).toBe(true)
     setIntent(s.ctx, c.id, { intent: '明确拒绝', source: '手动' })
-    expect(s.get(c.id)).toMatchObject({ stage: '明确拒绝', blacklisted: true })
+    expect(s.get(c.id)).toMatchObject({ stage: '明确拒绝', blacklisted: false })
     expect(listLog(s.db, c.id, 20).filter((l) => l.kind === 'intent').map((l) => l.to)).toEqual(['明确拒绝', '想要其他产品', '有兴趣', '犹豫'])
   })
 

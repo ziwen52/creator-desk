@@ -11,7 +11,7 @@ export interface FlowLogView {
   id: number
   creatorId: number
   at: number
-  kind: 'stage' | 'intent' | 'review' | 'checklist' | 'takeover' | 'scammer' | 'enroll' | 'undo'
+  kind: 'stage' | 'intent' | 'review' | 'checklist' | 'takeover' | 'scammer' | 'enroll' | 'undo' | 'merge'
   from: string | null
   to: string | null
   reason: string
@@ -88,8 +88,6 @@ export interface FlowSettingsData {
   takeoverHours: number
   takeoverForever: boolean
   recontactDays: number
-  receivedKeywords: string[]
-  unsubscribePhrases: string[]
   intentDescriptions: Record<IntentName, string>
   ownPhones: string[]
 }
@@ -136,6 +134,8 @@ export type FlowAction =
   | { kind: 'orderPlaced'; id: number; orderNo: string; eta: string | null }
   | { kind: 'markFeedback'; id: number; note: string }
   | { kind: 'complete'; id: number }
+  | { kind: 'markReceived'; id: number }
+  | { kind: 'refuse'; id: number; note: string }
   | { kind: 'setStage'; id: number; stage: string; reason: string }
   | { kind: 'setIntent'; id: number; input: IntentInputView }
   | { kind: 'markScammer'; id: number; reason: string }

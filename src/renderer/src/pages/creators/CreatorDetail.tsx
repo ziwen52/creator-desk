@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { CreatorsMeta, CreatorView, TemplateView } from '../../../../preload/api'
 import { fmtTime, Modal } from '../../ui'
 import { CreatorEditor } from './CreatorEditor'
-import { promptText, useFlowAction } from './flow-ui'
+import { phoneText, promptText, useFlowAction } from './flow-ui'
 import { IntentForm } from './IntentForm'
 import { StageActions } from './StageActions'
 import { WhyPanel } from './WhyPanel'
@@ -55,13 +55,13 @@ export function CreatorDetail(props: { meta: CreatorsMeta; creator: CreatorView;
   )
 
   return (
-    <Modal title={`${c.name ?? '达人'} +${c.phone}`} onClose={props.onClose} wide>
+    <Modal title={`${c.name ?? '达人'} ${phoneText(c.phone)}`} onClose={props.onClose} wide>
+      {c.phonePending && <div className="banner" role="status">号码待解析：对方只显示为 LID，暂时换算不出手机号。换算出来后会自动合并（消息和阶段记录一起），在此之前不会给 TA 发消息。</div>}
       {c.scammer && <div className="banner banner-severe" role="alert">已标记为骗子：{c.blacklistReason}</div>}
       <div className="toolbar wrap">
         <span className="tag tag-stage">{c.stage}</span>
         {c.coopType && <span className="tag">{c.coopType}</span>}
         {c.source && <span className="tag">来源：{c.source}</span>}
-        {c.blacklisted && !c.scammer && <span className="tag tag-red">黑名单{c.blacklistReason ? `：${c.blacklistReason}` : ''}</span>}
         {c.fromHistory && <span className="tag">历史数据（未纳入自动流程）</span>}
         {takeover && (
           <span className="tag tag-amber">
@@ -102,6 +102,19 @@ export function CreatorDetail(props: { meta: CreatorsMeta; creator: CreatorView;
             </label>
           </div>
           <div className="toolbar wrap danger-zone">
+            {c.stage !== '明确拒绝' && !c.scammer && (
+              <button
+                type="button"
+                className="button secondary"
+                disabled={busy}
+                onClick={() => {
+                  const note = promptText('明确拒绝：取消全部待发任务，之后不再给 TA 发任何自动消息（不进黑名单，可撤销）。说明（可不填）', false)
+                  if (note !== null) run({ kind: 'refuse', id: c.id, note })
+                }}
+              >
+                明确拒绝
+              </button>
+            )}
             {c.scammer ? (
               <button type="button" className="button secondary" disabled={busy} onClick={() => run({ kind: 'unmarkScammer', id: c.id }, '撤销骗子标记（同时移出黑名单）？')}>撤销骗子标记</button>
             ) : (

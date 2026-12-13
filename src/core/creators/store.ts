@@ -59,6 +59,9 @@ export function listCreators(db: Db, filter: CreatorFilter = {}): Creator[] {
     where.push(`${col} = ?`)
     params.push(v ? 1 : 0)
   }
+  if (filter.origin === 'inbound') where.push(`source = '主动联系'`)
+  else if (filter.origin === 'history') where.push('from_history = 1')
+  else if (filter.origin === 'outreach') where.push(`(source IS NULL OR source != '主动联系') AND from_history = 0`)
   const sql = `SELECT * FROM creators ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at, id`
   return (db.prepare(sql).all(...params) as CreatorRow[]).map(toCreator)
 }
@@ -145,4 +148,18 @@ export function insertCreator(db: Db, clock: Clock, input: NewCreator): Creator 
     .prepare(`INSERT INTO creators (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')}) ON CONFLICT(phone) DO NOTHING`)
     .run(...vals)
   return res.changes > 0 ? getCreatorByPhone(db, phone) : null
+}
+
+/** 主动联系、只拿到 LID 的号码：先用 LID 对话标识建档，标「号码待解析」。已存在时返回 null。 */
+export function insertPendingCreator(db: Db, clock: Clock, chatId: string, input: CreatorPatch): Creator | null {
+  const c = insertCreator(db, clock, { phone: chatId, ...input })
+  if (!c) return null
+  db.prepare('UPDATE creators SET phone_pending = 1 WHERE id = ?').run(c.id)
+  return getCreator(db, c.id)
+}
+
+/** 换算出了手机号：把「号码待解析」的记录改成真实号码（号码已被别的记录占用时抛错，由调用方先合并）。 */
+export function resolveCreatorPhone(db: Db, clock: Clock, id: number, phone: string): Creator {
+  db.prepare('UPDATE creators SET phone = ?, phone_pending = 0, updated_at = ? WHERE id = ? AND phone_pending = 1').run(phone, clock.now(), id)
+  return getCreator(db, id)!
 }

@@ -126,20 +126,13 @@ describe('暂不感兴趣与再次联系', () => {
   })
 })
 
-describe('退订说法', () => {
-  it('明确的退订说法 → 明确拒绝 + 黑名单，取消全部待发任务；「还有别的产品吗」不触发', async () => {
+describe('不用关键词判断回复', () => {
+  it('「STOP」之类的回复不会自动明确拒绝、不进黑名单，只取消还没发的跟进', async () => {
     const s = setupFlow()
     const a = await opened(s, '15550011')
-    s.conn.simulateReply(a.phone, '还有别的产品吗？')
-    expect(s.get(a.id)).toMatchObject({ stage: '已回复', blacklisted: false })
     s.conn.simulateReply(a.phone, 'STOP')
-    expect(s.get(a.id)).toMatchObject({ stage: '明确拒绝', blacklisted: true, blacklistReason: '退订' })
-    const b = await opened(s, '15550012')
-    s.conn.simulateReply(b.phone, "Please don't contact me again.")
-    expect(s.get(b.id)).toMatchObject({ stage: '明确拒绝', blacklisted: true })
-    const d = await opened(s, '15550013')
-    s.conn.simulateReply(d.phone, "Don't stop sending me cool stuff")
-    expect(s.get(d.id).blacklisted).toBe(false)
+    expect(s.get(a.id)).toMatchObject({ stage: '已回复', blacklisted: false })
+    expect(s.tasksFor(a.id).filter((t) => t.status === 'pending')).toHaveLength(0)
   })
 })
 

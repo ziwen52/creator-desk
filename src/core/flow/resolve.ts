@@ -1,0 +1,70 @@
+/**
+ * 「号码待解析」的记录：主动联系、只显示为 LID 的陌生号码先用 LID 对话标识建档。
+ * 换算出手机号后（messages 的 onPhoneResolved）：
+ * - 没有同号记录 → 把这条记录的号码改成手机号；
+ * - 已有同号记录 → 合并进那条记录（变化记录、通知、发件箱任务一起移过去），删掉 LID 那条，不新建。
+ * 消息本身由 messages 按对话补上手机号，两边的消息自然归到同一个号码下。
+ */
+import { deleteCreators, getCreator, getCreatorByPhone, resolveCreatorPhone, updateCreators, type Creator, type CreatorPatch } from '../creators'
+import { moveTasks } from '../outbox'
+import { changed, type FlowContext } from './context'
+import { addIgnored, addLog, isIgnored, moveFlowData } from './store'
+import { cancelFlowTasks, changeStage, entrySend } from './transitions'
+
+/** 合并时，目标记录为空的这些字段从 LID 记录补上 */
+const FILL_FIELDS = ['name', 'tkAccount', 'amazonUrl', 'policy', 'videoReceivedAt', 'videoReview', 'videoReviewNote', 'intent', 'intentProducts', 'intentReason', 'note'] as const
+
+function fillPatch(target: Creator, from: Creator): CreatorPatch {
+  const patch: Record<string, unknown> = {}
+  for (const f of FILL_FIELDS) {
+    const t = target[f as keyof Creator]
+    const v = from[f as keyof Creator]
+    if ((t === null || t === '') && v !== null && v !== '') patch[f] = v
+  }
+  // 目标记录还没联系过：采用 LID 记录走到的阶段（对方是主动来联系的）
+  if (target.stage === '未联系' && from.stage !== '未联系') {
+    patch.stage = from.stage
+    patch.source = target.source ?? from.source
+  }
+  if (from.takeoverUntil !== null && (target.takeoverUntil ?? 0) < from.takeoverUntil) patch.takeoverUntil = from.takeoverUntil
+  if (from.formConfirmed && !target.formConfirmed) patch.formConfirmed = true
+  return patch as CreatorPatch
+}
+
+/** 一个 LID 对话换算出了手机号。返回合并后的记录（没有「号码待解析」的记录时返回 null）。 */
+export function resolvePendingPhone(ctx: FlowContext, chatId: string, phone: string): Creator | null {
+  const pending = getCreatorByPhone(ctx.db, chatId)
+  if (isIgnored(ctx.db, chatId)) addIgnored(ctx.db, ctx.clock, phone, `由 ${chatId} 换算`)
+  if (!pending || !pending.phonePending) return null
+  const existing = getCreatorByPhone(ctx.db, phone)
+  let result: Creator
+  ctx.db.transaction(() => {
+    if (!existing) {
+      result = resolveCreatorPhone(ctx.db, ctx.clock, pending.id, phone)
+      moveTasks(ctx.db, pending.id, pending.id, phone)
+      addLog(ctx.db, ctx.clock, { creatorId: pending.id, kind: 'merge', from: chatId, to: phone, reason: '号码已解析，改为手机号', auto: true })
+      return
+    }
+    moveFlowData(ctx.db, pending.id, existing.id)
+    moveTasks(ctx.db, pending.id, existing.id, phone)
+    const patch = fillPatch(existing, pending)
+    deleteCreators(ctx.db, [pending.id])
+    if (Object.keys(patch).length > 0) updateCreators(ctx.db, ctx.clock, [existing.id], patch)
+    addLog(ctx.db, ctx.clock, {
+      creatorId: existing.id,
+      kind: 'merge',
+      from: chatId,
+      to: phone,
+      reason: `号码已解析，合并了号码待解析的记录（那边的阶段：${pending.stage}）`,
+      auto: true
+    })
+    result = getCreator(ctx.db, existing.id)!
+    // LID 那边收到的是这位达人的回复：照常取消还没发的跟进，已建联的转为已回复
+    cancelFlowTasks(ctx, existing.id, '达人回复了')
+    if (result.stage === '已建联' && !result.fromHistory && !result.blacklisted) result = changeStage(ctx, result, '已回复', { reason: '达人回复了（号码解析后合并）', auto: true })
+  })()
+  // 之前因为号码待解析没发的进入阶段话术，现在补上（任务编号固定，不会重复）
+  entrySend(ctx, result!)
+  changed(ctx)
+  return result!
+}

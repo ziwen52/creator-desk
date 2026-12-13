@@ -23,7 +23,7 @@ export interface IntentInput {
 
 /**
  * 设置意向并执行对应动作：有兴趣 → 已回复的改为有意向；犹豫 / 无法判断 → 只记录；想要其他产品 → 记录产品并通知我；
- * 暂不感兴趣 → 阶段改为暂不感兴趣，填再联系日期，取消待发任务；明确拒绝 → 明确拒绝 + 黑名单，取消待发任务。
+ * 暂不感兴趣 → 阶段改为暂不感兴趣，填再联系日期，取消待发任务；明确拒绝 → 明确拒绝，取消全部待发任务（不进黑名单）。
  */
 export function setIntent(ctx: FlowContext, id: number, input: IntentInput): Creator {
   if (!isIntent(input.intent)) throw new FlowError(`没有这个意向：${input.intent}`)
@@ -64,14 +64,14 @@ export function setIntent(ctx: FlowContext, id: number, input: IntentInput): Cre
       if (!isEndStage(c.stage)) c = changeStage(ctx, c, '暂不感兴趣', { reason: `意向：暂不感兴趣，${recontactOn ?? ''} 再联系`, auto, cancel: 'all' })
       break
     case '明确拒绝':
-      c = changeStage(ctx, c, '明确拒绝', { reason: '意向：明确拒绝', auto, cancel: 'all', patch: { blacklisted: true, blacklistReason: c.blacklistReason ?? '明确拒绝' } })
+      if (c.stage !== '明确拒绝') c = changeStage(ctx, c, '明确拒绝', { reason: '意向：明确拒绝', auto, cancel: 'all' })
       break
   }
   changed(ctx)
   return c
 }
 
-/** 标记为骗子（只能由我手动操作）：不符合要求 + 黑名单（注明骗子）+ 取消全部待发任务 */
+/** 标记为骗子（只能由我手动操作）：不符合要求 + 黑名单（注明骗子）+ 取消全部待发任务。全应用只有这里会把号码加入黑名单。 */
 export function markScammer(ctx: FlowContext, id: number, reason: string): Creator {
   const text = reason.trim()
   if (!text) throw new FlowError('请填写原因')

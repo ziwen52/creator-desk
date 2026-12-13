@@ -2,6 +2,9 @@ import { useState } from 'react'
 import type { CreatorView, FlowAction } from '../../../../preload/api'
 import { errorText } from '../../ui'
 
+/** 号码显示：号码待解析（LID）的记录不显示 LID 数字 */
+export const phoneText = (phone: string): string => (phone.endsWith('@lid') ? '号码待解析' : `+${phone}`)
+
 /** 时长 → 「3 天 4 小时」「25 分钟」 */
 export function fmtDuration(ms: number): string {
   const m = Math.max(0, Math.round(ms / 60_000))

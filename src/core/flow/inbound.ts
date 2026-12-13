@@ -1,13 +1,15 @@
 /**
- * 对方发来的消息：只处理有明确信号的情况（链接、视频、退订说法、设置里的「收到了」关键词），自动推进都可撤销。
- * 陌生号码主动发来消息 → 自动建档（来源：主动联系，阶段：资料收集中）。
+ * 对方发来的消息：只处理有明确信号的情况（亚马逊主页、TK 账号、TikTok 视频链接、视频消息），自动推进都可撤销。
+ * 不用关键词判断回复的意思：收货、拒绝都由我在详情页点按钮。任何回复都会取消还没发的跟进。
+ * 陌生号码主动发来消息 → 自动建档（来源：主动联系，阶段：资料收集中）。只显示为 LID、还换算不出手机号的，先用 LID 建档并标「号码待解析」，
+ * 换算出手机号后合并（见 resolve.ts）。
  * 我在手机 / WhatsApp 页面上手动发的消息 → 人工接管。
  */
-import { getCreatorByPhone, insertCreator, type Creator } from '../creators'
+import { getCreatorByPhone, insertCreator, insertPendingCreator, type Creator } from '../creators'
 import { getMessageByWaId } from '../messages'
 import { alert, changed, who, type FlowContext } from './context'
 import { getFlowSettings } from './settings'
-import { findAmazonProfile, findTkAccount, findTkVideo, isUnsubscribe, isVideoMessage, mentionsReceived } from './signals'
+import { findAmazonProfile, findTkAccount, findTkVideo, isVideoMessage } from './signals'
 import { addLog, isIgnored, listOpenAlerts } from './store'
 import { isEndStage, isTkVideo, stamp, TAKEOVER_FOREVER } from './stages'
 import { cancelFlowTasks, changeStage, entrySend, patchWithLog } from './transitions'
@@ -15,7 +17,8 @@ import { cancelFlowTasks, changeStage, entrySend, patchWithLog } from './transit
 export interface IncomingMessage {
   id: string
   chatId: string
-  phone: string
+  /** 只拿到 LID 时为 null */
+  phone: string | null
   direction: 'in' | 'out'
   at: number
   type: string
@@ -25,20 +28,27 @@ export interface IncomingMessage {
 /** WhatsApp 官方等服务号、太短的号码不建档 */
 const SERVICE_NUMBERS = new Set(['0'])
 
+/** 这条消息对应的达人记录的号码：手机号，或「号码待解析」时的 LID 对话标识 */
+export const creatorKey = (msg: { phone: string | null; chatId: string }): string | null =>
+  msg.phone ?? (/^[^@]+@lid$/.test(msg.chatId) ? msg.chatId : null)
+
 export function shouldAutoCreate(ctx: FlowContext, msg: IncomingMessage): boolean {
   const s = getFlowSettings(ctx.db)
   if (!s.autoCreateInbound) return false
   if (!/^[^@]+@(c\.us|lid)$/.test(msg.chatId)) return false // 群聊、广播、频道、状态
-  if (SERVICE_NUMBERS.has(msg.phone) || msg.phone.length < 7) return false
-  if (s.ownPhones.includes(msg.phone)) return false
-  return !isIgnored(ctx.db, msg.phone)
+  const key = creatorKey(msg)
+  if (key === null) return false
+  if (msg.phone !== null && (SERVICE_NUMBERS.has(msg.phone) || msg.phone.length < 7 || s.ownPhones.includes(msg.phone))) return false
+  return !isIgnored(ctx.db, key)
 }
 
 function autoCreate(ctx: FlowContext, msg: IncomingMessage): Creator | null {
   if (!shouldAutoCreate(ctx, msg)) return null
-  const c = insertCreator(ctx.db, ctx.clock, { phone: msg.phone, stage: '资料收集中', source: '主动联系' })
+  const fields = { stage: '资料收集中', source: '主动联系' }
+  const c = msg.phone !== null ? insertCreator(ctx.db, ctx.clock, { phone: msg.phone, ...fields }) : insertPendingCreator(ctx.db, ctx.clock, msg.chatId, fields)
   if (!c) return null
-  addLog(ctx.db, ctx.clock, { creatorId: c.id, kind: 'stage', from: null, to: '资料收集中', reason: '陌生号码主动发来消息，自动建档', auto: true })
+  const reason = c.phonePending ? '陌生号码（只有 LID，号码待解析）主动发来消息，自动建档' : '陌生号码主动发来消息，自动建档'
+  addLog(ctx.db, ctx.clock, { creatorId: c.id, kind: 'stage', from: null, to: '资料收集中', reason, auto: true })
   alert(ctx, { key: `inbound:${c.id}`, creatorId: c.id, kind: 'new_inbound', title: '新达人主动联系', body: `${who(c)} 主动发来消息，已自动建档（资料收集中）。` })
   entrySend(ctx, c)
   changed(ctx)
@@ -62,7 +72,9 @@ function collectChecklist(ctx: FlowContext, c: Creator, text: string): Creator {
  */
 export function handleIncoming(ctx: FlowContext, msg: IncomingMessage, capturedBy: 'live' | 'catchup' | 'send'): void {
   if (msg.direction !== 'in') return
-  let c = getCreatorByPhone(ctx.db, msg.phone)
+  const key = creatorKey(msg)
+  if (key === null) return
+  let c = getCreatorByPhone(ctx.db, key)
   if (!c) {
     if (capturedBy !== 'live') return
     c = autoCreate(ctx, msg)
@@ -71,16 +83,7 @@ export function handleIncoming(ctx: FlowContext, msg: IncomingMessage, capturedB
 
   // 达人回复了：取消还没发的跟进和提醒任务（之后由引擎重新计算）
   if (cancelFlowTasks(ctx, c.id, '达人回复了') > 0) changed(ctx)
-  const settings = getFlowSettings(ctx.db)
-  if (isUnsubscribe(msg.text, settings.unsubscribePhrases) && !(c.blacklisted && c.stage === '明确拒绝')) {
-    changeStage(ctx, c, '明确拒绝', {
-      reason: '对方发来明确的退订说法',
-      auto: true,
-      cancel: 'all',
-      patch: { blacklisted: true, blacklistReason: c.blacklistReason ?? '退订' }
-    })
-    return
-  }
+  // 骗子（黑名单）、历史数据、结束状态（含明确拒绝）：消息照常入库、进「达人有新回复」，但不再自动推进
   if (c.blacklisted || c.fromHistory || isEndStage(c.stage)) return
 
   c = collectChecklist(ctx, c, msg.text)
@@ -104,9 +107,6 @@ export function handleIncoming(ctx: FlowContext, msg: IncomingMessage, capturedB
       if (!listOpenAlerts(ctx.db, c.id).some((a) => a.kind === 'check_form')) {
         alert(ctx, { key: `checkform:${c.id}:${stamp(msg.at)}`, creatorId: c.id, kind: 'check_form', title: `${who(c)} 回复了，请核对填表`, body: '核对后在达人详情页点「已填表」。' })
       }
-      return
-    case '已寄样':
-      if (mentionsReceived(msg.text, settings.receivedKeywords)) changeStage(ctx, c, '已收货', { reason: '对方说收到了', auto: true })
       return
     case '已收货': {
       const url = isTkVideo(c.coopType) ? findTkVideo(msg.text) : null
@@ -138,10 +138,11 @@ const TAKEOVER_RECENT_MS = 10 * 60_000
  */
 export function checkTakeover(ctx: FlowContext, waId: string): boolean {
   const m = getMessageByWaId(ctx.db, waId)
-  if (!m || m.direction !== 'out' || m.source !== 'manual' || m.phone === null) return false
+  if (!m || m.direction !== 'out' || m.source !== 'manual') return false
   const now = ctx.clock.now()
   if (m.sentAt < now - TAKEOVER_RECENT_MS) return false
-  const c = getCreatorByPhone(ctx.db, m.phone)
+  const key = creatorKey(m)
+  const c = key === null ? null : getCreatorByPhone(ctx.db, key)
   if (!c) return false
   const s = getFlowSettings(ctx.db)
   const until = s.takeoverForever ? TAKEOVER_FOREVER : now + Math.round(s.takeoverHours * 3_600_000)

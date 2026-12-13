@@ -68,14 +68,6 @@ export function FlowSettingsPanel(): React.JSX.Element {
           <span>我的号码（每行一个，这些号码发来的消息不建档）</span>
           <textarea rows={2} value={lines(form.ownPhones)} onChange={(e) => set('ownPhones', parseLines(e.target.value))} />
         </label>
-        <label className="field">
-          <span>「收到了」关键词（已寄样时出现 → 已收货；每行一个）</span>
-          <textarea rows={5} value={lines(form.receivedKeywords)} onChange={(e) => set('receivedKeywords', parseLines(e.target.value))} />
-        </label>
-        <label className="field">
-          <span>明确的退订说法（→ 明确拒绝 + 黑名单；单个英文词必须是整条消息）</span>
-          <textarea rows={5} value={lines(form.unsubscribePhrases)} onChange={(e) => set('unsubscribePhrases', parseLines(e.target.value))} />
-        </label>
         <fieldset className="field span-2">
           <legend>意向说明（每个意向的含义，M4 的 AI 会引用）</legend>
           {view.meta.intents.map((i: IntentName) => (
@@ -98,7 +90,7 @@ export function FlowSettingsPanel(): React.JSX.Element {
       <ul className="compact">
         {view.ignored.map((x) => (
           <li key={x.phone}>
-            +{x.phone} {x.note && `（${x.note}）`} <span className="muted">{fmtTime(x.createdAt)}</span>{' '}
+            {x.phone.endsWith('@lid') ? '号码待解析' : `+${x.phone}`} {x.note && `（${x.note}）`} <span className="muted">{fmtTime(x.createdAt)}</span>{' '}
             <button type="button" className="link-button" onClick={() => void window.api.flow.unignore(x.phone).then(load)}>移除</button>
           </li>
         ))}

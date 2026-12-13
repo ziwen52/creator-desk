@@ -21,8 +21,8 @@ export function startMessaging(
   db: Db,
   clock: Clock,
   getWindow: () => BrowserWindow | null,
-  /** 新消息入库后（交给流程引擎） */
-  onStored?: MessageSyncOptions['onStored']
+  /** 新消息入库后、LID 换算出手机号后（交给流程引擎） */
+  hooks: Pick<MessageSyncOptions, 'onStored' | 'onPhoneResolved'> = {}
 ): Messaging {
   const push = (channel: string, data: unknown): void => {
     const win = getWindow()
@@ -42,7 +42,7 @@ export function startMessaging(
     clock,
     connection,
     onChange: () => push(IPC.evtMessagesChanged, null),
-    onStored,
+    ...hooks,
     onError: (context, error) => log(context, error)
   })
   messageSync.start()

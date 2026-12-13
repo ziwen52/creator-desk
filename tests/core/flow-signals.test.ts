@@ -2,22 +2,17 @@ import { describe, expect, it } from 'vitest'
 import { createManualClock } from '../../src/core/clock'
 import { openDatabase } from '../../src/core/db'
 import {
-  DEFAULT_FLOW_SETTINGS,
   DEFAULT_RULES,
   ensureDefaultRules,
   findAmazonProfile,
   findTkAccount,
   findTkVideo,
   getFlowSettings,
-  isUnsubscribe,
   listRules,
-  mentionsReceived,
   resetRules,
   saveFlowSettings,
   saveRule
 } from '../../src/core/flow'
-
-const phrases = DEFAULT_FLOW_SETTINGS.unsubscribePhrases
 
 describe('信号识别', () => {
   it('亚马逊个人主页：店铺页和 profile 页；商品页不算', () => {
@@ -37,23 +32,6 @@ describe('信号识别', () => {
     expect(findTkVideo('https://www.tiktok.com/@sample.name/video/7000001')).toBe('https://www.tiktok.com/@sample.name/video/7000001')
     expect(findTkVideo('https://vm.tiktok.com/ZMsample/')).toBe('https://vm.tiktok.com/ZMsample/')
     expect(findTkVideo('https://www.tiktok.com/@sample.name')).toBeNull()
-  })
-
-  it('退订：只认明确说法', () => {
-    for (const t of ['STOP', 'stop.', 'Unsubscribe', "don't contact me", 'Please do not message me anymore', '别再发了！', '请不要再联系我']) {
-      expect(isUnsubscribe(t, phrases), t).toBe(true)
-    }
-    for (const t of ['还有别的产品吗', "don't stop", 'please stop by tomorrow', 'I will unsubscribe later from other stuff', 'what time do you stop working']) {
-      expect(isUnsubscribe(t, phrases), t).toBe(false)
-    }
-  })
-
-  it('「收到了」关键词', () => {
-    const kw = DEFAULT_FLOW_SETTINGS.receivedKeywords
-    expect(mentionsReceived('Got it, thank you', kw)).toBe(true)
-    expect(mentionsReceived('包裹收到了', kw)).toBe(true)
-    expect(mentionsReceived('not received yet', kw)).toBe(true) // 只在「已寄样」阶段生效；关键词由我编辑
-    expect(mentionsReceived('when will it ship?', kw)).toBe(false)
   })
 })
 
@@ -90,6 +68,9 @@ describe('流程规则与设置', () => {
     saveFlowSettings(db, clock, { takeoverHours: 0.1, ownPhones: ['+1 555 0000'], intentDescriptions: { 犹豫: '自定义说明' } as never })
     expect(getFlowSettings(db)).toMatchObject({ takeoverHours: 0.1, ownPhones: ['15550000'] })
     expect(getFlowSettings(db).intentDescriptions.犹豫).toBe('自定义说明')
-    expect(() => saveFlowSettings(db, clock, { unsubscribePhrases: [] })).toThrow('退订说法不能为空')
+    expect(() => saveFlowSettings(db, clock, { takeoverHours: -1 })).toThrow()
+    // 不再有收货关键词、退订说法这类设置：程序不用关键词判断回复的意思
+    expect(Object.keys(getFlowSettings(db))).not.toContain('unsubscribePhrases')
+    expect(Object.keys(getFlowSettings(db))).not.toContain('receivedKeywords')
   })
 })

@@ -22,11 +22,13 @@ import {
   listRules,
   markFeedback,
   markFormFilled,
+  markReceived,
   markScammer,
   orderPlaced,
   pendingReplies,
   pendingReviews,
   previewEnroll,
+  refuseExplicitly,
   rejectUnqualified,
   resetRules,
   reviewVideo,
@@ -59,6 +61,8 @@ const actionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('orderPlaced'), id, orderNo: text(100), eta: date }),
   z.object({ kind: z.literal('markFeedback'), id, note: text(2000) }),
   z.object({ kind: z.literal('complete'), id }),
+  z.object({ kind: z.literal('markReceived'), id }),
+  z.object({ kind: z.literal('refuse'), id, note: text(1000) }),
   z.object({ kind: z.literal('setStage'), id, stage: text(40), reason: text(500) }),
   z.object({
     kind: z.literal('setIntent'),
@@ -84,8 +88,6 @@ const settingsSchema = z
     takeoverHours: z.number(),
     takeoverForever: z.boolean(),
     recontactDays: z.number(),
-    receivedKeywords: list,
-    unsubscribePhrases: list,
     intentDescriptions: z.record(z.enum(INTENTS), z.string().max(500)),
     ownPhones: list
   })
@@ -104,6 +106,8 @@ function run(ctx: FlowContext, a: Action): Creator | null {
     case 'orderPlaced': return orderPlaced(ctx, a.id, a.orderNo, a.eta)
     case 'markFeedback': return markFeedback(ctx, a.id, a.note)
     case 'complete': return complete(ctx, a.id)
+    case 'markReceived': return markReceived(ctx, a.id)
+    case 'refuse': return refuseExplicitly(ctx, a.id, a.note)
     case 'setStage': return setStageManually(ctx, a.id, a.stage, a.reason)
     case 'setIntent': return setIntent(ctx, a.id, { ...a.input, source: '手动' })
     case 'markScammer': return markScammer(ctx, a.id, a.reason)

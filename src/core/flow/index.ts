@@ -4,7 +4,8 @@
  */
 export { createFlowEngine, evaluateCreator, FLOW_TICK_MS, handleSent, TAKEOVER_CHECK_DELAY_MS, tick, type FlowEngine, type FlowEngineOptions, type TickSummary } from './engine'
 export type { FlowContext, FlowNotice } from './context'
-export { checkTakeover, handleIncoming, shouldAutoCreate, type IncomingMessage } from './inbound'
+export { checkTakeover, creatorKey, handleIncoming, shouldAutoCreate, type IncomingMessage } from './inbound'
+export { resolvePendingPhone } from './resolve'
 export { planFor, visitStart, type NextStep, type Plan } from './plan'
 export {
   ACTION_LABELS,
@@ -25,7 +26,7 @@ export {
 } from './rules'
 export { DEFAULT_FLOW_SETTINGS, flowSettingsProblems, getFlowSettings, saveFlowSettings, type EntrySend, type FlowSettings } from './settings'
 export { INTENTS, isIntent, type Intent } from './intents'
-export { findAmazonProfile, findTkAccount, findTkVideo, isUnsubscribe, isVideoMessage, mentionsReceived } from './signals'
+export { findAmazonProfile, findTkAccount, findTkVideo, isVideoMessage } from './signals'
 export {
   beforeExplain,
   END_STAGES,
@@ -46,7 +47,9 @@ export {
   confirmForm,
   markFeedback,
   markFormFilled,
+  markReceived,
   orderPlaced,
+  refuseExplicitly,
   rejectUnqualified,
   reviewVideo,
   setStageManually

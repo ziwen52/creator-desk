@@ -5,7 +5,7 @@ import type { Db } from '../db'
 
 // ---------- 变化记录 ----------
 
-export type LogKind = 'stage' | 'intent' | 'review' | 'checklist' | 'takeover' | 'scammer' | 'enroll' | 'undo'
+export type LogKind = 'stage' | 'intent' | 'review' | 'checklist' | 'takeover' | 'scammer' | 'enroll' | 'undo' | 'merge'
 
 export interface FlowLogEntry {
   id: number
@@ -177,6 +177,12 @@ export function resolveAlertsFor(db: Db, clock: Clock, creatorId: number, kinds:
 }
 
 /** 删除达人时一起删掉这位达人的流程记录和通知 */
+/** 合并记录：把一位达人的变化记录和通知移到另一位名下 */
+export function moveFlowData(db: Db, fromId: number, toId: number): void {
+  db.prepare('UPDATE flow_log SET creator_id = ? WHERE creator_id = ?').run(toId, fromId)
+  db.prepare('UPDATE flow_alerts SET creator_id = ? WHERE creator_id = ?').run(toId, fromId)
+}
+
 export function deleteFlowDataFor(db: Db, creatorId: number): void {
   db.prepare('DELETE FROM flow_log WHERE creator_id = ?').run(creatorId)
   db.prepare('DELETE FROM flow_alerts WHERE creator_id = ?').run(creatorId)

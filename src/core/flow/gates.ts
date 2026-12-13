@@ -88,6 +88,22 @@ export function orderPlaced(ctx: FlowContext, id: number, orderNo: string, eta: 
   return changeStage(ctx, c, '已寄样', { reason: '我填写了订单号，已下单', auto: false, patch: { orderNo: clean(orderNo), eta } })
 }
 
+/** 已寄样：我确认对方收到了 → 已收货（可撤销） */
+export function markReceived(ctx: FlowContext, id: number): Creator {
+  const c = mustGetCreator(ctx, id)
+  expectStage(c, '已寄样')
+  return changeStage(ctx, c, '已收货', { reason: '我标记了「已收货」', auto: false, undoable: true })
+}
+
+/**
+ * 明确拒绝（我判断）：取消全部待发任务，之后不再生成任何自动任务，开场白也不会再发。不进黑名单（黑名单只放骗子）。可撤销。
+ */
+export function refuseExplicitly(ctx: FlowContext, id: number, note: string): Creator {
+  const c = mustGetCreator(ctx, id)
+  if (c.stage === '明确拒绝') return c
+  return changeStage(ctx, c, '明确拒绝', { reason: clean(note) || '我标记了「明确拒绝」', auto: false, undoable: true, cancel: 'all' })
+}
+
 /** 私下反馈类型：把某条消息标为「反馈」→ 已收到反馈 */
 export function markFeedback(ctx: FlowContext, id: number, note: string): Creator {
   const c = mustGetCreator(ctx, id)

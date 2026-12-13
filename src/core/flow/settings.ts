@@ -1,6 +1,6 @@
 /**
  * 流程设置：存在 settings 表的 flow.settings（通过 db 的 getSetting / setSetting）。每次用时重新读取，保存后立即生效。
- * 关键词默认值只是通用的说法（不含任何品牌话术），设置里可编辑。
+ * 程序不用关键词判断对方回复的意思：收货、拒绝都由我在详情页点按钮。
  */
 import type { Clock } from '../clock'
 import { diffSettings, getSetting, logSettingChanges, setSetting, SettingsInvalidError, type Db, type SettingChange } from '../db'
@@ -19,10 +19,6 @@ export interface FlowSettings {
   takeoverForever: boolean
   /** 暂不感兴趣时默认多少天后再联系 */
   recontactDays: number
-  /** 已寄样时，对方消息里出现这些说法 → 已收货 */
-  receivedKeywords: string[]
-  /** 明确的退订说法 → 明确拒绝 + 黑名单 */
-  unsubscribePhrases: string[]
   /** 每个意向值的含义说明（M4 的 AI 提示词会引用） */
   intentDescriptions: Record<Intent, string>
   /** 我自己的号码（这些号码发来的消息不建档） */
@@ -35,23 +31,6 @@ export const DEFAULT_FLOW_SETTINGS: FlowSettings = {
   takeoverHours: 24,
   takeoverForever: false,
   recontactDays: 60,
-  receivedKeywords: ['received', 'got it', 'got the package', 'it arrived', 'has arrived', 'arrived today', '收到了', '已收到', '到货了'],
-  unsubscribePhrases: [
-    'stop',
-    'unsubscribe',
-    "don't contact me",
-    'do not contact me',
-    "don't message me",
-    'do not message me',
-    'stop messaging me',
-    'stop texting me',
-    'leave me alone',
-    '别再发了',
-    '不要再发了',
-    '不要再联系我',
-    '别联系我',
-    '退订'
-  ],
   intentDescriptions: {
     有兴趣: '对方明确表示愿意合作，或主动询问合作细节。',
     犹豫: '对方没有拒绝，但表示要考虑、要看情况或提出顾虑。',
@@ -80,8 +59,6 @@ export function getFlowSettings(db: Db): FlowSettings {
     takeoverHours: validHours(s.takeoverHours) ? s.takeoverHours : d.takeoverHours,
     takeoverForever: typeof s.takeoverForever === 'boolean' ? s.takeoverForever : d.takeoverForever,
     recontactDays: validDays(s.recontactDays) ? s.recontactDays : d.recontactDays,
-    receivedKeywords: strList(s.receivedKeywords) ?? d.receivedKeywords,
-    unsubscribePhrases: strList(s.unsubscribePhrases) ?? d.unsubscribePhrases,
     intentDescriptions: Object.fromEntries(
       INTENTS.map((i) => [i, typeof desc[i] === 'string' ? desc[i] : d.intentDescriptions[i]])
     ) as Record<Intent, string>,
@@ -100,11 +77,8 @@ export function flowSettingsProblems(s: FlowSettings): string[] {
   const p: string[] = []
   if (!validHours(s.takeoverHours)) p.push('人工接管时长应在 0.05–8760 小时之间')
   if (!validDays(s.recontactDays)) p.push('默认再联系天数应是 1–3650 的整数')
-  if (s.unsubscribePhrases.length === 0) p.push('退订说法不能为空')
-  for (const [label, list] of [['已收货关键词', s.receivedKeywords], ['退订说法', s.unsubscribePhrases], ['我的号码', s.ownPhones]] as const) {
-    if (list.length > MAX_LIST) p.push(`${label}最多 ${MAX_LIST} 条`)
-    if (list.some((x) => x.length > 100)) p.push(`${label}每条不能超过 100 个字`)
-  }
+  if (s.ownPhones.length > MAX_LIST) p.push(`我的号码最多 ${MAX_LIST} 条`)
+  if (s.ownPhones.some((x) => x.length > 20)) p.push('我的号码每条不能超过 20 位')
   if (Object.values(s.intentDescriptions).some((x) => x.length > 500)) p.push('意向说明每条不能超过 500 个字')
   return p
 }
@@ -115,8 +89,6 @@ const LABELS: Partial<Record<keyof FlowSettings, string>> = {
   takeoverHours: '人工接管时长',
   takeoverForever: '人工接管永久',
   recontactDays: '默认再联系天数',
-  receivedKeywords: '已收货关键词',
-  unsubscribePhrases: '退订说法',
   intentDescriptions: '意向说明',
   ownPhones: '我的号码'
 }
@@ -139,12 +111,11 @@ export function saveFlowSettings(db: Db, clock: Clock, patch: Partial<FlowSettin
     ...patch,
     intentDescriptions: { ...current.intentDescriptions, ...(patch.intentDescriptions ?? {}) }
   }
-  merged.receivedKeywords = strList(merged.receivedKeywords) ?? []
-  merged.unsubscribePhrases = strList(merged.unsubscribePhrases) ?? []
   merged.ownPhones = (strList(merged.ownPhones) ?? []).map((x) => x.replace(/\D/g, '')).filter((x) => x !== '')
   const problems = flowSettingsProblems(merged)
   if (problems.length > 0) throw new SettingsInvalidError(problems)
-  setSetting(db, clock, KEY, merged)
+  const { autoCreateInbound, entrySend, takeoverHours, takeoverForever, recontactDays, intentDescriptions, ownPhones } = merged
+  setSetting(db, clock, KEY, { autoCreateInbound, entrySend, takeoverHours, takeoverForever, recontactDays, intentDescriptions, ownPhones })
   const changes = diffSettings('流程', current, merged, LABELS, format)
   logSettingChanges(db, clock, changes)
   return { config: merged, changes }

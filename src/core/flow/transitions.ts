@@ -80,6 +80,8 @@ export function entrySend(ctx: FlowContext, c: Creator): void {
   if (!purpose || c.blacklisted || c.fromHistory) return
   const mode = getFlowSettings(ctx.db).entrySend
   if (mode === 'off') return
+  // 号码待解析：先不发，换算出手机号、合并后再补（见 resolve.ts）
+  if (c.phonePending) return
   const key = `enter:${c.id}:${c.stage}:${stamp(c.stageUpdatedAt ?? ctx.clock.now())}`
   const t = availableTemplate(ctx, c, purpose, undefined, ctx.random)
   if (!t) {

@@ -93,6 +93,13 @@ export function StageActions(props: { creator: CreatorView; run: (a: FlowAction,
           </div>
         </div>
       )
+    case '已寄样':
+      return (
+        <div className="toolbar">
+          <span className="muted">确认对方收到样品后点（程序不从消息里猜）：</span>
+          <button type="button" className="button" disabled={busy} onClick={() => run({ kind: 'markReceived', id: c.id })}>已收货</button>
+        </div>
+      )
     case '视频已发布':
     case '已收到反馈':
       return (

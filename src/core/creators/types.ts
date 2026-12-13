@@ -79,6 +79,8 @@ export interface Creator {
   blacklistReason: string | null
   /** 历史达人纳入自动流程的时刻 */
   enrolledAt: number | null
+  /** 只拿到 LID、手机号还没换算出来：这时 phone 是 LID 对话标识（如 123@lid） */
+  phonePending: boolean
   createdAt: number
   updatedAt: number | null
 }
@@ -119,6 +121,7 @@ export interface CreatorRow {
   scammer: number
   blacklist_reason: string | null
   enrolled_at: number | null
+  phone_pending: number
   created_at: number
   updated_at: number | null
 }
@@ -159,6 +162,7 @@ export const toCreator = (r: CreatorRow): Creator => ({
   scammer: r.scammer === 1,
   blacklistReason: r.blacklist_reason,
   enrolledAt: r.enrolled_at,
+  phonePending: r.phone_pending === 1,
   createdAt: r.created_at,
   updatedAt: r.updated_at
 })
@@ -206,6 +210,14 @@ export const creatorPatchSchema = z
   .partial()
   .strict()
 export type CreatorPatch = z.infer<typeof creatorPatchSchema>
+
+/**
+ * 界面上「编辑资料」「批量修改」能改的字段：不含黑名单 / 骗子（黑名单只能通过「标记为骗子」产生）。
+ */
+export const editablePatchSchema = creatorPatchSchema.refine(
+  (p) => p.blacklisted === undefined && p.scammer === undefined && p.blacklistReason === undefined,
+  { error: '黑名单只能通过「标记为骗子」设置' }
+)
 
 /** 字段 → 列名 */
 export const PATCH_COLUMNS: Record<keyof CreatorPatch, string> = {
@@ -255,7 +267,9 @@ export const creatorFilterSchema = z
     noBrand: z.boolean().optional(),
     blacklisted: z.boolean().optional(),
     fromHistory: z.boolean().optional(),
-    scammer: z.boolean().optional()
+    scammer: z.boolean().optional(),
+    /** 来源：outreach 主动建联（导入 / 手动，非历史）/ inbound 主动联系 / history 来自历史数据 */
+    origin: z.enum(['outreach', 'inbound', 'history']).optional()
   })
   .strict()
 export type CreatorFilter = z.infer<typeof creatorFilterSchema>

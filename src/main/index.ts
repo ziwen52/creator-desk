@@ -53,7 +53,10 @@ function start(): void {
   // 流程引擎先建好：消息同步和发件箱都要把事件交给它
   const flowRunner = startFlowRunner({ db, clock: systemClock, push })
   flow = flowRunner
-  messaging = startMessaging(db, systemClock, () => mainWindow, (msg, capturedBy) => flowRunner.engine.onStored(msg, capturedBy))
+  messaging = startMessaging(db, systemClock, () => mainWindow, {
+    onStored: (msg, capturedBy) => flowRunner.engine.onStored(msg, capturedBy),
+    onPhoneResolved: (chatId, phone) => flowRunner.engine.onPhoneResolved(chatId, phone)
+  })
   registerIpc({ db, clock: systemClock, connection: messaging.connection, messageSync: messaging.messageSync })
 
   const imagesDir = join(dataDir(), 'images')

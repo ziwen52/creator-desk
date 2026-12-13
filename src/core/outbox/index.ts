@@ -4,6 +4,7 @@ import { createSender, type Sender, type SenderOptions } from './sender'
 
 export {
   cancelPendingFor,
+  moveTasks,
   cancelTask,
   countByStatus,
   enqueue,
@@ -24,7 +25,7 @@ export {
   type TaskKind,
   type TaskStatus
 } from './store'
-export { EXPIRE_AFTER_MS, MAX_ATTEMPTS, type Notice, type SenderOptions, type TickOutcome, type TickResult } from './sender'
+export { EXPIRE_AFTER_MS, MAX_ATTEMPTS, NEVER_SEND_STAGES, type Notice, type SenderOptions, type TickOutcome, type TickResult } from './sender'
 export { matchSentParts, partsOf, type Part } from './parts'
 export { enqueueOpeners, type OpenerResult } from './openers'
 export {

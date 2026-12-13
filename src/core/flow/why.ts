@@ -96,9 +96,10 @@ export function pendingReplies(ctx: FlowContext): PendingReply[] {
   const byPhone = new Map(listCreators(ctx.db).map((c) => [c.phone, c]))
   const out: PendingReply[] = []
   for (const conv of listConversations(ctx.db)) {
-    if (conv.lastDirection !== 'in' || !conv.phone) continue
-    const c = byPhone.get(conv.phone)
-    if (!c || (c.blacklisted && !c.scammer)) continue
+    if (conv.lastDirection !== 'in') continue
+    // 号码待解析的记录用 LID 对话标识当号码，和对话的 key 一致；明确拒绝、骗子的回复也照常列出
+    const c = byPhone.get(conv.key)
+    if (!c) continue
     out.push({ creatorId: c.id, phone: c.phone, name: c.name, stage: c.stage, lastAt: conv.lastAt, lastBody: conv.lastBody, scammer: c.scammer })
   }
   return out.sort((a, b) => b.lastAt - a.lastAt)

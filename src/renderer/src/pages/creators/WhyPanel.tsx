@@ -11,7 +11,8 @@ const KIND_LABELS: Record<WhyViewData['recent'][number]['kind'], string> = {
   takeover: '接管',
   scammer: '骗子',
   enroll: '纳入',
-  undo: '撤销'
+  undo: '撤销',
+  merge: '号码合并'
 }
 
 /** 「为什么」：当前阶段和停留时长、还缺什么、意向、下一步、不会自动发送的原因、最近 10 条记录（自动推进可一键撤销）。 */

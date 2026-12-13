@@ -40,7 +40,13 @@ export function setupFlow(options: { templates?: boolean } = {}) {
     }
   })
   const ctx: FlowContext = { db, clock, random: () => 0 }
-  const sync = createMessageSync({ db, clock, connection: conn, onStored: (m, by) => engine.onStored(m, by) })
+  const sync = createMessageSync({
+    db,
+    clock,
+    connection: conn,
+    onStored: (m, by) => engine.onStored(m, by),
+    onPhoneResolved: (chatId, phone) => engine.onPhoneResolved(chatId, phone)
+  })
   sync.start()
   const outbox = createOutbox({ db, clock, connection: conn, imagesDir: 'images', random: () => 0, onSent: (t) => engine.onSent(t) })
   outbox.start()
