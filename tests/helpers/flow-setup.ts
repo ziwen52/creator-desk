@@ -6,7 +6,7 @@ import { createManualClock } from '../../src/core/clock'
 import { createFakeConnection } from '../../src/core/connection'
 import { getCreator, insertCreator, type CreatorPatch } from '../../src/core/creators'
 import { openDatabase } from '../../src/core/db'
-import { createFlowEngine, listOpenAlerts, type FlowContext, type FlowNotice } from '../../src/core/flow'
+import { createFlowEngine, listOpenAlerts, type FlowContext, type FlowEngineOptions, type FlowNotice, type IncomingMessage } from '../../src/core/flow'
 import { createMessageSync } from '../../src/core/messages'
 import { createOutbox, listTasks, saveOutboxSettings } from '../../src/core/outbox'
 import { saveSafetyConfig } from '../../src/core/safety'
@@ -19,7 +19,7 @@ export const MIN = 60_000
 /** 本地时间 2026-12-01 10:00 */
 export const START = new Date(2026, 11, 1, 10, 0).getTime()
 
-export function setupFlow(options: { templates?: boolean } = {}) {
+export function setupFlow(options: { templates?: boolean; afterStored?: (m: IncomingMessage, by: 'live' | 'catchup' | 'send') => void } = {}) {
   const clock = createManualClock(START)
   const { db } = openDatabase({ file: ':memory:', clock })
   const conn = createFakeConnection(clock)
@@ -29,7 +29,8 @@ export function setupFlow(options: { templates?: boolean } = {}) {
 
   /** 延迟执行的检查（人工接管判断）先存起来，测试里手动执行 */
   const delayed: (() => void)[] = []
-  const engine = createFlowEngine({
+  /** 引擎自己的上下文（AI 测试在这里接上 AiHooks） */
+  const flowCtx: FlowEngineOptions = {
     db,
     clock,
     random: () => 0,
@@ -38,13 +39,17 @@ export function setupFlow(options: { templates?: boolean } = {}) {
       delayed.push(fn)
       return () => undefined
     }
-  })
+  }
+  const engine = createFlowEngine(flowCtx)
   const ctx: FlowContext = { db, clock, random: () => 0 }
   const sync = createMessageSync({
     db,
     clock,
     connection: conn,
-    onStored: (m, by) => engine.onStored(m, by),
+    onStored: (m, by) => {
+      engine.onStored(m, by)
+      options.afterStored?.(m, by)
+    },
     onPhoneResolved: (chatId, phone) => engine.onPhoneResolved(chatId, phone)
   })
   sync.start()
@@ -105,5 +110,5 @@ export function setupFlow(options: { templates?: boolean } = {}) {
     while (delayed.length > 0) delayed.shift()!()
   }
 
-  return { clock, db, conn, ctx, engine, outbox, sync, notices, flush, advance, creator, tasksFor, sentTo, get, alertsFor, runDelayed }
+  return { clock, db, conn, ctx, flowCtx, engine, outbox, sync, notices, flush, advance, creator, tasksFor, sentTo, get, alertsFor, runDelayed }
 }
