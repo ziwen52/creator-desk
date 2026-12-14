@@ -9,6 +9,7 @@ import type { Creator, CreatorPatch } from '../creators'
 import { alert, changed, mustGetCreator, who, type FlowContext } from './context'
 import { FlowError, PREP_STAGE, stamp } from './stages'
 import { resolveAlertsFor } from './store'
+import { notifyStage } from './notice'
 import { changeStage, patchWithLog } from './transitions'
 
 export const CHECK_ITEMS = ['profile', 'policy', 'video', 'form'] as const
@@ -102,7 +103,15 @@ export function approveItem(ctx: FlowContext, id: number, item: ReceivedItem): C
   const s = itemState(c, item)
   if (s.status === '通过') return c
   if (s.status !== ARRIVED[item]) throw new FlowError(`${ITEM_LABELS[item]}还是「${s.status}」，先标记已收到再审核（或者选「跳过」）`)
-  return setItem(ctx, c, item, '通过', null, `我通过了${ITEM_LABELS[item]}`)
+  const updated = setItem(ctx, c, item, '通过', null, `我通过了${ITEM_LABELS[item]}`)
+  notifyStage(ctx, updated, `我通过了「${ITEM_LABELS[item]}」`, nextItemsHint(updated))
+  return updated
+}
+
+/** 阶段通知的补充说明：清单还差哪几项 */
+function nextItemsHint(c: Creator): string {
+  const left = missingFromCreator(c).map((i) => ITEM_LABELS[i])
+  return left.length > 0 ? `达人还需要提供：${left.join('、')}` : '达人需要提供的都已收到'
 }
 
 /** 打回（只能由我点，填原因）：回到未收到 / 未填 */
@@ -113,7 +122,9 @@ export function rejectItem(ctx: FlowContext, id: number, item: ReceivedItem, rea
   if (!text) throw new FlowError('打回需要填写原因')
   const s = itemState(c, item)
   if (s.status === EMPTY[item]) throw new FlowError(`${ITEM_LABELS[item]}还是「${s.status}」，没有可打回的内容`)
-  return setItem(ctx, c, item, EMPTY[item], `打回：${text}`, `我打回了${ITEM_LABELS[item]}：${text}`)
+  const updated = setItem(ctx, c, item, EMPTY[item], `打回：${text}`, `我打回了${ITEM_LABELS[item]}：${text}`)
+  notifyStage(ctx, updated, `我打回了「${ITEM_LABELS[item]}」，需要达人重新提供`, `打回原因：${text}`)
+  return updated
 }
 
 /** 跳过（只能由我点，填原因） */

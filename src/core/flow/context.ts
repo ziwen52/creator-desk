@@ -3,13 +3,44 @@ import type { Clock } from '../clock'
 import { getCreator, type Creator } from '../creators'
 import type { Db } from '../db'
 import { getOutboxSettings, templatesSentTo } from '../outbox'
-import { getBrandByName, listTemplates, pickTemplate, renderText, variablesFor, type Purpose, type Template } from '../templates'
+import { getBrandByName, listTemplates, pickTemplate, renderText, variablesFor, type Template, type TemplateUse } from '../templates'
 import { addAlert, type FlowAlert, type NewAlert } from './store'
 import { FlowError } from './stages'
 
 export interface FlowNotice {
   title: string
   body: string
+}
+
+/** 到时间的跟进 / 停留提醒 / 再次联系（交给 AI 写） */
+export interface ScheduledStep {
+  /** 发件箱任务编号（沿用 M3 的编号，保证不重复） */
+  key: string
+  kind: 'followup' | 'recontact'
+  round: number
+  label: string
+  /** 合作准备中：还缺哪几项（profile / video / form） */
+  missing: string[] | null
+}
+
+/** 我点了按钮、需要告诉达人下一步做什么 */
+export interface StageNotice {
+  key: string
+  /** 发生了什么，如「我通过了亚马逊主页」 */
+  event: string
+  /** 补充说明，如打回原因 */
+  detail: string
+}
+
+/**
+ * AI 接入点：由 ai 模块实现、主进程装配（flow 不引用 ai）。没有装配 = AI 关闭，全部按 M3 的方式处理。
+ * scheduled / stageNotice 返回 true 表示 AI 接手（草稿或自动档），flow 不再按范例发送；false（关闭、影子档、不在 AI 可处理的阶段）照 M3。
+ */
+export interface AiHooks {
+  scheduled(c: Creator, step: ScheduledStep): boolean
+  stageNotice(c: Creator, notice: StageNotice): boolean
+  /** 某个任务编号 AI 处理到哪了：pending 等 AI / 等我处理草稿；closed 这一轮作废（跳过）；null 不归 AI 管 */
+  stepState(key: string): { state: 'pending' } | { state: 'closed'; at: number } | null
 }
 
 export interface FlowContext {
@@ -20,6 +51,8 @@ export interface FlowContext {
   notify?: (n: FlowNotice) => void
   /** 达人、发件箱或通知有变化（界面刷新用） */
   onChange?: () => void
+  /** AI 接入点（可选） */
+  ai?: AiHooks
 }
 
 export const changed = (ctx: FlowContext): void => ctx.onChange?.()
@@ -40,8 +73,8 @@ export function mustGetCreator(ctx: FlowContext, id: number): Creator {
 /** 达人在通知里的称呼（不用号码） */
 export const who = (c: Creator): string => c.name?.trim() || `达人 #${c.id}`
 
-/** 给这位达人挑一条某用途的话术，排除已经发给过 TA 的 */
-export function availableTemplate(ctx: FlowContext, c: Creator, purpose: Purpose, round?: number, random?: () => number): Template | null {
+/** 给这位达人挑一条某用途的素材（AI 关闭时的兜底范例），排除已经发给过 TA 的 */
+export function availableTemplate(ctx: FlowContext, c: Creator, purpose: TemplateUse, round?: number, random?: () => number): Template | null {
   return pickTemplate(listTemplates(ctx.db), purpose, c, {
     round: purpose === 'followup' ? round : undefined,
     exclude: templatesSentTo(ctx.db, c.id),

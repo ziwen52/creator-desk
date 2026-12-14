@@ -1,4 +1,4 @@
-/** templates：话术与品牌。templates、brands 表归本模块所有。 */
+/** templates：素材库（开场白、产品图片、范例）、品牌（事实卡）、链接白名单。templates、brands 表归本模块所有。 */
 export {
   deleteBrand,
   deleteTemplate,
@@ -12,6 +12,11 @@ export {
 } from './store'
 export {
   brandInputSchema,
+  EXAMPLE_TAGS,
+  isExampleTag,
+  TAG_LABELS,
+  type ExampleTag,
+  type TemplateUse,
   imageNameSchema,
   MAX_BRAND_IMAGES,
   MAX_IMAGES,
@@ -29,6 +34,7 @@ export {
 export { brandProblems, complianceProblems, hasDisclosure } from './compliance'
 export {
   appliesTo,
+  matchesUse,
   BRAND_VARS,
   CREATOR_VARS,
   pickTemplate,
@@ -42,3 +48,4 @@ export { imageDataUri, imagePath, MAX_IMAGE_BYTES, saveDataUri, saveImage, sniff
 export { blocksFromHtml, blocksFromMarkdown, parseHtml, type Block, type Cell } from './blocks'
 export { parseBlocks, parsePurpose, readDocument, type ImportedTemplate } from './docimport'
 export { importTemplates, type TemplateImportResult } from './importer'
+export { getLinkWhitelist, linkWhitelistSchema, saveLinkWhitelist, type LinkEntry } from './links'

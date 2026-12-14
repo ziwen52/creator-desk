@@ -49,7 +49,7 @@ export interface FlowAlertView {
   id: number
   key: string
   creatorId: number | null
-  kind: 'review' | 'ready' | 'check_form' | 'other_product' | 'video_published' | 'no_template' | 'stay' | 'draft' | 'new_inbound'
+  kind: 'review' | 'ready' | 'check_form' | 'other_product' | 'video_published' | 'no_template' | 'stay' | 'draft' | 'new_inbound' | 'ai'
   title: string
   body: string
   draft: { taskKey: string; templateId: number; body: string; images: string[]; label: string } | null

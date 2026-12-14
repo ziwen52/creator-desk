@@ -12,12 +12,14 @@
  */
 import mammoth from 'mammoth'
 import { blocksFromHtml, blocksFromMarkdown, type Block } from './blocks'
-import { MAX_IMAGES, MAX_ROUND, type Purpose } from './types'
+import { MAX_IMAGES, MAX_ROUND, type ExampleTag, type Purpose } from './types'
 
 export interface ImportedTemplate {
   category: string
   name: string
   purpose: Purpose
+  /** 范例的用途标签 */
+  tag: ExampleTag | null
   round: number | null
   stages: string[]
   brands: string[]
@@ -44,22 +46,27 @@ export async function readDocument(fileName: string, bytes: Uint8Array): Promise
 
 const CN_NUM: Record<string, number> = { 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 }
 
-/** 「用途」文字 → { purpose, round }；认不出返回 null。 */
-export function parsePurpose(text: string): { purpose: Purpose; round: number | null } | null {
+type ParsedPurpose = { purpose: Purpose; tag: ExampleTag | null; round: number | null }
+const ex = (tag: ExampleTag, round: number | null = null): ParsedPurpose => ({ purpose: 'example', tag, round })
+
+/** 「用途」文字 → { purpose, tag, round }；开场白、产品图片以外的都是范例（带用途标签）。认不出返回 null。 */
+export function parsePurpose(text: string): ParsedPurpose | null {
   const t = text.trim().toLowerCase()
   if (!t) return null
   const n = /第\s*([2-9二三四五六七八九])\s*轮/.exec(t) ?? /round\s*([2-9])/.exec(t)
   if (n || /跟进|follow/.test(t)) {
     const v = n ? (CN_NUM[n[1]!] ?? Number(n[1])) : 2
-    return { purpose: 'followup', round: Math.min(MAX_ROUND, Math.max(2, v)) }
+    return ex('followup', Math.min(MAX_ROUND, Math.max(2, v)))
   }
-  if (/开场|打招呼|开发信|首次|opener|greeting/.test(t)) return { purpose: 'opener', round: null }
-  if (/验证视频|verification/.test(t)) return { purpose: 'ask_video', round: null }
-  if (/索取资料|资料|主页|profile/.test(t)) return { purpose: 'ask_info', round: null }
-  if (/填表|表单|form/.test(t)) return { purpose: 'form_link', round: null }
-  if (/产品图|图片|photo|image/.test(t)) return { purpose: 'product_images', round: null }
-  if (/再次联系|再联系|recontact/.test(t)) return { purpose: 'recontact', round: null }
-  if (/停留|超时|催|nudge/.test(t)) return { purpose: 'nudge', round: null }
+  if (/开场|打招呼|开发信|首次|opener|greeting/.test(t)) return { purpose: 'opener', tag: null, round: null }
+  if (/产品图|图片|photo|image/.test(t)) return { purpose: 'product_images', tag: null, round: null }
+  if (/验证视频|verification/.test(t)) return ex('ask_video')
+  if (/索取资料|资料|主页|profile/.test(t)) return ex('ask_info')
+  if (/填表|表单|form/.test(t)) return ex('form_link')
+  if (/再次联系|再联系|recontact/.test(t)) return ex('recontact')
+  if (/阶段通知|通知|notice/.test(t)) return ex('stage_notice')
+  if (/停留|超时|催|nudge/.test(t)) return ex('nudge')
+  if (/回复|reply|范例|example/.test(t)) return ex('reply')
   return null
 }
 
@@ -83,7 +90,8 @@ function newItem(fields: Partial<ImportedTemplate>, category: string): ImportedT
   const base: ImportedTemplate = {
     category,
     name: '',
-    purpose: guess?.purpose ?? 'nudge',
+    purpose: guess?.purpose ?? 'example',
+    tag: guess ? guess.tag : 'nudge',
     round: guess?.round ?? null,
     stages: [],
     brands: [],
@@ -91,7 +99,7 @@ function newItem(fields: Partial<ImportedTemplate>, category: string): ImportedT
     note: '',
     images: [],
     enabled: guess !== null,
-    warnings: guess ? [] : ['认不出用途，默认为「停留提醒」并停用，请在预览里修改']
+    warnings: guess ? [] : ['认不出用途，默认为「停留提醒」范例并停用，请在预览里修改']
   }
   return { ...base, ...fields }
 }
@@ -110,10 +118,10 @@ function applyAttr(item: ImportedTemplate, line: string, stages: readonly string
     } else if (key === 'purpose') {
       const p = parsePurpose(value)
       item.warnings = item.warnings.filter((w) => !w.startsWith('认不出用途'))
-      if (p) Object.assign(item, { purpose: p.purpose, round: p.round, enabled: true })
+      if (p) Object.assign(item, { purpose: p.purpose, tag: p.tag, round: p.round, enabled: true })
       else {
-        Object.assign(item, { purpose: 'nudge', round: null, enabled: false })
-        item.warnings.push(`不支持的用途「${value}」，已设为停留提醒并停用`)
+        Object.assign(item, { purpose: 'example', tag: 'nudge', round: null, enabled: false })
+        item.warnings.push(`不支持的用途「${value}」，已设为停留提醒范例并停用`)
       }
     } else if (key === 'brands') item.brands = splitList(value)
     else item.note = [item.note, `${m[1]}：${value}`].filter(Boolean).join('\n')

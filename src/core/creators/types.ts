@@ -66,6 +66,11 @@ export interface Creator {
   amazonUrl: string | null
   /** 合作政策（我填的一段文字） */
   policy: string | null
+  /** 合作政策里我标了「可以告诉达人」的部分（AI 只能看到这部分） */
+  policyShare: string | null
+  /** TK 账号 / 亚马逊主页是 AI 提取的，待我确认 */
+  tkAccountAi: boolean
+  amazonUrlAi: boolean
   /** 合作清单：亚马逊主页 + TK 账号 */
   profileStatus: ReceiveStatus
   profileNote: string | null
@@ -120,6 +125,9 @@ export interface CreatorRow {
   source: string | null
   amazon_url: string | null
   policy: string | null
+  policy_share: string | null
+  tk_account_ai: number
+  amazon_url_ai: number
   profile_status: ReceiveStatus
   profile_note: string | null
   profile_at: number | null
@@ -167,6 +175,9 @@ export const toCreator = (r: CreatorRow): Creator => ({
   source: r.source,
   amazonUrl: r.amazon_url,
   policy: r.policy,
+  policyShare: r.policy_share,
+  tkAccountAi: r.tk_account_ai === 1,
+  amazonUrlAi: r.amazon_url_ai === 1,
   profileStatus: r.profile_status,
   profileNote: r.profile_note,
   profileAt: r.profile_at,
@@ -217,6 +228,9 @@ export const creatorPatchSchema = z
     source: text(20),
     amazonUrl: text(1000),
     policy: text(5000),
+    policyShare: text(5000),
+    tkAccountAi: z.boolean(),
+    amazonUrlAi: z.boolean(),
     profileStatus: z.enum(RECEIVE_STATUSES),
     profileNote: text(1000),
     profileAt: ms,
@@ -270,6 +284,9 @@ export const PATCH_COLUMNS: Record<keyof CreatorPatch, string> = {
   source: 'source',
   amazonUrl: 'amazon_url',
   policy: 'policy',
+  policyShare: 'policy_share',
+  tkAccountAi: 'tk_account_ai',
+  amazonUrlAi: 'amazon_url_ai',
   profileStatus: 'profile_status',
   profileNote: 'profile_note',
   profileAt: 'profile_at',
@@ -292,7 +309,7 @@ export const PATCH_COLUMNS: Record<keyof CreatorPatch, string> = {
 }
 
 /** 存成 0 / 1 的字段 */
-export const BOOLEAN_FIELDS: ReadonlySet<keyof CreatorPatch> = new Set(['blacklisted', 'fromHistory', 'scammer'])
+export const BOOLEAN_FIELDS: ReadonlySet<keyof CreatorPatch> = new Set(['blacklisted', 'fromHistory', 'scammer', 'tkAccountAi', 'amazonUrlAi'])
 
 export const creatorFilterSchema = z
   .object({

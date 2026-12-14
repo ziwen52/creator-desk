@@ -14,7 +14,7 @@ import type { Creator } from '../creators'
 import { lastIncomingAt } from '../messages'
 import { tasksByKeyPrefix } from '../outbox'
 import { isStopped } from '../safety'
-import { purposeName, type Purpose } from '../templates'
+import { purposeName, type ExampleTag } from '../templates'
 import { availableTemplate, type FlowContext } from './context'
 import { rulesFor, type FlowRule, type Trigger } from './rules'
 import { isAwaitingReview, ITEM_LABELS, itemState, missingFromCreator, RECEIVED_ITEMS, type ReceivedItem } from './checklist'
@@ -32,7 +32,7 @@ export interface NextStep {
   /** 合作准备中的停留提醒：还缺哪几项（任务里记下，留给 M4 传给 AI） */
   missing?: ReceivedItem[]
   /** 实际要用的话术用途（规则没指定时按缺项选出） */
-  purpose?: Purpose
+  purpose?: ExampleTag
 }
 
 export interface PlanStep {
@@ -79,8 +79,8 @@ export const visitStart = (c: Creator): number => Math.max(c.stageUpdatedAt ?? c
 type ChainResult = { next: NextStep; blockers: string[] } | { note: string }
 
 /** 缺项 → 话术用途（按清单顺序，挑第一个有可用话术的） */
-const ITEM_PURPOSE: Record<ReceivedItem, Purpose> = { profile: 'ask_info', video: 'ask_video', form: 'form_link' }
-function prepPurpose(ctx: FlowContext, c: Creator, missing: ReceivedItem[]): Purpose | null {
+const ITEM_PURPOSE: Record<ReceivedItem, ExampleTag> = { profile: 'ask_info', video: 'ask_video', form: 'form_link' }
+function prepPurpose(ctx: FlowContext, c: Creator, missing: ReceivedItem[]): ExampleTag | null {
   for (const i of missing) if (availableTemplate(ctx, c, ITEM_PURPOSE[i])) return ITEM_PURPOSE[i]
   return null
 }
@@ -123,6 +123,15 @@ function chain(ctx: FlowContext, c: Creator, trigger: Trigger, rules: FlowRule[]
         prevDone = same.updatedAt
         continue
       }
+    }
+    if (r.action === 'send' && ctx.ai) {
+      // AI 接手的这一轮：等 AI / 等我处理草稿 = 等待中；草稿丢弃、作废、调用失败 = 跳过这一轮
+      const st = ctx.ai.stepState(key)
+      if (st?.state === 'closed') {
+        prevDone = st.at
+        continue
+      }
+      if (st?.state === 'pending') return { next: { rule: r, key, at: base + r.waitMinutes * 60_000, label: stepLabel(r, c.stage, item), queued: true }, blockers: [] }
     }
     const next: NextStep = { rule: r, key, at: base + r.waitMinutes * 60_000, label: stepLabel(r, c.stage, item), queued: false }
     const blockers: string[] = []

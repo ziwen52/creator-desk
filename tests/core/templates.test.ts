@@ -90,11 +90,11 @@ describe('话术库', () => {
   it('编号 T1、T2……编辑不改编号，删除后不复用', () => {
     const { db, clock } = setup()
     const a = saveTemplate(db, clock, null, { name: '开场 A', purpose: 'opener', body: 'Hi {客户名}' })
-    const b = saveTemplate(db, clock, null, { name: '跟进', purpose: 'followup', round: 3, body: 'Hello again' })
+    const b = saveTemplate(db, clock, null, { name: '跟进', purpose: 'example', tag: 'followup', round: 3, body: 'Hello again' })
     expect([a.code, b.code, b.round]).toEqual(['T1', 'T2', 3])
     expect(saveTemplate(db, clock, a.id, { name: '开场 A2', purpose: 'opener', body: 'Hey' }).code).toBe('T1')
     deleteTemplate(db, b.id)
-    expect(saveTemplate(db, clock, null, { name: 'c', purpose: 'nudge', body: 'c', round: 5 })).toMatchObject({ code: 'T3', round: null })
+    expect(saveTemplate(db, clock, null, { name: 'c', purpose: 'example', tag: 'nudge', body: 'c', round: 5 })).toMatchObject({ code: 'T3', round: null })
     expect(listTemplates(db)).toHaveLength(2)
   })
 
@@ -104,6 +104,7 @@ describe('话术库', () => {
       code: `T${id}`,
       name: '',
       purpose: 'opener',
+      tag: null,
       round: null,
       stages: [],
       brands: [],
@@ -114,7 +115,7 @@ describe('话术库', () => {
       updatedAt: 0,
       ...over
     })
-    const list = [t(1, {}), t(2, { brands: ['示例品牌'] }), t(3, { enabled: false, brands: ['示例品牌'] }), t(4, { purpose: 'followup', round: 2 })]
+    const list = [t(1, {}), t(2, { brands: ['示例品牌'] }), t(3, { enabled: false, brands: ['示例品牌'] }), t(4, { purpose: 'example', tag: 'followup', round: 2 })]
     expect(pickTemplate(list, 'opener', { stage: '未联系', brand: '示例品牌' })?.id).toBe(2)
     expect(pickTemplate(list, 'opener', { stage: '未联系', brand: '别的' })?.id).toBe(1)
     expect(pickTemplate([t(1, { stages: ['有意向'] })], 'opener', { stage: '未联系', brand: null })).toBeNull()
@@ -134,11 +135,13 @@ describe('话术库', () => {
 
 describe('按格式导入话术', () => {
   it('用途文字', () => {
-    expect(parsePurpose('开场白')).toEqual({ purpose: 'opener', round: null })
-    expect(parsePurpose('第三轮跟进')).toEqual({ purpose: 'followup', round: 3 })
-    expect(parsePurpose('Round 4')).toEqual({ purpose: 'followup', round: 4 })
-    expect(parsePurpose('停留提醒')).toEqual({ purpose: 'nudge', round: null })
-    expect(parsePurpose('自动回复')).toBeNull()
+    expect(parsePurpose('开场白')).toEqual({ purpose: 'opener', tag: null, round: null })
+    expect(parsePurpose('产品图片')).toEqual({ purpose: 'product_images', tag: null, round: null })
+    expect(parsePurpose('第三轮跟进')).toEqual({ purpose: 'example', tag: 'followup', round: 3 })
+    expect(parsePurpose('Round 4')).toEqual({ purpose: 'example', tag: 'followup', round: 4 })
+    expect(parsePurpose('停留提醒')).toEqual({ purpose: 'example', tag: 'nudge', round: null })
+    expect(parsePurpose('阶段通知')).toEqual({ purpose: 'example', tag: 'stage_notice', round: null })
+    expect(parsePurpose('随便写写')).toBeNull()
   })
 
   it('推荐格式（Markdown）：二级标题 + 属性行 + 正文 + 图片', () => {
@@ -168,7 +171,7 @@ describe('按格式导入话术', () => {
       enabled: true
     })
     expect(items[0]!.warnings).toEqual(['不认识的阶段：不存在'])
-    expect(items[1]).toMatchObject({ purpose: 'followup', round: 2, body: 'Just checking in.' })
+    expect(items[1]).toMatchObject({ purpose: 'example', tag: 'followup', round: 2, body: 'Just checking in.' })
   })
 
   it('兼容格式（mammoth 生成的 HTML）：加粗分类 + 两列表格', () => {
@@ -183,7 +186,7 @@ describe('按格式导入话术', () => {
     expect(items.map((i) => [i.name, i.purpose, i.body, i.note, i.images.length, i.enabled])).toEqual([
       ['开场白-1', 'opener', 'Hi there & welcome\nLine 2', '你好', 0, true],
       ['开场白-2', 'opener', 'See pic', '', 1, true],
-      ['未知用途', 'nudge', 'Body', '', 0, false]
+      ['未知用途', 'example', 'Body', '', 0, false]
     ])
   })
 

@@ -4,7 +4,7 @@
  */
 import { getCreator, getCreatorByPhone, listCreators, type Creator } from '../creators'
 import { enqueue, getOutboxSettings, type OutboxTask } from '../outbox'
-import { PURPOSE_LABELS } from '../templates'
+import { TAG_LABELS } from '../templates'
 import { alert, availableTemplate, changed, renderFor, who, type FlowContext } from './context'
 import { checkTakeover, creatorKey, handleIncoming, type IncomingMessage } from './inbound'
 import { resolvePendingPhone } from './resolve'
@@ -24,6 +24,8 @@ export interface TickSummary {
   reminded: number
   /** 到时间但没有可用话术 */
   noTemplate: number
+  /** 交给 AI 写的 */
+  ai: number
 }
 
 function execute(ctx: FlowContext, c: Creator, step: NextStep, summary: TickSummary): void {
@@ -33,6 +35,13 @@ function execute(ctx: FlowContext, c: Creator, step: NextStep, summary: TickSumm
     if (alert(ctx, { key: step.key, creatorId: c.id, kind, title: `${who(c)}：${step.label}`, body: '只提醒你，不会给达人发消息。' })) summary.reminded++
     return
   }
+  if (ctx.ai) {
+    const kind = r.trigger === 'recontact_due' ? 'recontact' : 'followup'
+    if (ctx.ai.scheduled(c, { key: step.key, kind, round: r.round, label: step.label, missing: step.missing ?? null })) {
+      summary.ai++
+      return
+    }
+  }
   const purpose = step.purpose ?? r.purpose
   const t = purpose ? availableTemplate(ctx, c, purpose, r.round, ctx.random) : null
   if (!t) {
@@ -41,7 +50,7 @@ function execute(ctx: FlowContext, c: Creator, step: NextStep, summary: TickSumm
       key: `notpl:${step.key}`,
       creatorId: c.id,
       kind: 'no_template',
-      title: `没有可用的「${purpose ? PURPOSE_LABELS[purpose] : '索取资料 / 索取验证视频 / 发送填表链接'}」话术`,
+      title: `没有可用的「${purpose ? TAG_LABELS[purpose] : '索取资料 / 索取验证视频 / 发送填表链接'}」话术`,
       body: `${who(c)} 到了「${step.label}」的时间，但没有可用话术（可能都发给过 TA 了），没有发送。`
     })
     return
@@ -62,7 +71,7 @@ function execute(ctx: FlowContext, c: Creator, step: NextStep, summary: TickSumm
 }
 
 /** 重新计算一位达人；到时间的步骤立即执行（加发件箱任务或提醒我）。 */
-export function evaluateCreator(ctx: FlowContext, c: Creator, summary: TickSummary = { checked: 0, queued: 0, reminded: 0, noTemplate: 0 }): TickSummary {
+export function evaluateCreator(ctx: FlowContext, c: Creator, summary: TickSummary = { checked: 0, queued: 0, reminded: 0, noTemplate: 0, ai: 0 }): TickSummary {
   summary.checked++
   const now = ctx.clock.now()
   for (const { next: step, blockers } of planFor(ctx, c, now).steps) {
@@ -76,12 +85,12 @@ export function evaluateCreator(ctx: FlowContext, c: Creator, summary: TickSumma
 
 /** 定时检查所有达人 */
 export function tick(ctx: FlowContext): TickSummary {
-  const summary: TickSummary = { checked: 0, queued: 0, reminded: 0, noTemplate: 0 }
+  const summary: TickSummary = { checked: 0, queued: 0, reminded: 0, noTemplate: 0, ai: 0 }
   for (const c of listCreators(ctx.db)) {
     if (c.fromHistory || c.blacklisted || isEndStage(c.stage)) continue
     evaluateCreator(ctx, c, summary)
   }
-  if (summary.queued + summary.reminded + summary.noTemplate > 0) changed(ctx)
+  if (summary.queued + summary.reminded + summary.noTemplate + summary.ai > 0) changed(ctx)
   return summary
 }
 

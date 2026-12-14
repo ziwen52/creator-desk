@@ -19,6 +19,7 @@ export function importTemplates(db: Db, clock: Clock, imagesDir: string, items: 
       saveTemplate(db, clock, null, {
         name: it.name || '导入的话术',
         purpose: it.purpose,
+        tag: it.tag,
         round: it.round,
         stages: it.stages,
         brands: it.brands,

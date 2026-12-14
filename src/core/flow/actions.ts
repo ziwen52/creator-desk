@@ -124,23 +124,26 @@ export function unignorePhone(ctx: FlowContext, phone: string): boolean {
   return ok
 }
 
-/** 发产品图：从「产品图片」用途的话术里选一条（文字 + 图片），走发件箱。同一条话术不重复发给同一位达人。 */
-export function sendProductImages(ctx: FlowContext, id: number, templateId: number): { queued: boolean } {
+/**
+ * 发产品图：从「产品图片」素材里选一条（文字 + 图片），走发件箱。同一条素材不重复发给同一位达人。
+ * source = 'AI'：AI 判断要发图（编号不是「我明确点了发送」，人工接管、历史数据照常拦住）。
+ */
+export function sendProductImages(ctx: FlowContext, id: number, templateId: number, source: '手动' | 'AI' = '手动'): { queued: boolean } {
   const c = mustGetCreator(ctx, id)
   if (c.blacklisted) throw new FlowError('达人在黑名单里，不能发送')
   if (!beforeExplain(c.stage)) throw new FlowError(`「${c.stage}」不能发产品图（只在产品讲解之前）`)
   const t = getTemplate(ctx.db, templateId)
-  if (!t || t.purpose !== 'product_images' || !t.enabled) throw new FlowError('请选择一条启用的「产品图片」话术')
-  if (templatesSentTo(ctx.db, c.id).has(t.id)) throw new FlowError('这条产品图片话术已经发给过这位达人')
+  if (!t || t.purpose !== 'product_images' || !t.enabled) throw new FlowError('请选择一条启用的「产品图片」素材')
+  if (templatesSentTo(ctx.db, c.id).has(t.id)) throw new FlowError('这条产品图片素材已经发给过这位达人')
   const task = enqueue(ctx.db, ctx.clock, {
-    key: `product:${c.id}:${t.id}`,
+    key: `${source === 'AI' ? 'aiimg' : 'product'}:${c.id}:${t.id}`,
     creatorId: c.id,
     phone: c.phone,
     scheduledAt: ctx.clock.now(),
     body: renderFor(ctx, c, t),
     images: t.images,
     templateId: t.id,
-    source: '产品图片',
+    source: source === 'AI' ? 'AI' : '产品图片',
     mode: getOutboxSettings(ctx.db).defaultMode
   })
   changed(ctx)

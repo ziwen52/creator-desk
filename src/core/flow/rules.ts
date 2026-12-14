@@ -7,7 +7,7 @@ import { z } from 'zod'
 import type { Clock } from '../clock'
 import { STAGES } from '../creators'
 import { getSetting, setSetting, type Db } from '../db'
-import { PURPOSES, type Purpose } from '../templates'
+import { EXAMPLE_TAGS, type ExampleTag } from '../templates'
 import { FlowError, isManualStage, PREP_STAGE } from './stages'
 
 export const TRIGGERS = ['no_reply', 'stay', 'recontact_due', 'review_due'] as const
@@ -20,7 +20,7 @@ export const TRIGGER_LABELS: Record<Trigger, string> = {
 }
 export const ACTIONS = ['send', 'remind_me'] as const
 export type RuleAction = (typeof ACTIONS)[number]
-export const ACTION_LABELS: Record<RuleAction, string> = { send: '给达人发话术', remind_me: '只提醒我' }
+export const ACTION_LABELS: Record<RuleAction, string> = { send: '给达人发消息', remind_me: '只提醒我' }
 
 export interface FlowRule {
   id: number
@@ -32,7 +32,7 @@ export interface FlowRule {
   waitMinutes: number
   round: number
   action: RuleAction
-  purpose: Purpose | null
+  purpose: ExampleTag | null
   enabled: boolean
 }
 
@@ -44,7 +44,7 @@ export const ruleInputSchema = z
     waitMinutes: z.number().int().min(0).max(60 * 24 * 365),
     round: z.number().int().min(1).max(20),
     action: z.enum(ACTIONS),
-    purpose: z.enum(PURPOSES).nullable(),
+    purpose: z.enum(EXAMPLE_TAGS).nullable(),
     enabled: z.boolean()
   })
   .strict()
@@ -52,7 +52,7 @@ export type RuleInput = z.infer<typeof ruleInputSchema>
 
 const H = 60
 const D = 24 * H
-const send = (stage: string, trigger: Trigger, waitMinutes: number, round: number, purpose: Purpose | null): RuleInput =>
+const send = (stage: string, trigger: Trigger, waitMinutes: number, round: number, purpose: ExampleTag | null): RuleInput =>
   ({ coopType: null, stage, trigger, waitMinutes, round, action: 'send', purpose, enabled: true }) as RuleInput
 const remind = (stage: string, waitMinutes: number): RuleInput =>
   ({ coopType: null, stage, trigger: 'stay', waitMinutes, round: 1, action: 'remind_me', purpose: null, enabled: true }) as RuleInput
@@ -79,7 +79,7 @@ interface RuleRow {
   wait_minutes: number
   round: number
   action: RuleAction
-  purpose: Purpose | null
+  purpose: ExampleTag | null
   enabled: number
 }
 
@@ -141,7 +141,6 @@ export function ruleProblems(r: RuleInput, others: readonly FlowRule[]): string[
   if (r.action === 'send') {
     if (!r.purpose && r.stage !== PREP_STAGE) p.push('「给达人发话术」要选用哪类话术（只有「合作准备中」可以选「按缺项选话术」）')
     if (isManualStage(r.stage)) p.push(`「${r.stage}」全程人工，只能「只提醒我」`)
-    if (r.purpose === 'opener') p.push('开场白在「达人」页手动发送，规则里不能用')
   }
   if (r.trigger === 'recontact_due' && r.stage !== '暂不感兴趣') p.push('「到了再联系日期」只用于「暂不感兴趣」阶段')
   if (r.trigger === 'review_due' && (r.stage !== PREP_STAGE || r.action !== 'remind_me')) p.push('「清单项待审核」只用于「合作准备中」，而且只能「只提醒我」')

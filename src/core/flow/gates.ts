@@ -6,6 +6,7 @@ import type { Creator } from '../creators'
 import { changed, mustGetCreator, type FlowContext } from './context'
 import { FlowError, isEndStage, isStage, isTkVideo, PREP_STAGE } from './stages'
 import { addLog, resolveAlertsFor } from './store'
+import { notifyStage } from './notice'
 import { changeStage } from './transitions'
 
 function expectStage(c: Creator, ...stages: string[]): void {
@@ -29,7 +30,9 @@ export function advance(ctx: FlowContext, id: number): Creator {
   const c = mustGetCreator(ctx, id)
   const to = ADVANCE[c.stage]
   if (!to) throw new FlowError(`「${c.stage}」没有手动的下一步`)
-  return changeStage(ctx, c, to, { reason: '我手动推进', auto: false })
+  const updated = changeStage(ctx, c, to, { reason: '我手动推进', auto: false })
+  notifyStage(ctx, updated, `我把阶段推进到「${to}」`)
+  return updated
 }
 export const advanceTarget = (stage: string): string | null => ADVANCE[stage] ?? null
 
@@ -39,14 +42,18 @@ export function orderPlaced(ctx: FlowContext, id: number, orderNo: string, eta: 
   expectStage(c, '待下单')
   if (!clean(orderNo)) throw new FlowError('请填写我方订单号')
   if (eta !== null && !/^\d{4}-\d{2}-\d{2}$/.test(eta)) throw new FlowError('预计送达日期格式应为 YYYY-MM-DD')
-  return changeStage(ctx, c, '已寄样', { reason: '我填写了订单号，已下单', auto: false, patch: { orderNo: clean(orderNo), eta } })
+  const updated = changeStage(ctx, c, '已寄样', { reason: '我填写了订单号，已下单', auto: false, patch: { orderNo: clean(orderNo), eta } })
+  notifyStage(ctx, updated, '样品已经下单寄出', eta ? `预计送达日期：${eta}` : '')
+  return updated
 }
 
 /** 已寄样：我确认对方收到了 → 已收货（可撤销） */
 export function markReceived(ctx: FlowContext, id: number): Creator {
   const c = mustGetCreator(ctx, id)
   expectStage(c, '已寄样')
-  return changeStage(ctx, c, '已收货', { reason: '我标记了「已收货」', auto: false, undoable: true })
+  const updated = changeStage(ctx, c, '已收货', { reason: '我标记了「已收货」', auto: false, undoable: true })
+  notifyStage(ctx, updated, '我确认达人已经收到样品')
+  return updated
 }
 
 /** 已收货（TK 视频类型）：我看到视频发布后填链接点「视频已发布」→ 视频已发布（可撤销） */
@@ -55,7 +62,9 @@ export function markVideoPublished(ctx: FlowContext, id: number, url: string): C
   if (!isTkVideo(c.coopType)) throw new FlowError('「私下反馈」类型的达人请用「标为反馈」')
   expectStage(c, '已收货')
   const link = clean(url)
-  return changeStage(ctx, c, '视频已发布', { reason: '我标记了「视频已发布」', auto: false, undoable: true, patch: link ? { videoUrl: link } : {} })
+  const updated = changeStage(ctx, c, '视频已发布', { reason: '我标记了「视频已发布」', auto: false, undoable: true, patch: link ? { videoUrl: link } : {} })
+  notifyStage(ctx, updated, '我看到达人的视频已经发布')
+  return updated
 }
 
 /**

@@ -49,9 +49,10 @@ describe('合作清单：顺序不限，只由我通过', () => {
       const c = s.creator(`1555050${i}`, { stage: '合作准备中' })
       for (const item of order) finish(s, c.id, item)
       const after = s.get(c.id)
-      return { stage: after.stage, statuses: statuses(after), alerts: s.alertsFor(c.id).map((a) => a.kind), sent: s.sentTo(c.phone).length }
+      // AI 关闭、没有「阶段通知」范例：点通过后只提醒我（no_template），不发
+      return { stage: after.stage, statuses: statuses(after), alerts: [...new Set(s.alertsFor(c.id).map((a) => a.kind))].sort(), sent: s.sentTo(c.phone).length }
     })
-    expect(results[0]).toEqual({ stage: '合作准备中', statuses: ['通过', '已定', '通过', '通过'], alerts: ['ready'], sent: 0 })
+    expect(results[0]).toEqual({ stage: '合作准备中', statuses: ['通过', '已定', '通过', '通过'], alerts: ['no_template', 'ready'], sent: 0 })
     expect(results[1]).toEqual(results[0])
     expect(results[2]).toEqual(results[0])
   })
