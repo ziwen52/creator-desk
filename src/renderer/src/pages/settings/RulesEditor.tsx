@@ -59,8 +59,8 @@ function RuleRow(props: { rule: FlowRuleView | null; meta: Meta; onSaved: () => 
       </td>
       <td>
         {r.action === 'send' && (
-          <select value={r.purpose ?? ''} onChange={(e) => set('purpose', e.target.value || null)} aria-label="话术用途">
-            <option value="">{r.stage === '合作准备中' ? '按缺项选话术' : '选择'}</option>
+          <select value={r.purpose ?? ''} onChange={(e) => set('purpose', e.target.value || null)} aria-label="范例用途">
+            <option value="">{r.stage === '合作准备中' ? '按缺项选范例' : '选择'}</option>
             {props.meta.purposes.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
           </select>
         )}
@@ -92,7 +92,7 @@ export function RulesEditor(props: { view: FlowSettingsView; onChanged: () => vo
       <div className="table-wrap preview">
         <table className="grid">
           <thead>
-            <tr><th>启用</th><th>合作类型</th><th>阶段</th><th>触发条件</th><th>等待时间</th><th>第几次</th><th>动作</th><th>话术用途</th><th /></tr>
+            <tr><th>启用</th><th>合作类型</th><th>阶段</th><th>触发条件</th><th>等待时间</th><th>第几次</th><th>动作</th><th>范例用途</th><th /></tr>
           </thead>
           <tbody>
             {props.view.rules.map((r) => <RuleRow key={`${r.id}-${JSON.stringify(r)}`} rule={r} meta={props.view.meta} onSaved={props.onChanged} />)}

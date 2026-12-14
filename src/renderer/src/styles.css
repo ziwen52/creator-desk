@@ -155,7 +155,7 @@ ul.compact { margin: 0; padding-left: 20px; font-size: 13px; max-height: 240px; 
 .field input:disabled { background: #f0f0f1; color: #a7aaad; cursor: not-allowed; }
 
 /* ---------- M3：流程 ---------- */
-.pending { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.pending { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 .pending section { border: 1px solid #dcdcde; background: #fff; border-radius: 6px; padding: 8px 12px; min-width: 0; }
 .pending h3 { font-size: 14px; margin: 0 0 6px; }
 .pending ul.compact { max-height: 140px; }
@@ -191,3 +191,15 @@ ul.compact { margin: 0; padding-left: 20px; font-size: 13px; max-height: 240px; 
 .checklist > li + li {
   margin-top: 8px;
 }
+
+/* M4 AI */
+.ai-panel { border-top: 1px solid #dcdcde; padding: 8px 0; display: flex; flex-direction: column; gap: 8px; }
+.ai-draft { border: 1px solid #c9d7f0; background: #f5f8ff; border-radius: 6px; padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; }
+.ai-draft.shadow { border-style: dashed; background: #fafafa; }
+.ai-draft textarea { width: 100%; }
+.ai-draft-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.prompt-preview { max-height: 360px; overflow: auto; white-space: pre-wrap; background: #f6f6f7; border: 1px solid #dcdcde; border-radius: 4px; padding: 8px; font-size: 12px; }
+.prompt-preview.small { max-height: 120px; }
+.tier-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 16px; margin: 6px 0; }
+.ai-try { border: 1px solid #dcdcde; border-radius: 4px; padding: 6px 10px; background: #fff; }
+.ai-mark { font-size: 11px; color: #8a5a00; margin-left: 4px; }

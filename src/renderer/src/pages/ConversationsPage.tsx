@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { CatchUpView, ConversationView, CreatorsMeta, CreatorView, MessageSourceName, MessageView } from '../../../preload/api'
+import { AiDraftPanel } from './conversations/AiDraftPanel'
 import { LinkedText } from './conversations/LinkedText'
 import { PendingPanel } from './conversations/PendingPanel'
 import { TemplateSendButton } from './conversations/TemplateSendButton'
@@ -151,6 +152,7 @@ export function ConversationsPage(): React.JSX.Element {
                   </li>
                 ))}
               </ol>
+              {creator && <AiDraftPanel creatorId={creator.id} />}
             </>
           )}
         </section>

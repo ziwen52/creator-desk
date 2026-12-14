@@ -25,6 +25,11 @@ export interface CreatorView {
   source: string | null
   amazonUrl: string | null
   policy: string | null
+  /** 合作政策里「可以告诉达人」的部分（AI 只看得到这部分） */
+  policyShare: string | null
+  /** TK 账号 / 亚马逊主页是 AI 提取的，待我确认 */
+  tkAccountAi: boolean
+  amazonUrlAi: boolean
   /** 合作清单：亚马逊主页 + TK 账号（未收到 / 待审核 / 通过 / 跳过） */
   profileStatus: string
   profileNote: string | null
@@ -128,7 +133,9 @@ export interface OpenerResultView {
   skipped: { creatorId: number; phone: string | null; reason: string }[]
 }
 
-export type PurposeName = 'opener' | 'followup' | 'nudge' | 'ask_info' | 'ask_video' | 'form_link' | 'product_images' | 'recontact'
+/** 素材库用途：开场白 / 产品图片 / 范例（范例带用途标签） */
+export type PurposeName = 'opener' | 'product_images' | 'example'
+export type ExampleTagName = 'reply' | 'followup' | 'nudge' | 'ask_info' | 'ask_video' | 'form_link' | 'stage_notice' | 'recontact'
 
 export interface BrandView {
   id: number
@@ -150,6 +157,7 @@ export interface TemplateView {
   code: string
   name: string
   purpose: PurposeName
+  tag: ExampleTagName | null
   round: number | null
   stages: string[]
   brands: string[]
@@ -165,6 +173,7 @@ export interface ImportedTemplateView {
   category: string
   name: string
   purpose: PurposeName
+  tag: ExampleTagName | null
   round: number | null
   stages: string[]
   brands: string[]

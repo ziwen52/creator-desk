@@ -10,7 +10,7 @@ import { WhyPanel } from './WhyPanel'
 
 const STAGES_BEFORE_EXPLAIN = ['未联系', '已建联', '已回复', '有意向', '合作准备中']
 
-/** 产品讲解之前：从「产品图片」话术里选一条，走发件箱发送 */
+/** 产品讲解之前：从「产品图片」素材里选一条，走发件箱发送 */
 export function ProductImagesButton(props: { creator: CreatorView; run: ReturnType<typeof useFlowAction>['run']; busy: boolean }): React.JSX.Element | null {
   const [list, setList] = useState<TemplateView[]>([])
   const [pick, setPick] = useState<number | ''>('')
@@ -20,8 +20,8 @@ export function ProductImagesButton(props: { creator: CreatorView; run: ReturnTy
   if (!STAGES_BEFORE_EXPLAIN.includes(props.creator.stage) || props.creator.blacklisted) return null
   return (
     <span className="inline">
-      <select value={pick} onChange={(e) => setPick(e.target.value ? Number(e.target.value) : '')} aria-label="选择产品图片话术">
-        <option value="">{list.length ? '选择产品图片话术' : '话术库里没有「产品图片」话术'}</option>
+      <select value={pick} onChange={(e) => setPick(e.target.value ? Number(e.target.value) : '')} aria-label="选择产品图片素材">
+        <option value="">{list.length ? '选择产品图片素材' : '素材库里没有「产品图片」素材'}</option>
         {list.map((t) => <option key={t.id} value={t.id}>{t.code} {t.name}</option>)}
       </select>
       <button type="button" className="button secondary" disabled={props.busy || pick === ''} onClick={() => pick !== '' && props.run({ kind: 'productImages', id: props.creator.id, templateId: pick })}>

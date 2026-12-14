@@ -88,6 +88,8 @@ export interface AiRunView {
   id: number
   creatorId: number
   creatorName: string | null
+  /** 打开对话用 */
+  creatorPhone: string | null
   trigger: AiTriggerName
   triggerLabel: string
   tier: TierName

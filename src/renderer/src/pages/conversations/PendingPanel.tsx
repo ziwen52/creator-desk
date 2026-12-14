@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { PendingView } from '../../../../preload/api'
+import type { AiRunView, PendingView } from '../../../../preload/api'
 import { fmtTime } from '../../ui'
 import { fmtDuration, phoneText } from '../creators/flow-ui'
 
 /** 对话页顶部：「达人有新回复」「等你审核」（按清单项）和未处理的通知（提醒等）。 */
 export function PendingPanel(props: { onOpen: (phone: string) => void }): React.JSX.Element {
   const [data, setData] = useState<PendingView | null>(null)
-  const reload = useCallback(() => void window.api.flow.pending().then(setData), [])
+  const [drafts, setDrafts] = useState<AiRunView[]>([])
+  const reload = useCallback(() => {
+    void window.api.flow.pending().then(setData)
+    void window.api.ai.drafts(null).then(setDrafts)
+  }, [])
   useEffect(() => {
     reload()
     const offs = [window.api.flow.onChanged(reload), window.api.messages.onChanged(reload), window.api.creators.onChanged(reload)]
@@ -38,6 +42,23 @@ export function PendingPanel(props: { onOpen: (phone: string) => void }): React.
               <button type="button" className="link-button" onClick={() => props.onOpen(r.phone)}>{r.name ?? phoneText(r.phone)}</button> ·{' '}
               <span className="tag tag-amber">{r.label}{r.status}</span>{' '}
               <span className="muted">已等 {fmtDuration(r.waitingMs)}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section>
+        <h3>AI 草稿（{drafts.length}）</h3>
+        <ul className="compact">
+          {drafts.length === 0 && <li className="muted">没有</li>}
+          {drafts.map((d) => (
+            <li key={d.id}>
+              {d.creatorPhone ? (
+                <button type="button" className="link-button" onClick={() => props.onOpen(d.creatorPhone!)}>{d.creatorName ?? phoneText(d.creatorPhone)}</button>
+              ) : (
+                <span>{d.creatorName ?? `达人 #${d.creatorId}`}</span>
+              )}{' '}
+              <span className="tag">{d.triggerLabel}</span> {d.blocked.length > 0 && <span className="tag tag-amber">被拦下</span>}{' '}
+              <span className="muted">{fmtTime(d.createdAt)} {(d.draftText ?? '').slice(0, 40)}</span>
             </li>
           ))}
         </ul>

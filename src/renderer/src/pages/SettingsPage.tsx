@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { AppInfo } from '../../../preload/api'
 import { SelfCheckPanel } from './SelfCheckPanel'
+import { AiSettingsPanel } from './settings/AiSettingsPanel'
 import { FlowSettingsPanel } from './settings/FlowSettingsPanel'
 import { SendSettingsPanel } from './settings/SendSettingsPanel'
 
@@ -33,6 +34,7 @@ export function SettingsPage(): React.JSX.Element {
       </dl>
       <SendSettingsPanel />
       <FlowSettingsPanel />
+      <AiSettingsPanel />
       <SelfCheckPanel />
     </>
   )

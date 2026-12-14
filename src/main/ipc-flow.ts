@@ -48,7 +48,7 @@ import {
   unmarkScammer,
   type FlowContext
 } from '../core/flow'
-import { PURPOSE_LABELS, PURPOSES } from '../core/templates'
+import { EXAMPLE_TAGS, TAG_LABELS } from '../core/templates'
 import { IPC, type FlowSettingsView, type PendingView } from '../preload/api'
 
 const id = z.number().int().positive()
@@ -151,7 +151,7 @@ export function registerFlowIpc(ctx: FlowContext): void {
       stages: [...STAGES],
       coopTypes: [...COOP_TYPES],
       intents: [...INTENTS],
-      purposes: PURPOSES.filter((p) => p !== 'opener').map((value) => ({ value, label: PURPOSE_LABELS[value] })),
+      purposes: EXAMPLE_TAGS.map((value) => ({ value, label: TAG_LABELS[value] })),
       triggers: Object.entries(TRIGGER_LABELS).map(([value, label]) => ({ value: value as keyof typeof TRIGGER_LABELS, label })),
       actions: Object.entries(ACTION_LABELS).map(([value, label]) => ({ value: value as keyof typeof ACTION_LABELS, label }))
     }

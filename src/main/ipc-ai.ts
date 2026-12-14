@@ -79,10 +79,12 @@ export interface AiIpcDeps {
 function runView(db: Db, r: AiRun): AiRunView {
   const p = r.parsed ?? {}
   const str = (v: unknown): string | null => (typeof v === 'string' ? v : null)
+  const c = getCreator(db, r.creatorId)
   return {
     id: r.id,
     creatorId: r.creatorId,
-    creatorName: getCreator(db, r.creatorId)?.name ?? null,
+    creatorName: c?.name ?? null,
+    creatorPhone: c?.phone ?? null,
     trigger: r.trigger,
     triggerLabel: AI_TRIGGER_LABELS[r.trigger],
     tier: r.tier,

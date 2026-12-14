@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import type { ImportedTemplateView, PurposeName } from '../../../../preload/api'
+import type { ImportedTemplateView } from '../../../../preload/api'
 import { errorText, fileBytes, Modal } from '../../ui'
-import { PURPOSE_OPTIONS, purposeOptionText } from './TemplateEditor'
+import { optionOf, parseUse, PURPOSE_OPTIONS, purposeOptionText } from './TemplateEditor'
 
 
 /**
- * 从 .docx / .md / .txt 导入话术。推荐格式：每个二级标题是一条话术，下面以「阶段：」「用途：」「品牌：」开头的行是属性；
+ * 从 .docx / .md / .txt 导入素材。推荐格式：每个二级标题是一条素材，下面以「阶段：」「用途：」「品牌：」开头的行是属性；
  * 也兼容「加粗分类 + 两列表格」。预览里可以改名称、用途、取消勾选。
  */
 export function DocImportDialog(props: { stages: string[]; onClose: (msg?: string) => void }): React.JSX.Element {
@@ -21,7 +21,7 @@ export function DocImportDialog(props: { stages: string[]; onClose: (msg?: strin
       .then((bytes) => window.api.templates.importDoc(file.name, bytes))
       .then((r) => {
         setItems(r.items.map((it) => ({ ...it, pick: Boolean(it.body.trim()) })))
-        setInfo(`识别出 ${r.items.length} 条话术${r.ignored ? `，${r.ignored} 段文字没归到任何话术` : ''}`)
+        setInfo(`识别出 ${r.items.length} 条素材${r.ignored ? `，${r.ignored} 段文字没归到任何素材` : ''}`)
       })
       .catch((e: unknown) => setError(errorText(e)))
       .finally(() => setBusy(false))
@@ -37,7 +37,7 @@ export function DocImportDialog(props: { stages: string[]; onClose: (msg?: strin
     window.api.templates
       .importApply(chosen)
       .then((r) => {
-        if (r.failed.length === 0) return props.onClose(`已导入 ${r.imported} 条话术`)
+        if (r.failed.length === 0) return props.onClose(`已导入 ${r.imported} 条素材`)
         setError(`导入 ${r.imported} 条；${r.failed.length} 条没导入：${r.failed.map((f) => `「${f.name}」${f.reason}`).join('；')}`)
         setItems((list) => list && list.filter((it) => r.failed.some((f) => f.name === it.name)))
       })
@@ -46,10 +46,10 @@ export function DocImportDialog(props: { stages: string[]; onClose: (msg?: strin
   }
 
   return (
-    <Modal title="从文档导入话术" onClose={() => props.onClose()} wide>
+    <Modal title="从文档导入素材" onClose={() => props.onClose()} wide>
       <div className="stack">
         <p className="muted">
-          推荐格式：「## 话术名称」下面写「阶段：已建联」「用途：第 2 轮跟进」「品牌：xxx」，其余是正文，正文里的图片归到这条话术。可用阶段：{props.stages.join('、')}。飞书文档请先导出为 .docx。
+          推荐格式：「## 素材名称」下面写「阶段：已建联」「用途：范例 第 2 轮跟进」（开场白 / 产品图片 / 范例，范例写用途标签）「品牌：xxx」，其余是正文，正文里的图片归到这条素材。可用阶段：{props.stages.join('、')}。飞书文档请先导出为 .docx。
         </p>
         <input type="file" accept=".docx,.md,.markdown,.txt" disabled={busy} onChange={(e) => e.target.files?.[0] && read(e.target.files[0])} aria-label="选择文档" />
         {info && <p role="status">{info}</p>}
@@ -66,11 +66,8 @@ export function DocImportDialog(props: { stages: string[]; onClose: (msg?: strin
                     <td><input value={it.name} onChange={(e) => update(i, { name: e.target.value })} aria-label="名称" /></td>
                     <td>
                       <select
-                        value={it.purpose === 'followup' ? `followup:${it.round ?? 2}` : it.purpose}
-                        onChange={(e) => {
-                          const [p, r] = e.target.value.split(':')
-                          update(i, { purpose: p as PurposeName, round: r ? Number(r) : null, enabled: true })
-                        }}
+                        value={optionOf(it)}
+                        onChange={(e) => update(i, { ...parseUse(e.target.value), enabled: true })}
                         aria-label="用途"
                       >
                         {PURPOSE_OPTIONS.map((o) => <option key={o} value={o}>{purposeOptionText(o)}</option>)}
