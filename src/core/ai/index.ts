@@ -47,7 +47,7 @@ export {
   type AiSettings,
   type OptionalCheck
 } from './settings'
-export { deleteRunsFor, getRun, listRuns, openDrafts, type AiRun, type RunOutcome, type RunStatus } from './store'
+export { callsSince, deleteRunsFor, getRun, listRuns, openDrafts, type AiRun, type RunOutcome, type RunStatus } from './store'
 export { editRatio, SMALL_EDIT, similarity, validAmazonUrl, validTkAccount } from './text'
 export {
   ADAPTER_KINDS,

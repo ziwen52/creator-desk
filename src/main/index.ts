@@ -2,6 +2,9 @@ import { join } from 'node:path'
 import { app, BrowserWindow, session } from 'electron'
 import { systemClock } from '../core/clock'
 import { openDatabase, type Db } from '../core/db'
+import { getAiSettings, saveAiSettings } from '../core/ai'
+import { startAiRunner, type AiRunner } from './ai-runner'
+import { registerAiIpc } from './ipc-ai'
 import { startMessaging, type Messaging } from './messaging'
 import { startFlowRunner, type FlowRunner } from './flow-runner'
 import { registerCreatorsIpc } from './ipc-creators'
@@ -25,6 +28,7 @@ let db: Db | null = null
 let messaging: Messaging | null = null
 let runner: OutboxRunner | null = null
 let flow: FlowRunner | null = null
+let aiRunner: AiRunner | null = null
 let quitting = false
 
 if (!app.requestSingleInstanceLock()) {
@@ -53,8 +57,18 @@ function start(): void {
   // 流程引擎先建好：消息同步和发件箱都要把事件交给它
   const flowRunner = startFlowRunner({ db, clock: systemClock, push })
   flow = flowRunner
+  // AI 接在流程引擎上（AiHooks）：新消息先交给流程（建档、推进），再交给 AI
+  const ai = startAiRunner({ ctx: flowRunner.ctx, clock: systemClock })
+  aiRunner = ai
   messaging = startMessaging(db, systemClock, () => mainWindow, {
-    onStored: (msg, capturedBy) => flowRunner.engine.onStored(msg, capturedBy),
+    onStored: (msg, capturedBy) => {
+      flowRunner.engine.onStored(msg, capturedBy)
+      try {
+        ai.service.onIncoming(msg, capturedBy)
+      } catch (error) {
+        console.warn('[ai] 处理新消息出错：', error instanceof Error ? error.message : String(error))
+      }
+    },
     onPhoneResolved: (chatId, phone) => flowRunner.engine.onPhoneResolved(chatId, phone)
   })
   registerIpc({ db, clock: systemClock, connection: messaging.connection, messageSync: messaging.messageSync })
@@ -73,10 +87,11 @@ function start(): void {
     onStopChange: () => tray?.refresh(),
     onSent: (task) => flowRunner.engine.onSent(task)
   })
-  registerCreatorsIpc({ db, clock: systemClock, getWindow: () => mainWindow, changed, flow: flowRunner.ctx })
+  registerCreatorsIpc({ db, clock: systemClock, getWindow: () => mainWindow, changed, flow: flowRunner.ctx, forgetAi: (id) => ai.service.forget(id) })
   registerFlowIpc(flowRunner.ctx)
   registerOutboxIpc({ db, clock: systemClock, imagesDir, runner, changed })
   registerSettingsIpc({ db, clock: systemClock, runner, changed })
+  registerAiIpc({ db, clock: systemClock, ctx: flowRunner.ctx, ai, onEnabledChange: () => tray?.refresh() })
 
   mainWindow = createWindowWithTrayBehaviour()
   const r = runner
@@ -85,7 +100,16 @@ function start(): void {
     quit: quitApp,
     stop: () => r.stop('托盘急停'),
     resume: () => r.resume(),
-    isStopped: () => r.isStopped()
+    isStopped: () => r.isStopped(),
+    aiEnabled: () => (db ? getAiSettings(db).enabled : false),
+    toggleAi: () => {
+      if (!db) return
+      const on = !getAiSettings(db).enabled
+      saveAiSettings(db, systemClock, { enabled: on })
+      console.info(`[ai] 托盘：AI 总开关 → ${on ? '开' : '关'}`)
+      flowRunner.ctx.onChange?.()
+      push(IPC.evtFlowChanged, null)
+    }
   })
   initUpdater(db)
 }
@@ -134,6 +158,8 @@ app.on('will-quit', () => {
   tray = null
   runner?.dispose()
   runner = null
+  aiRunner?.dispose()
+  aiRunner = null
   flow?.dispose()
   flow = null
   messaging?.stop()

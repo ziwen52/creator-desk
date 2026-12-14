@@ -8,6 +8,9 @@ export interface TrayHandlers {
   stop: () => void
   resume: () => void
   isStopped: () => boolean
+  /** AI 总开关（关 = 回到 M3 的做法） */
+  aiEnabled: () => boolean
+  toggleAi: () => void
 }
 
 export interface AppTray {
@@ -27,6 +30,15 @@ export function createTray(handlers: TrayHandlers): AppTray {
         { label: '打开', click: handlers.open },
         { type: 'separator' },
         stopped ? { label: '恢复发送', click: handlers.resume } : { label: '急停（停止所有发送）', click: handlers.stop },
+        {
+          label: 'AI 回复',
+          type: 'checkbox',
+          checked: handlers.aiEnabled(),
+          click: () => {
+            handlers.toggleAi()
+            refresh()
+          }
+        },
         { type: 'separator' },
         { label: '退出', click: handlers.quit }
       ])

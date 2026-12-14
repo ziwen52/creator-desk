@@ -89,6 +89,25 @@ const api: CreatorDeskApi = {
     enroll: (ids) => ipcRenderer.invoke(IPC.flowEnroll, ids),
     onChanged: (cb) => listen<null>(IPC.evtFlowChanged, () => cb())
   },
+  ai: {
+    get: () => ipcRenderer.invoke(IPC.aiGet),
+    save: (patch) => ipcRenderer.invoke(IPC.aiSave, patch),
+    setEnabled: (on) => ipcRenderer.invoke(IPC.aiSetEnabled, on),
+    setKey: (slot, key) => ipcRenderer.invoke(IPC.aiSetKey, slot, key),
+    test: (slot, config) => ipcRenderer.invoke(IPC.aiTest, slot, config),
+    preview: (input) => ipcRenderer.invoke(IPC.aiPreview, input),
+    tryRules: (input) => ipcRenderer.invoke(IPC.aiTry, input),
+    drafts: (id) => ipcRenderer.invoke(IPC.aiDrafts, id),
+    runs: (id) => ipcRenderer.invoke(IPC.aiRuns, id),
+    run: (id) => ipcRenderer.invoke(IPC.aiRun, id),
+    sendDraft: (id, text) => ipcRenderer.invoke(IPC.aiDraftSend, id, text),
+    discardDraft: (id) => ipcRenderer.invoke(IPC.aiDraftDiscard, id),
+    adoption: (trigger, stage) => ipcRenderer.invoke(IPC.aiAdoption, trigger, stage)
+  },
+  links: {
+    get: () => ipcRenderer.invoke(IPC.linksGet),
+    save: (list) => ipcRenderer.invoke(IPC.linksSave, list)
+  },
   onNavigate: (cb) => listen<string>(IPC.evtNavigate, cb)
 }
 
