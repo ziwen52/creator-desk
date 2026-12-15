@@ -1,6 +1,6 @@
 import type { Clock } from '../clock'
 import { getSetting, setSetting, type Db } from '../db'
-import { brandProblems, complianceProblems } from './compliance'
+import { brandWarnings } from './compliance'
 import {
   brandInputSchema,
   templateInputSchema,
@@ -43,6 +43,7 @@ const toBrand = (r: BrandRow): Brand => ({
   facts: r.facts,
   links: r.links,
   images: json(r.images),
+  warnings: brandWarnings({ videoRequirements: r.video_requirements, disclosure: r.disclosure }),
   createdAt: r.created_at,
   updatedAt: r.updated_at
 })
@@ -56,11 +57,9 @@ export function getBrandByName(db: Db, name: string): Brand | null {
   return row ? toBrand(row) : null
 }
 
-/** 新增（id 为空）或修改品牌；违反合规底线时抛错。 */
+/** 新增（id 为空）或修改品牌。缺广告披露只在返回的 warnings 里提醒，不阻止保存。 */
 export function saveBrand(db: Db, clock: Clock, id: number | null, input: BrandInput): Brand {
   const b = brandInputSchema.parse(input)
-  const problems = brandProblems(b)
-  if (problems.length > 0) throw new Error(problems.join('；'))
   const now = clock.now()
   const values = [b.name, b.tkAccount, b.hashtags, b.disclosure, b.videoRequirements, b.facts, b.links, JSON.stringify(b.images)]
   try {
@@ -145,11 +144,9 @@ export function getTemplate(db: Db, id: number): Template | null {
   return row ? toTemplate(row) : null
 }
 
-/** 新增（id 为空）或修改话术；编辑不改编号。违反合规底线时抛错。 */
+/** 新增（id 为空）或修改素材；编辑不改编号。软件不检查文字内容。 */
 export function saveTemplate(db: Db, clock: Clock, id: number | null, input: TemplateInput): Template {
   const t = templateInputSchema.parse(input)
-  const problems = complianceProblems(t.body)
-  if (problems.length > 0) throw new Error(problems.join('；'))
   const now = clock.now()
   const values = [t.name, t.purpose, t.tag, t.round, JSON.stringify(t.stages), JSON.stringify(t.brands), t.body, JSON.stringify(t.images), t.enabled ? 1 : 0]
   return db.transaction((): Template => {

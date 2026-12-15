@@ -6,8 +6,7 @@ import { openDatabase } from '../../src/core/db'
 import {
   blocksFromHtml,
   blocksFromMarkdown,
-  brandProblems,
-  complianceProblems,
+  brandWarnings,
   deleteTemplate,
   importTemplates,
   listTemplates,
@@ -46,6 +45,7 @@ const brand = {
   facts: null,
   links: 'https://example.com',
   images: [],
+  warnings: [],
   createdAt: 0,
   updatedAt: 0
 }
@@ -62,26 +62,23 @@ describe('变量替换', () => {
   })
 })
 
-describe('合规底线', () => {
-  it('话术不能要求评价、好评，不能提退款、返现', () => {
-    expect(complianceProblems('Please leave a 5-star review')).toHaveLength(1)
-    expect(complianceProblems('给个好评')).toHaveLength(1)
-    expect(complianceProblems('We will refund you / 返现')).toEqual(['不能提退款、返现'])
-    expect(complianceProblems('Would you like a free sample?')).toEqual([])
-  })
-
-  it('视频要求里必须带广告披露', () => {
-    expect(brandProblems({ videoRequirements: '30 秒以上', disclosure: null, facts: null })[0]).toContain('广告披露')
-    expect(brandProblems({ videoRequirements: '30 秒，#gifted', disclosure: null, facts: null })).toEqual([])
-    expect(brandProblems({ videoRequirements: '打开 TikTok 内容披露开关', disclosure: null, facts: null })).toEqual([])
-    expect(brandProblems({ videoRequirements: null, disclosure: '#sponsored', facts: null })).toHaveLength(1)
-  })
-
-  it('保存时拒绝违规内容', () => {
+describe('软件不检查文字内容；广告披露只提醒', () => {
+  it('素材里写 review、评论页也能保存（例如验证视频的范例）', () => {
     const { db, clock } = setup()
-    expect(() => saveTemplate(db, clock, null, { name: 'x', purpose: 'opener', body: 'leave a review please' })).toThrow('评价')
-    expect(() => saveBrand(db, clock, null, { name: '示例品牌', videoRequirements: '拍一段视频' })).toThrow('广告披露')
-    expect(saveBrand(db, clock, null, { name: '示例品牌', videoRequirements: '拍一段视频 #ad' }).name).toBe('示例品牌')
+    const t = saveTemplate(db, clock, null, { name: '验证视频', purpose: 'example', body: 'Please show your Amazon review page in the video.' })
+    expect(t.body).toContain('review')
+    expect(saveTemplate(db, clock, null, { name: '示例', purpose: 'example', body: '请在视频里展示你的亚马逊评论页' }).id).toBeGreaterThan(0)
+  })
+
+  it('视频要求里没有广告披露：显示提醒，不阻止保存', () => {
+    expect(brandWarnings({ videoRequirements: '30 秒以上', disclosure: null })[0]).toContain('广告披露')
+    expect(brandWarnings({ videoRequirements: '30 秒，#gifted', disclosure: null })).toEqual([])
+    expect(brandWarnings({ videoRequirements: '打开 TikTok 内容披露开关', disclosure: null })).toEqual([])
+    expect(brandWarnings({ videoRequirements: null, disclosure: '#sponsored' })).toHaveLength(1)
+    const { db, clock } = setup()
+    const b = saveBrand(db, clock, null, { name: '示例品牌', videoRequirements: '拍一段视频', facts: '可以提 review 和 refund 这些词' })
+    expect(b.warnings[0]).toContain('广告披露')
+    expect(saveBrand(db, clock, null, { name: '示例品牌二', videoRequirements: '拍一段视频 #ad' }).warnings).toEqual([])
     expect(() => saveBrand(db, clock, null, { name: '示例品牌' })).toThrow('同名')
   })
 })
@@ -190,7 +187,7 @@ describe('按格式导入话术', () => {
     ])
   })
 
-  it('读 .md 文件、拒绝 .doc；确认导入时图片存成文件，违规的单独报错', async () => {
+  it('读 .md 文件、拒绝 .doc；确认导入时图片存成文件；不检查文字内容', async () => {
     const { db, clock } = setup()
     const dir = createTestDir()
     const { blocks } = await readDocument('a.md', new TextEncoder().encode('## A\n用途：开场白\nHi\n## B\n用途：开场白\nleave a review'))
@@ -198,8 +195,8 @@ describe('按格式导入话术', () => {
     const { items } = parseBlocks(blocks, STAGES)
     items[0]!.images = [PNG_URI]
     const r = importTemplates(db, clock, dir, items)
-    expect(r.imported).toBe(1)
-    expect(r.failed).toEqual([{ name: 'B', reason: '不能要求达人留评价、打星或好评' }])
+    expect(r.imported).toBe(2)
+    expect(r.failed).toEqual([])
     const saved = listTemplates(db)[0]!
     expect(existsSync(join(dir, saved.images[0]!))).toBe(true)
   })

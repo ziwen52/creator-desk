@@ -66,29 +66,6 @@ export function editRatio(before: string, after: string): number {
 /** 小改：改动程度不超过这个值算「采纳」 */
 export const SMALL_EDIT = 0.2
 
-/** 粗略判断文字的语言（只用来比较两段文字是不是同一种语言） */
-export function guessLanguage(text: string): string | null {
-  const t = text.replace(/https?:\/\/\S+/g, '')
-  if (/[぀-ヿ]/.test(t)) return 'ja'
-  if (/[가-힯]/.test(t)) return 'ko'
-  if (/[一-鿿]/.test(t)) return 'zh'
-  if (/[؀-ۿ]/.test(t)) return 'ar'
-  if (/[Ѐ-ӿ]/.test(t)) return 'ru'
-  if (/[฀-๿]/.test(t)) return 'th'
-  const words = t.toLowerCase().match(/[a-zà-ÿ]+/g) ?? []
-  if (words.length < 3) return null
-  const score = (list: string[]): number => words.filter((w) => list.includes(w)).length
-  const langs: [string, string[]][] = [
-    ['en', ['the', 'and', 'you', 'is', 'to', 'for', 'thanks', 'thank', 'i', 'it', 'yes', 'hi', 'my', 'please', 'will']],
-    ['es', ['el', 'la', 'que', 'y', 'de', 'gracias', 'hola', 'por', 'para', 'es', 'sí', 'si', 'mi', 'con']],
-    ['pt', ['obrigado', 'obrigada', 'olá', 'você', 'não', 'sim', 'para', 'com', 'meu', 'que', 'é']],
-    ['fr', ['le', 'la', 'et', 'merci', 'bonjour', 'je', 'vous', 'oui', 'pour', 'avec', 'est']],
-    ['de', ['und', 'der', 'die', 'das', 'danke', 'ich', 'sie', 'ja', 'mit', 'ist', 'hallo']]
-  ]
-  const best = langs.map(([l, list]) => [l, score(list)] as const).sort((a, b) => b[1] - a[1])[0]!
-  return best[1] > 0 ? best[0] : null
-}
-
 /** TikTok 账号格式：可带 @，字母数字下划线点，2–24 位 */
 export function validTkAccount(v: string | null): string | null {
   if (!v) return null

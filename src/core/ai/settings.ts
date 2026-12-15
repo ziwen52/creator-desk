@@ -23,18 +23,6 @@ export const DEFAULT_BASELINE = [
   '拿不准就把 needs_human 设为 true。'
 ].join('\n')
 
-/** 可选检查（默认全部关闭；我打开的才检查，命中降为草稿） */
-export const OPTIONAL_CHECKS = ['money', 'review', 'refund', 'unknownNumbers', 'length', 'language'] as const
-export type OptionalCheck = (typeof OPTIONAL_CHECKS)[number]
-export const OPTIONAL_CHECK_LABELS: Record<OptionalCheck, string> = {
-  money: '出现金额 / 价格 / 货币符号',
-  review: '提到评价或打星',
-  refund: '提到退款 / 返现 / 报销',
-  unknownNumbers: '事实卡里没有的数字',
-  length: '超过长度上限',
-  language: '语言和对方不一致'
-}
-
 const adapterSchema = z
   .object({
     kind: z.enum(ADAPTER_KINDS),
@@ -63,10 +51,6 @@ export const aiSettingsSchema = z
     mergeWaitSec: z.number().int().min(0).max(3600),
     dailyCallLimit: z.number().int().min(1).max(100_000),
     perCreatorDaily: z.number().int().min(1).max(100),
-    optionalChecks: z.record(z.enum(OPTIONAL_CHECKS), z.boolean()),
-    maxLength: z.number().int().min(20).max(5000),
-    /** 拦截词表：出现这些词就降为草稿（为空 = 不检查） */
-    blockWords: z.array(z.string().trim().min(1).max(100)).max(200),
     retentionDays: z.number().int().min(1).max(3650),
     timeoutSec: z.number().int().min(5).max(900)
   })
@@ -88,27 +72,31 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
   mergeWaitSec: 60,
   dailyCallLimit: 300,
   perCreatorDaily: 6,
-  optionalChecks: { money: false, review: false, refund: false, unknownNumbers: false, length: false, language: false },
-  maxLength: 600,
-  blockWords: [],
   retentionDays: 90,
   timeoutSec: 120
 }
 
 const KEY = 'ai.settings'
 
+/** 以前版本有、现在删掉的字段：读取旧设置时先去掉，不能因为多了旧字段整体回退成默认 */
+const REMOVED_FIELDS = ['optionalChecks', 'maxLength', 'blockWords'] as const
+
 export function getAiSettings(db: Db): AiSettings {
   const raw = getSetting(db, KEY)
-  const stored = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
-  const merged = { ...DEFAULT_AI_SETTINGS, ...stored }
+  const stored = raw && typeof raw === 'object' ? { ...(raw as Record<string, unknown>) } : {}
+  for (const f of REMOVED_FIELDS) delete stored[f]
+  // 只保留现在还认识的字段；单个字段不合法时用默认值，不影响其他字段
+  const known = Object.keys(DEFAULT_AI_SETTINGS) as (keyof AiSettings)[]
+  const merged: Record<string, unknown> = { ...DEFAULT_AI_SETTINGS }
+  for (const k of known) {
+    if (!(k in stored)) continue
+    const one = aiSettingsSchema.shape[k].safeParse(stored[k])
+    if (one.success) merged[k] = one.data
+  }
   const parsed = aiSettingsSchema.safeParse(merged)
   if (!parsed.success) return DEFAULT_AI_SETTINGS
   const s = parsed.data
-  return {
-    ...s,
-    optionalChecks: { ...DEFAULT_AI_SETTINGS.optionalChecks, ...s.optionalChecks },
-    allowedStages: s.allowedStages.filter((x) => AI_STAGE_CHOICES.includes(x))
-  }
+  return { ...s, allowedStages: s.allowedStages.filter((x) => AI_STAGE_CHOICES.includes(x)) }
 }
 
 export function aiSettingsProblems(s: AiSettings): string[] {
@@ -144,9 +132,6 @@ const LABELS: Partial<Record<keyof AiSettings, string>> = {
   mergeWaitSec: '合并等待时间',
   dailyCallLimit: '每天最多调用',
   perCreatorDaily: '每位达人每天最多 AI 消息',
-  optionalChecks: '可选检查',
-  maxLength: '长度上限',
-  blockWords: '拦截词表',
   retentionDays: '记录保留天数',
   timeoutSec: '调用超时'
 }

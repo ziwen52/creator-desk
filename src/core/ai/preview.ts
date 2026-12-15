@@ -50,7 +50,7 @@ export async function tryRules(db: Db, router: AdapterRouter, p: PreviewInput): 
   if (!parsed.ok) return { ok: false, error: parsed.error, output: null, blocked: [], ...base }
   const o = parsed.value
   const blocked = o.reply
-    ? intercept({ text: o.reply, output: o, settings: s, whitelist: built.whitelist, recentOutgoing: built.recentOutgoing, facts: built.facts, lastIncoming: built.lastIncoming })
+    ? intercept({ text: o.reply, output: o, settings: s, whitelist: built.whitelist, recentOutgoing: built.recentOutgoing })
     : []
   return { ok: true, error: null, output: o, blocked, ...base }
 }

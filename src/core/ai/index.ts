@@ -39,13 +39,10 @@ export {
   DEFAULT_BASELINE,
   getAiSettings,
   NEVER_AI_STAGES,
-  OPTIONAL_CHECK_LABELS,
-  OPTIONAL_CHECKS,
   saveAiSettings,
   stageAllowed,
   tierFor,
-  type AiSettings,
-  type OptionalCheck
+  type AiSettings
 } from './settings'
 export { callsSince, deleteRunsFor, getRun, listRuns, openDrafts, type AiRun, type RunOutcome, type RunStatus } from './store'
 export { editRatio, SMALL_EDIT, similarity, validAmazonUrl, validTkAccount } from './text'

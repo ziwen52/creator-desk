@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { AiSettingsData, AiSettingsView, AiTriggerName, OptionalCheckName, TierName } from '../../../../preload/api'
+import type { AiSettingsData, AiSettingsView, AiTriggerName, TierName } from '../../../../preload/api'
 import { errorText } from '../../ui'
 import { AiAdapters } from './AiAdapters'
 import { AiRules } from './AiRules'
 
 const TIER_LABELS: Record<TierName, string> = { shadow: '影子（只记录）', draft: '草稿（我审核后发）', auto: '自动（没被拦下的直接进发件箱）' }
 const TRIGGER_LABELS: Record<AiTriggerName, string> = { reply: '回复', followup: '跟进', stage_notice: '阶段通知', recontact: '再次联系' }
-const lines = (v: string[]): string => v.join('\n')
-const parseLines = (s: string): string[] => s.split('\n').map((x) => x.trim()).filter((x) => x !== '')
 
 /** 设置页「AI」：总开关、模型、回复规则、预览、可以处理的阶段、档位、阈值和上限、拦截。 */
 export function AiSettingsPanel(): React.JSX.Element {
@@ -142,23 +140,10 @@ export function AiSettingsPanel(): React.JSX.Element {
           <input type="number" min={1} value={form.retentionDays} onChange={(e) => set('retentionDays', Math.round(Number(e.target.value)))} />
         </label>
 
-        <fieldset className="field span-2">
-          <legend>可选拦截（默认全部关闭；固定拦截：需要人工、把握度低、涉及钱或承诺、白名单外的链接、和最近 3 条几乎一样）</legend>
-          {(Object.keys(view.checkLabels) as OptionalCheckName[]).map((k) => (
-            <label key={k} className="chip">
-              <input type="checkbox" checked={form.optionalChecks[k]} onChange={(e) => set('optionalChecks', { ...form.optionalChecks, [k]: e.target.checked })} />
-              {view.checkLabels[k]}
-            </label>
-          ))}
-          <label className="inline">
-            <span>超长的字数</span>
-            <input className="short" type="number" min={20} value={form.maxLength} onChange={(e) => set('maxLength', Math.round(Number(e.target.value)))} />
-          </label>
-        </fieldset>
-        <label className="field span-2">
-          <span>拦截词（每行一个；回复里出现就变草稿）</span>
-          <textarea rows={3} value={lines(form.blockWords)} onChange={(e) => set('blockWords', parseLines(e.target.value))} />
-        </label>
+<p className="muted span-2">
+          自动发送前只拦这五种情况（命中就变成草稿等我看）：AI 自己标了需要人工、置信度低于阈值、AI 自己标了涉及金额或承诺、回复里有白名单以外的链接、和我方最近 3 条几乎一样。
+          软件不用关键词检查回复内容，措辞的底线写在「内容底线」里交给 AI。
+        </p>
       </div>
       <div className="toolbar">
         <button type="button" className="button" onClick={save}>保存 AI 设置</button>

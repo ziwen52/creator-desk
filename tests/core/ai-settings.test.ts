@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_AI_SETTINGS, getAiSettings, saveAiSettings, stageAllowed, tierFor } from '../../src/core/ai'
 import { createManualClock } from '../../src/core/clock'
-import { builtinMigrations, openDatabase } from '../../src/core/db'
+import { builtinMigrations, openDatabase, setSetting } from '../../src/core/db'
 import { listTemplates } from '../../src/core/templates'
 import { createTestDir } from '../helpers/test-dir'
 
@@ -52,9 +52,34 @@ describe('AI 设置', () => {
     const { db } = fresh()
     const s = getAiSettings(db)
     expect(s).toMatchObject({ enabled: false, tierGlobal: 'shadow', confidenceThreshold: 0.7, mergeWaitSec: 60, dailyCallLimit: 300, perCreatorDaily: 6, baselineEnabled: true, retentionDays: 90 })
-    expect(Object.values(s.optionalChecks).every((v) => v === false)).toBe(true)
     expect(tierFor(s, 'stage_notice', '合作准备中')).toBe('draft')
     expect(tierFor(s, 'reply', '已回复')).toBe('shadow')
+  })
+
+  it('旧设置里带着已经删除的字段（可选检查、长度上限、拦截词）：照常读出其他设置，不回退成默认', () => {
+    const { db, clock } = fresh()
+    setSetting(db, clock, 'ai.settings', {
+      ...DEFAULT_AI_SETTINGS,
+      enabled: true,
+      tierGlobal: 'draft',
+      confidenceThreshold: 0.8,
+      rules: { default: '测试用回复规则', byCoopType: {} },
+      optionalChecks: { money: true, review: true },
+      maxLength: 600,
+      blockWords: ['示例词'],
+      someUnknownField: 1
+    })
+    const s = getAiSettings(db)
+    expect(s).toMatchObject({ enabled: true, tierGlobal: 'draft', confidenceThreshold: 0.8 })
+    expect(s.rules.default).toBe('测试用回复规则')
+    expect(s).not.toHaveProperty('optionalChecks')
+    expect(s).not.toHaveProperty('blockWords')
+    expect(s).not.toHaveProperty('maxLength')
+    // 单个字段坏了只用那个字段的默认值
+    setSetting(db, clock, 'ai.settings', { enabled: true, mergeWaitSec: 'oops' })
+    expect(getAiSettings(db)).toMatchObject({ enabled: true, mergeWaitSec: 60 })
+    // 之后照常保存
+    expect(saveAiSettings(db, clock, { perCreatorDaily: 4 }).settings.perCreatorDaily).toBe(4)
   })
 
   it('产品讲解、待下单不能交给 AI；已建联只用于跟进；明确拒绝不调用', () => {

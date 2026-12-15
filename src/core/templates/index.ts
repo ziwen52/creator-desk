@@ -31,7 +31,7 @@ export {
   type Template,
   type TemplateInput
 } from './types'
-export { brandProblems, complianceProblems, hasDisclosure } from './compliance'
+export { brandWarnings, hasDisclosure } from './compliance'
 export {
   appliesTo,
   matchesUse,

@@ -4,7 +4,6 @@ export type AiTriggerName = 'reply' | 'followup' | 'stage_notice' | 'recontact'
 export type TierName = 'shadow' | 'draft' | 'auto'
 export type AdapterKindName = 'anthropic' | 'openai' | 'ollama' | 'claude_cli' | 'codex_cli'
 export type KeySlot = 'primary' | 'backup'
-export type OptionalCheckName = 'money' | 'review' | 'refund' | 'unknownNumbers' | 'length' | 'language'
 
 export interface AdapterConfigView {
   kind: AdapterKindName
@@ -28,9 +27,6 @@ export interface AiSettingsData {
   mergeWaitSec: number
   dailyCallLimit: number
   perCreatorDaily: number
-  optionalChecks: Record<OptionalCheckName, boolean>
-  maxLength: number
-  blockWords: string[]
   retentionDays: number
   timeoutSec: number
 }
@@ -47,7 +43,6 @@ export interface AiSettingsView {
   defaultBaseline: string
   techRules: string
   adapterLabels: Record<AdapterKindName, string>
-  checkLabels: Record<OptionalCheckName, string>
   today: { calls: number; limit: number }
 }
 

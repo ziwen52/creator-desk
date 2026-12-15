@@ -147,10 +147,12 @@ export interface BrandView {
   facts: string | null
   links: string | null
   images: string[]
+  /** 广告披露提醒（黄色，只提醒不阻止保存） */
+  warnings: string[]
   createdAt: number
   updatedAt: number
 }
-export type BrandInputView = Omit<BrandView, 'id' | 'createdAt' | 'updatedAt'>
+export type BrandInputView = Omit<BrandView, 'id' | 'createdAt' | 'updatedAt' | 'warnings'>
 
 export interface TemplateView {
   id: number

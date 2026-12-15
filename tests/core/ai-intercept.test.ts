@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_AI_SETTINGS, intercept, parseAiOutput, type AiOutput, type AiSettings, type OptionalCheck } from '../../src/core/ai'
+import { DEFAULT_AI_SETTINGS, intercept, parseAiOutput, type AiOutput, type AiSettings } from '../../src/core/ai'
 import { out } from '../helpers/ai-setup'
 
 const output = (o: Partial<AiOutput> = {}): AiOutput => {
@@ -7,15 +7,13 @@ const output = (o: Partial<AiOutput> = {}): AiOutput => {
   if (!p.ok) throw new Error(p.error)
   return p.value
 }
-const check = (text: string, o: Partial<AiOutput> = {}, s: Partial<AiSettings> = {}, extra: { whitelist?: string[]; recent?: string[]; facts?: string; last?: string } = {}) =>
+const check = (text: string, o: Partial<AiOutput> = {}, s: Partial<AiSettings> = {}, extra: { whitelist?: string[]; recent?: string[] } = {}) =>
   intercept({
     text,
     output: output(o),
     settings: { ...DEFAULT_AI_SETTINGS, ...s },
     whitelist: extra.whitelist ?? ['https://forms.example.com/apply'],
-    recentOutgoing: extra.recent ?? [],
-    facts: extra.facts ?? '',
-    lastIncoming: extra.last ?? null
+    recentOutgoing: extra.recent ?? []
   })
 
 describe('固定拦截（一直开）：每条规则都有命中和不命中', () => {
@@ -43,26 +41,11 @@ describe('固定拦截（一直开）：每条规则都有命中和不命中', (
   })
 })
 
-describe('可选拦截：关着从不拦，开了才拦', () => {
-  const cases: [OptionalCheck, string, string, { facts?: string; last?: string }?][] = [
-    ['money', 'It costs $20', 'It is free to join'],
-    ['review', 'please leave a 5 star review', 'please post the video'],
-    ['refund', 'we will refund you', 'we will ship it'],
-    ['unknownNumbers', 'the size is 42', 'the size is 38', { facts: 'size 38' }],
-    ['length', 'x'.repeat(700), 'short'],
-    ['language', '你好，我们明天发货', 'Hello, we ship tomorrow', { last: 'Hello, when do you ship?' }]
-  ]
-  for (const [key, hit, miss, extra] of cases) {
-    it(key, () => {
-      expect(check(hit, {}, {}, extra)).toEqual([])
-      const on = { optionalChecks: { ...DEFAULT_AI_SETTINGS.optionalChecks, [key]: true } }
-      expect(check(hit, {}, on, extra).length).toBe(1)
-      expect(check(miss, {}, on, extra)).toEqual([])
-    })
-  }
-  it('拦截词表', () => {
-    expect(check('free gift for you')).toEqual([])
-    expect(check('free gift for you', {}, { blockWords: ['gift'] }).join()).toContain('拦截词')
+describe('软件不用关键词检查内容', () => {
+  it('金额、评价、退款、数字、长度、语言：只要 AI 没标需要人工或涉及金额，都不拦', () => {
+    for (const text of ['It costs $20', 'please show your review page', 'we will refund you', 'the size is 42', 'x'.repeat(700), '你好，我们明天发货']) {
+      expect(check(text)).toEqual([])
+    }
   })
   it('程序从不改写文字：拦截只返回原因', () => {
     const text = 'unchanged text https://evil.example.net'

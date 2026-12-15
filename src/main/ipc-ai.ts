@@ -15,7 +15,6 @@ import {
   getAiSettings,
   getRun,
   listRuns,
-  OPTIONAL_CHECK_LABELS,
   openDrafts,
   previewPrompt,
   saveAiSettings,
@@ -57,9 +56,6 @@ const patchSchema = z
     mergeWaitSec: z.number(),
     dailyCallLimit: z.number(),
     perCreatorDaily: z.number(),
-    optionalChecks: z.record(z.string().max(40), z.boolean()),
-    maxLength: z.number(),
-    blockWords: z.array(z.string().max(100)).max(200),
     retentionDays: z.number(),
     timeoutSec: z.number()
   })
@@ -123,7 +119,6 @@ export function registerAiIpc(deps: AiIpcDeps): void {
       defaultBaseline: DEFAULT_BASELINE,
       techRules: TECH_RULES,
       adapterLabels: { anthropic: ADAPTER_LABELS.anthropic, openai: ADAPTER_LABELS.openai, ollama: ADAPTER_LABELS.ollama, claude_cli: ADAPTER_LABELS.claude_cli, codex_cli: ADAPTER_LABELS.codex_cli },
-      checkLabels: OPTIONAL_CHECK_LABELS,
       today: { calls, limit: s.dailyCallLimit }
     }
   }

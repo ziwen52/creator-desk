@@ -115,7 +115,10 @@ export function TemplatesPage(): React.JSX.Element {
                     <td>{b.tkAccount}</td>
                     <td>{b.hashtags}</td>
                     <td>{b.disclosure}</td>
-                    <td className="note-cell" title={b.videoRequirements ?? undefined}>{b.videoRequirements}</td>
+                    <td className="note-cell" title={b.videoRequirements ?? undefined}>
+                      {b.videoRequirements}
+                      {b.warnings.map((w) => <div key={w} className="warn-text">{w}</div>)}
+                    </td>
                     <td>{b.images.length || ''}</td>
                     <td><button type="button" className="link-button danger" onClick={() => removeBrand(b)}>删除</button></td>
                   </tr>

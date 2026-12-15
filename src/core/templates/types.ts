@@ -52,6 +52,8 @@ export interface Brand {
   facts: string | null
   links: string | null
   images: string[]
+  /** 广告披露提醒（只提醒，不阻止保存） */
+  warnings: string[]
   createdAt: number
   updatedAt: number
 }

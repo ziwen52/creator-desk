@@ -179,7 +179,7 @@ export async function executeJob(deps: RunnerDeps, j: JobInput, stillCurrent: ()
   }
 
   // 6. 拦截
-  const blocked = intercept({ text: o.reply, output: o, settings: s, whitelist: built.whitelist, recentOutgoing: built.recentOutgoing, facts: built.facts, lastIncoming: built.lastIncoming })
+  const blocked = intercept({ text: o.reply, output: o, settings: s, whitelist: built.whitelist, recentOutgoing: built.recentOutgoing })
   if (c.stage === '明确拒绝' || c.stage === '不符合要求') blocked.push(`达人阶段是「${c.stage}」，不自动发消息`)
   if (messagesSince(db, c.id, startOfLocalDay(now)) >= s.perCreatorDaily) blocked.push(`这位达人今天的 AI 消息已到上限（${s.perCreatorDaily} 条）`)
 
