@@ -4,6 +4,7 @@ import { SelfCheckPanel } from './SelfCheckPanel'
 import { AiSettingsPanel } from './settings/AiSettingsPanel'
 import { FlowSettingsPanel } from './settings/FlowSettingsPanel'
 import { SendSettingsPanel } from './settings/SendSettingsPanel'
+import { UpdatePanel } from './settings/UpdatePanel'
 
 export function SettingsPage(): React.JSX.Element {
   const [info, setInfo] = useState<AppInfo | null>(null)
@@ -35,6 +36,7 @@ export function SettingsPage(): React.JSX.Element {
       <SendSettingsPanel />
       <FlowSettingsPanel />
       <AiSettingsPanel />
+      <UpdatePanel />
       <SelfCheckPanel />
     </>
   )

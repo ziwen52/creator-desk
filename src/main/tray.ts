@@ -11,6 +11,9 @@ export interface TrayHandlers {
   /** AI 总开关（关 = 回到 M3 的做法） */
   aiEnabled: () => boolean
   toggleAi: () => void
+  /** 已下载好的新版本号（没有为 null） */
+  updateReady: () => string | null
+  installUpdate: () => void
 }
 
 export interface AppTray {
@@ -24,6 +27,7 @@ export function createTray(handlers: TrayHandlers): AppTray {
   const tray = new Tray(nativeImage.createFromPath(trayIconPath))
   const refresh = (): void => {
     const stopped = handlers.isStopped()
+    const ready = handlers.updateReady()
     tray.setToolTip(stopped ? 'Creator Desk（已急停）' : 'Creator Desk')
     tray.setContextMenu(
       Menu.buildFromTemplate([
@@ -40,6 +44,7 @@ export function createTray(handlers: TrayHandlers): AppTray {
           }
         },
         { type: 'separator' },
+        ...(ready ? [{ label: `重启安装新版本 ${ready}`, click: handlers.installUpdate }, { type: 'separator' as const }] : []),
         { label: '退出', click: handlers.quit }
       ])
     )

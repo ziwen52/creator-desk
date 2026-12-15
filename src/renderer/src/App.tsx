@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { PAGES, type PageId } from './pages'
 import { useConnectionStatus } from './useConnectionStatus'
+import { UpdateBanner } from './pages/settings/UpdatePanel'
 
 /** 需要醒目提示的状态 */
 const ALERTS: Record<string, string> = {
@@ -41,6 +42,7 @@ export function App(): React.JSX.Element {
         </div>
       </nav>
       <main className="content">
+        <UpdateBanner />
         {alert && (
           <div className={severe ? 'banner banner-severe' : 'banner'} role="alert">
             {alert}

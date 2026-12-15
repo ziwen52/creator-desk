@@ -46,7 +46,14 @@ npm run package
 - 会先清空 `release/`（只保留最新一版），然后类型检查、编译，并生成 NSIS 安装包 `release/Creator Desk-Setup-<版本>.exe`。
 - 本地打的包没有代码签名，运行时 Windows SmartScreen 会提示，选「更多信息 → 仍要运行」。
 - 发布：修改 `package.json` 的 `version` 并更新 `CHANGELOG.md`，然后推送 `vX.Y.Z` 标签，GitHub Actions 会自动打包并发布到 Release：先检查标签与版本一致，再建草稿 Release、上传安装包、检查文件齐全后正式发布。
-- 自动更新（electron-updater + GitHub Releases）已接好，但**默认关闭**：仓库是私有的，应用里也不打包任何令牌。以后要开启，需要先把发布仓库改为公开，再把设置项 `updates.enabled` 设为 `true`。
+
+## 自动更新
+
+- 仓库是公开的，安装版用 electron-updater 从公开的 GitHub Releases 检查新版本，**不需要任何令牌**，应用里也不打包任何令牌。
+- 启动后检查一次，之后每 6 小时检查一次。有新版本就在后台下载。
+- 下载完成后弹桌面通知，应用顶部和托盘菜单出现「重启安装」，**由你点了才安装**。退出应用时不会偷偷安装。
+- 点「重启安装」时如果发件箱正在发送消息，会等这条发完再重启。
+- 「设置 → 更新」可以关闭自动检查（设置项 `updates.enabled`），也可以「立即检查」。开发模式（`npm run dev`）不检查更新。
 
 ## 清理命令
 

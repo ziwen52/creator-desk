@@ -97,6 +97,10 @@ export const IPC = {
   aiAdoption: 'ai:adoption',
   linksGet: 'links:get',
   linksSave: 'links:save',
+  updateState: 'update:state',
+  updateCheck: 'update:check',
+  updateInstall: 'update:install',
+  updateSetEnabled: 'update:setEnabled',
   /** 主进程 → 界面的推送 */
   evtConnectionStatus: 'evt:connection:status',
   evtMessagesChanged: 'evt:messages:changed',
@@ -104,7 +108,8 @@ export const IPC = {
   evtOutboxChanged: 'evt:outbox:changed',
   evtFlowChanged: 'evt:flow:changed',
   /** 让界面切到某一页（人工确认发送时切到 WhatsApp 页） */
-  evtNavigate: 'evt:navigate'
+  evtNavigate: 'evt:navigate',
+  evtUpdateState: 'evt:update:state'
 } as const
 
 
@@ -328,5 +333,23 @@ export interface CreatorDeskApi {
     get(): Promise<LinkEntryView[]>
     save(list: LinkEntryView[]): Promise<LinkEntryView[]>
   }
+  update: {
+    /** packaged = false 时（开发模式）不检查更新 */
+    state(): Promise<UpdateStateView>
+    check(): Promise<UpdateStateView>
+    install(): Promise<void>
+    setEnabled(on: boolean): Promise<UpdateStateView>
+  }
   onNavigate(cb: (page: string) => void): () => void
+  onUpdateState(cb: (s: UpdateStateView) => void): () => void
+}
+
+export interface UpdateStateView {
+  packaged: boolean
+  /** 自动检查（启动后和每 6 小时） */
+  enabled: boolean
+  phase: 'idle' | 'checking' | 'downloading' | 'ready' | 'waiting_send' | 'error' | 'disabled'
+  version: string | null
+  checkedAt: number | null
+  error: string | null
 }

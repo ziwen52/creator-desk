@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import { IPC, type ConnectionStatusView, type CreatorDeskApi } from './api'
+import { IPC, type ConnectionStatusView, type CreatorDeskApi, type UpdateStateView } from './api'
 
 /** 订阅主进程推送；回调只拿到数据，拿不到 event / ipcRenderer。 */
 function listen<T>(channel: string, cb: (data: T) => void): () => void {
@@ -108,7 +108,14 @@ const api: CreatorDeskApi = {
     get: () => ipcRenderer.invoke(IPC.linksGet),
     save: (list) => ipcRenderer.invoke(IPC.linksSave, list)
   },
-  onNavigate: (cb) => listen<string>(IPC.evtNavigate, cb)
+  update: {
+    state: () => ipcRenderer.invoke(IPC.updateState),
+    check: () => ipcRenderer.invoke(IPC.updateCheck),
+    install: () => ipcRenderer.invoke(IPC.updateInstall),
+    setEnabled: (on) => ipcRenderer.invoke(IPC.updateSetEnabled, on)
+  },
+  onNavigate: (cb) => listen<string>(IPC.evtNavigate, cb),
+  onUpdateState: (cb) => listen<UpdateStateView>(IPC.evtUpdateState, cb)
 }
 
 contextBridge.exposeInMainWorld('api', api)

@@ -30,10 +30,10 @@ nsis:
   createDesktopShortcut: true
   shortcutName: Creator Desk
 # 发布到当前 GitHub 仓库的 Release（CI 中用 GITHUB_TOKEN 上传，令牌不会打进应用）。
+# 仓库是公开的：应用检查更新走公开的 Releases，不需要任何令牌。
 publish:
   provider: github
   owner: ziwen52
   repo: creator-desk
-  private: true
   # 上传到 CI 预先建好的草稿 Release，文件齐全后由 CI 改为正式发布（见 .github/workflows/release.yml）
   releaseType: draft

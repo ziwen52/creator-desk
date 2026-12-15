@@ -1,20 +1,38 @@
-import { app } from 'electron'
+import { app, Notification } from 'electron'
 import electronUpdater from 'electron-updater'
 import { getSetting, type Db } from '../core/db'
+import { createUpdateControl, UPDATES_ENABLED_KEY, type UpdateControl, type UpdateState } from './update-control'
 
-export const UPDATES_ENABLED_KEY = 'updates.enabled'
+export { UPDATES_ENABLED_KEY }
 
 /**
- * 自动更新（GitHub Releases）。仓库目前是私有的，默认关闭：
- * 只有设置项 updates.enabled === true 且为安装版时才检查。
- * 不要在应用里打包任何 GitHub 令牌；仓库公开（或换公开的发布仓库）后再开启。
+ * 自动更新：electron-updater 走公开的 GitHub Releases，不需要任何令牌（应用里也不打包令牌）。
+ * 只在安装版里运行；开发模式返回 null。
  */
-export function initUpdater(db: Db): void {
-  if (!app.isPackaged) return
-  if (getSetting(db, UPDATES_ENABLED_KEY) !== true) return
+export function initUpdater(opts: {
+  db: Db
+  isSending: () => boolean
+  onState: (s: UpdateState) => void
+  beforeInstall: () => void
+}): UpdateControl | null {
+  if (!app.isPackaged) return null
   const { autoUpdater } = electronUpdater
-  autoUpdater.autoDownload = true
-  autoUpdater.checkForUpdatesAndNotify().catch((error: unknown) => {
-    console.error('[updater] 检查更新失败：', error instanceof Error ? error.message : String(error))
+  autoUpdater.logger = null
+  return createUpdateControl({
+    updater: autoUpdater,
+    now: () => Date.now(),
+    enabled: () => getSetting(opts.db, UPDATES_ENABLED_KEY) !== false,
+    isSending: opts.isSending,
+    onState: (s) => {
+      if (s.phase === 'error') console.error('[updater] 检查更新失败：', s.error)
+      opts.onState(s)
+    },
+    onReady: (version) => {
+      console.info(`[updater] 新版本 ${version} 已下载`)
+      if (Notification.isSupported()) {
+        new Notification({ title: `新版本 ${version} 已下载`, body: '在应用顶部或托盘菜单点「重启安装」。' }).show()
+      }
+    },
+    beforeInstall: opts.beforeInstall
   })
 }

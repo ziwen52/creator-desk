@@ -16,6 +16,9 @@ import { configureDataDir, dataDir, dbFile } from './paths'
 import { registerIpc } from './ipc'
 import { createTray, type AppTray } from './tray'
 import { initUpdater } from './updater'
+import { registerUpdateIpc } from './ipc-update'
+import type { UpdateControl } from './update-control'
+import { countByStatus } from '../core/outbox'
 import { createMainWindow } from './window'
 import { IPC } from '../preload/api'
 import { attachWhatsAppView, flushWhatsAppStorage } from './whatsapp/view'
@@ -29,6 +32,7 @@ let messaging: Messaging | null = null
 let runner: OutboxRunner | null = null
 let flow: FlowRunner | null = null
 let aiRunner: AiRunner | null = null
+let updates: UpdateControl | null = null
 let quitting = false
 
 if (!app.requestSingleInstanceLock()) {
@@ -102,6 +106,11 @@ function start(): void {
     resume: () => r.resume(),
     isStopped: () => r.isStopped(),
     aiEnabled: () => (db ? getAiSettings(db).enabled : false),
+    updateReady: () => {
+      const s = updates?.state()
+      return s && (s.phase === 'ready' || s.phase === 'waiting_send') ? s.version : null
+    },
+    installUpdate: () => updates?.install(),
     toggleAi: () => {
       if (!db) return
       const on = !getAiSettings(db).enabled
@@ -111,7 +120,20 @@ function start(): void {
       push(IPC.evtFlowChanged, null)
     }
   })
-  initUpdater(db)
+  const d = db
+  const updateView = registerUpdateIpc({ db, clock: systemClock, control: () => updates })
+  updates = initUpdater({
+    db,
+    // 正在发送时不重启：等这条发完
+    isSending: () => countByStatus(d).sending > 0,
+    onState: () => {
+      push(IPC.evtUpdateState, updateView())
+      tray?.refresh()
+    },
+    beforeInstall: () => {
+      quitting = true
+    }
+  })
 }
 
 function createWindowWithTrayBehaviour(): BrowserWindow {
@@ -154,6 +176,8 @@ app.on('before-quit', (event) => {
 })
 
 app.on('will-quit', () => {
+  updates?.dispose()
+  updates = null
   tray?.destroy()
   tray = null
   runner?.dispose()
