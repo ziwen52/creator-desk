@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import { IPC, type ConnectionStatusView, type CreatorDeskApi } from './api'
+import { IPC, type ConnectionStatusView, type CreatorDeskApi, type UpdateStateView } from './api'
 
 /** 订阅主进程推送；回调只拿到数据，拿不到 event / ipcRenderer。 */
 function listen<T>(channel: string, cb: (data: T) => void): () => void {
@@ -89,7 +89,34 @@ const api: CreatorDeskApi = {
     enroll: (ids) => ipcRenderer.invoke(IPC.flowEnroll, ids),
     onChanged: (cb) => listen<null>(IPC.evtFlowChanged, () => cb())
   },
-  onNavigate: (cb) => listen<string>(IPC.evtNavigate, cb)
+  ai: {
+    get: () => ipcRenderer.invoke(IPC.aiGet),
+    save: (patch) => ipcRenderer.invoke(IPC.aiSave, patch),
+    setEnabled: (on) => ipcRenderer.invoke(IPC.aiSetEnabled, on),
+    setKey: (slot, key) => ipcRenderer.invoke(IPC.aiSetKey, slot, key),
+    test: (slot, config) => ipcRenderer.invoke(IPC.aiTest, slot, config),
+    preview: (input) => ipcRenderer.invoke(IPC.aiPreview, input),
+    tryRules: (input) => ipcRenderer.invoke(IPC.aiTry, input),
+    drafts: (id) => ipcRenderer.invoke(IPC.aiDrafts, id),
+    runs: (id) => ipcRenderer.invoke(IPC.aiRuns, id),
+    run: (id) => ipcRenderer.invoke(IPC.aiRun, id),
+    sendDraft: (id, text) => ipcRenderer.invoke(IPC.aiDraftSend, id, text),
+    discardDraft: (id) => ipcRenderer.invoke(IPC.aiDraftDiscard, id),
+    adoption: (trigger, stage) => ipcRenderer.invoke(IPC.aiAdoption, trigger, stage)
+  },
+  links: {
+    get: () => ipcRenderer.invoke(IPC.linksGet),
+    save: (list) => ipcRenderer.invoke(IPC.linksSave, list)
+  },
+  update: {
+    state: () => ipcRenderer.invoke(IPC.updateState),
+    check: () => ipcRenderer.invoke(IPC.updateCheck),
+    install: () => ipcRenderer.invoke(IPC.updateInstall),
+    setEnabled: (on) => ipcRenderer.invoke(IPC.updateSetEnabled, on)
+  },
+  onNavigate: (cb) => listen<string>(IPC.evtNavigate, cb),
+  onOpenConversation: (cb) => listen<string>(IPC.evtOpenConversation, cb),
+  onUpdateState: (cb) => listen<UpdateStateView>(IPC.evtUpdateState, cb)
 }
 
 contextBridge.exposeInMainWorld('api', api)

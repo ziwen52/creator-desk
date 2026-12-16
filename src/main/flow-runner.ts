@@ -4,6 +4,7 @@
 import { Notification } from 'electron'
 import type { Clock } from '../core/clock'
 import type { Db } from '../core/db'
+import { getCreator } from '../core/creators'
 import { createFlowEngine, FLOW_TICK_MS, type FlowContext, type FlowEngine } from '../core/flow'
 import { IPC } from '../preload/api'
 
@@ -14,7 +15,7 @@ export interface FlowRunner {
   dispose(): void
 }
 
-export function startFlowRunner(opts: { db: Db; clock: Clock; push: (channel: string, data: unknown) => void }): FlowRunner {
+export function startFlowRunner(opts: { db: Db; clock: Clock; push: (channel: string, data: unknown) => void; show: () => void }): FlowRunner {
   const { push } = opts
   const ctx: FlowContext = {
     db: opts.db,
@@ -23,7 +24,18 @@ export function startFlowRunner(opts: { db: Db; clock: Clock; push: (channel: st
     // 通知里只有称呼和阶段，不放号码和消息内容
     notify: (n) => {
       console.info(`[flow] ${n.title}`)
-      if (Notification.isSupported()) new Notification({ title: n.title, body: n.body }).show()
+      if (!Notification.isSupported()) return
+      const note = new Notification({ title: n.title, body: n.body })
+      // 点通知：打开窗口，切到对话页并选中这位达人
+      const phone = n.creatorId === null ? null : (getCreator(opts.db, n.creatorId)?.phone ?? null)
+      if (phone) {
+        note.on('click', () => {
+          opts.show()
+          push(IPC.evtNavigate, 'conversations')
+          push(IPC.evtOpenConversation, phone)
+        })
+      }
+      note.show()
     },
     onChange: () => {
       push(IPC.evtFlowChanged, null)
@@ -35,7 +47,7 @@ export function startFlowRunner(opts: { db: Db; clock: Clock; push: (channel: st
   const run = (): void => {
     try {
       const r = engine.tick()
-      if (r.queued + r.reminded + r.noTemplate > 0) console.info(`[flow] 定时检查：新任务 ${r.queued}，提醒 ${r.reminded}，缺话术 ${r.noTemplate}`)
+      if (r.ai + r.reminded + r.toldMe > 0) console.info(`[flow] 定时检查：交给 AI ${r.ai}，提醒 ${r.reminded}，AI 没接手只通知我 ${r.toldMe}`)
     } catch (error) {
       console.warn('[flow] 定时检查出错：', error instanceof Error ? error.message : String(error))
     }

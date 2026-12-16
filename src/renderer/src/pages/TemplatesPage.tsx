@@ -3,13 +3,14 @@ import type { BrandView, TemplatesMeta, TemplateView } from '../../../preload/ap
 import { errorText } from '../ui'
 import { BrandEditor } from './templates/BrandEditor'
 import { DocImportDialog } from './templates/DocImportDialog'
-import { purposeText, TemplateEditor } from './templates/TemplateEditor'
+import { LinksPanel } from './templates/LinksPanel'
+import { PURPOSE_LABELS, TemplateEditor } from './templates/TemplateEditor'
 
 type Dialog = { kind: 'template'; item: TemplateView | null } | { kind: 'brand'; item: BrandView | null } | { kind: 'import' } | null
 
-/** 话术与品牌。 */
+/** 素材库：素材（开场白 / 产品图片 / 范例）、品牌事实卡、链接白名单。 */
 export function TemplatesPage(): React.JSX.Element {
-  const [tab, setTab] = useState<'templates' | 'brands'>('templates')
+  const [tab, setTab] = useState<'templates' | 'brands' | 'links'>('templates')
   const [templates, setTemplates] = useState<TemplateView[]>([])
   const [brands, setBrands] = useState<BrandView[]>([])
   const [meta, setMeta] = useState<TemplatesMeta | null>(null)
@@ -36,7 +37,7 @@ export function TemplatesPage(): React.JSX.Element {
     window.api.templates.save(id, { ...input, enabled: !t.enabled }).then(reload, (e: unknown) => setMessage(errorText(e)))
   }
   const removeTemplate = (t: TemplateView): void => {
-    if (window.confirm(`删除话术 ${t.code}「${t.name}」？编号不会再使用。`)) void window.api.templates.remove(t.id).then(reload)
+    if (window.confirm(`删除素材 ${t.code}「${t.name}」？编号不会再使用。`)) void window.api.templates.remove(t.id).then(reload)
   }
   const removeBrand = (b: BrandView): void => {
     if (window.confirm(`删除品牌「${b.name}」？达人上的品牌名不会改。`)) void window.api.brands.remove(b.id).then(reload)
@@ -46,10 +47,13 @@ export function TemplatesPage(): React.JSX.Element {
     <div className="page-fill">
       <div className="tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'templates'} className={tab === 'templates' ? 'tab active' : 'tab'} onClick={() => setTab('templates')}>
-          话术（{templates.length}）
+          素材（{templates.length}）
         </button>
         <button type="button" role="tab" aria-selected={tab === 'brands'} className={tab === 'brands' ? 'tab active' : 'tab'} onClick={() => setTab('brands')}>
-          品牌（{brands.length}）
+          品牌事实卡（{brands.length}）
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'links'} className={tab === 'links' ? 'tab active' : 'tab'} onClick={() => setTab('links')}>
+          链接白名单
         </button>
         <span className="spacer" />
         {message && <span className="muted" role="status">{message}</span>}
@@ -58,8 +62,9 @@ export function TemplatesPage(): React.JSX.Element {
       {tab === 'templates' && (
         <>
           <div className="toolbar wrap">
-            <button type="button" className="button" onClick={() => setDialog({ kind: 'template', item: null })}>新增话术</button>
+            <button type="button" className="button" onClick={() => setDialog({ kind: 'template', item: null })}>新增素材</button>
             <button type="button" className="button secondary" onClick={() => setDialog({ kind: 'import' })}>从文档导入（.docx / .md）</button>
+            <span className="muted">开场白固定轮换发给新号码；产品图片由 AI 判断要发时选用；范例只给 AI 参考（按适用阶段挑，软件永远不自动发范例）。</span>
             {meta && (
               <span className="muted">
                 {'{客户名}'} 为空时称呼「{meta.defaultName}」（在「设置」页修改）
@@ -72,12 +77,12 @@ export function TemplatesPage(): React.JSX.Element {
                 <tr><th>编号</th><th>名称</th><th>用途</th><th>适用阶段</th><th>适用品牌</th><th>文字</th><th>图片</th><th>启用</th><th /></tr>
               </thead>
               <tbody>
-                {templates.length === 0 && <tr><td colSpan={9} className="muted empty">还没有话术。</td></tr>}
+                {templates.length === 0 && <tr><td colSpan={9} className="muted empty">还没有素材。</td></tr>}
                 {templates.map((t) => (
                   <tr key={t.id} className={t.enabled ? undefined : 'row-muted'}>
                     <td>{t.code}</td>
                     <td><button type="button" className="link-button" onClick={() => setDialog({ kind: 'template', item: t })}>{t.name}</button></td>
-                    <td>{purposeText(t.purpose, t.round)}</td>
+                    <td>{PURPOSE_LABELS[t.purpose]}</td>
                     <td>{t.stages.join('、') || '全部'}</td>
                     <td>{t.brands.join('、') || '全部'}</td>
                     <td className="note-cell" title={t.body}>{t.body}</td>
@@ -110,7 +115,10 @@ export function TemplatesPage(): React.JSX.Element {
                     <td>{b.tkAccount}</td>
                     <td>{b.hashtags}</td>
                     <td>{b.disclosure}</td>
-                    <td className="note-cell" title={b.videoRequirements ?? undefined}>{b.videoRequirements}</td>
+                    <td className="note-cell" title={b.videoRequirements ?? undefined}>
+                      {b.videoRequirements}
+                      {b.warnings.map((w) => <div key={w} className="warn-text">{w}</div>)}
+                    </td>
                     <td>{b.images.length || ''}</td>
                     <td><button type="button" className="link-button danger" onClick={() => removeBrand(b)}>删除</button></td>
                   </tr>
@@ -120,6 +128,8 @@ export function TemplatesPage(): React.JSX.Element {
           </div>
         </>
       )}
+
+      {tab === 'links' && <LinksPanel />}
 
       {dialog?.kind === 'template' && meta && (
         <TemplateEditor item={dialog.item} stages={stages} brands={brands.map((b) => b.name)} variables={meta.variables} onClose={close} />

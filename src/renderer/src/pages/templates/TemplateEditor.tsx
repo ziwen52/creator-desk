@@ -2,23 +2,8 @@ import { useState } from 'react'
 import type { PurposeName, TemplateInputView, TemplateView } from '../../../../preload/api'
 import { errorText, fileBytes, Modal, MultiPick, TextField, Thumb } from '../../ui'
 
-const PURPOSE_LABELS: Record<Exclude<PurposeName, 'followup'>, string> = {
-  opener: '开场白',
-  nudge: '停留提醒',
-  ask_info: '索取资料',
-  ask_video: '索取验证视频',
-  form_link: '发送填表链接',
-  product_images: '产品图片',
-  recontact: '再次联系'
-}
-export const purposeText = (p: PurposeName, round: number | null): string => (p === 'followup' ? `第 ${round ?? 2} 轮跟进` : PURPOSE_LABELS[p])
-
-/** 用途下拉框的选项（跟进带轮次，写成 followup:N） */
-export const PURPOSE_OPTIONS: string[] = ['opener', ...[2, 3, 4, 5, 6].map((r) => `followup:${r}`), 'nudge', 'ask_info', 'ask_video', 'form_link', 'product_images', 'recontact']
-export const purposeOptionText = (o: string): string => {
-  const [p, r] = o.split(':')
-  return purposeText(p as PurposeName, r ? Number(r) : null)
-}
+export const PURPOSE_LABELS: Record<PurposeName, string> = { opener: '开场白', product_images: '产品图片', example: '范例' }
+export const PURPOSE_OPTIONS = Object.keys(PURPOSE_LABELS) as PurposeName[]
 
 const MAX_IMAGES = 5
 
@@ -41,7 +26,7 @@ export function ImagePicker(props: { value: string[]; max: number; onChange: (v:
   )
 }
 
-/** 新增 / 编辑话术：编号、名称、用途、适用阶段、适用品牌、文字、图片、启用。 */
+/** 新增 / 编辑素材：编号、名称、用途、适用阶段、适用品牌、文字、图片、启用。 */
 export function TemplateEditor(props: {
   item: TemplateView | null
   stages: string[]
@@ -52,8 +37,7 @@ export function TemplateEditor(props: {
   const t = props.item
   const [form, setForm] = useState<TemplateInputView>({
     name: t?.name ?? '',
-    purpose: t?.purpose ?? 'opener',
-    round: t?.round ?? null,
+    purpose: t?.purpose ?? 'example',
     stages: t?.stages ?? [],
     brands: t?.brands ?? [],
     body: t?.body ?? '',
@@ -62,33 +46,26 @@ export function TemplateEditor(props: {
   })
   const [error, setError] = useState<string | null>(null)
   const set = <K extends keyof TemplateInputView>(k: K, v: TemplateInputView[K]): void => setForm((f) => ({ ...f, [k]: v }))
-  const purposeValue = form.purpose === 'followup' ? `followup:${form.round ?? 2}` : form.purpose
 
   const save = (): void => {
     window.api.templates
       .save(t?.id ?? null, form)
-      .then((saved) => props.onClose(`已保存话术 ${saved.code}`))
+      .then((saved) => props.onClose(`已保存素材 ${saved.code}`))
       .catch((e: unknown) => setError(errorText(e)))
   }
 
   return (
-    <Modal title={t ? `编辑话术 ${t.code}` : '新增话术'} onClose={() => props.onClose()} wide>
+    <Modal title={t ? `编辑素材 ${t.code}` : '新增素材'} onClose={() => props.onClose()} wide>
       <div className="form-grid">
         <TextField label="名称" value={form.name} onChange={(v) => set('name', v ?? '')} />
         <label className="field">
           <span>用途</span>
-          <select
-            value={purposeValue}
-            onChange={(e) => {
-              const [p, r] = e.target.value.split(':')
-              setForm((f) => ({ ...f, purpose: p as PurposeName, round: r ? Number(r) : null }))
-            }}
-          >
-            {PURPOSE_OPTIONS.map((o) => <option key={o} value={o}>{purposeOptionText(o)}</option>)}
+          <select value={form.purpose} onChange={(e) => set('purpose', e.target.value as PurposeName)}>
+            {PURPOSE_OPTIONS.map((o) => <option key={o} value={o}>{PURPOSE_LABELS[o]}</option>)}
           </select>
         </label>
         <div className="span-2">
-          <MultiPick label="适用阶段" options={props.stages} value={form.stages} onChange={(v) => set('stages', v)} emptyHint="不选 = 全部阶段" />
+          <MultiPick label="适用阶段" options={props.stages} value={form.stages} onChange={(v) => set('stages', v)} emptyHint={form.purpose === 'example' ? '不选 = 通用范例' : '不选 = 全部阶段'} />
         </div>
         <div className="span-2">
           <MultiPick label="适用品牌" options={props.brands} value={form.brands} onChange={(v) => set('brands', v)} emptyHint="不选 = 全部品牌" />
@@ -96,8 +73,11 @@ export function TemplateEditor(props: {
         <div className="span-2">
           <TextField label="文字" multiline value={form.body} onChange={(v) => set('body', v ?? '')} />
           <p className="muted">
-            可用变量：{props.variables.map((v) => `{${v}}`).join(' ')}。不能要求评价 / 好评，不能提退款 / 返现。
+            可用变量：{props.variables.map((v) => `{${v}}`).join(' ')}。
           </p>
+          {form.purpose === 'example' && (
+            <p className="muted">范例只给 AI 当参考：按适用阶段挑（当前阶段的优先，再补通用的，最多 5 条），软件永远不会自动发范例。对话页「选素材发送」可以手动发。</p>
+          )}
         </div>
         <div className="span-2">
           <ImagePicker value={form.images} max={MAX_IMAGES} onChange={(v) => set('images', v)} onError={setError} />

@@ -6,8 +6,7 @@ import { openDatabase } from '../../src/core/db'
 import {
   blocksFromHtml,
   blocksFromMarkdown,
-  brandProblems,
-  complianceProblems,
+  brandWarnings,
   deleteTemplate,
   importTemplates,
   listTemplates,
@@ -31,7 +30,7 @@ function setup() {
   return { clock, db }
 }
 
-const STAGES = ['未联系', '已建联', '有意向']
+const STAGES = ['未联系', '已建联', '沟通中']
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
 const PNG_URI = `data:image/png;base64,${Buffer.from(PNG).toString('base64')}`
 
@@ -46,6 +45,7 @@ const brand = {
   facts: null,
   links: 'https://example.com',
   images: [],
+  warnings: [],
   createdAt: 0,
   updatedAt: 0
 }
@@ -62,26 +62,23 @@ describe('变量替换', () => {
   })
 })
 
-describe('合规底线', () => {
-  it('话术不能要求评价、好评，不能提退款、返现', () => {
-    expect(complianceProblems('Please leave a 5-star review')).toHaveLength(1)
-    expect(complianceProblems('给个好评')).toHaveLength(1)
-    expect(complianceProblems('We will refund you / 返现')).toEqual(['不能提退款、返现'])
-    expect(complianceProblems('Would you like a free sample?')).toEqual([])
-  })
-
-  it('视频要求里必须带广告披露', () => {
-    expect(brandProblems({ videoRequirements: '30 秒以上', disclosure: null, facts: null })[0]).toContain('广告披露')
-    expect(brandProblems({ videoRequirements: '30 秒，#gifted', disclosure: null, facts: null })).toEqual([])
-    expect(brandProblems({ videoRequirements: '打开 TikTok 内容披露开关', disclosure: null, facts: null })).toEqual([])
-    expect(brandProblems({ videoRequirements: null, disclosure: '#sponsored', facts: null })).toHaveLength(1)
-  })
-
-  it('保存时拒绝违规内容', () => {
+describe('软件不检查文字内容；广告披露只提醒', () => {
+  it('素材里写 review、评论页也能保存（例如验证视频的范例）', () => {
     const { db, clock } = setup()
-    expect(() => saveTemplate(db, clock, null, { name: 'x', purpose: 'opener', body: 'leave a review please' })).toThrow('评价')
-    expect(() => saveBrand(db, clock, null, { name: '示例品牌', videoRequirements: '拍一段视频' })).toThrow('广告披露')
-    expect(saveBrand(db, clock, null, { name: '示例品牌', videoRequirements: '拍一段视频 #ad' }).name).toBe('示例品牌')
+    const t = saveTemplate(db, clock, null, { name: '验证视频', purpose: 'example', body: 'Please show your Amazon review page in the video.' })
+    expect(t.body).toContain('review')
+    expect(saveTemplate(db, clock, null, { name: '示例', purpose: 'example', body: '请在视频里展示你的亚马逊评论页' }).id).toBeGreaterThan(0)
+  })
+
+  it('视频要求里没有广告披露：显示提醒，不阻止保存', () => {
+    expect(brandWarnings({ videoRequirements: '30 秒以上', disclosure: null })[0]).toContain('广告披露')
+    expect(brandWarnings({ videoRequirements: '30 秒，#gifted', disclosure: null })).toEqual([])
+    expect(brandWarnings({ videoRequirements: '打开 TikTok 内容披露开关', disclosure: null })).toEqual([])
+    expect(brandWarnings({ videoRequirements: null, disclosure: '#sponsored' })).toHaveLength(1)
+    const { db, clock } = setup()
+    const b = saveBrand(db, clock, null, { name: '示例品牌', videoRequirements: '拍一段视频', facts: '可以提 review 和 refund 这些词' })
+    expect(b.warnings[0]).toContain('广告披露')
+    expect(saveBrand(db, clock, null, { name: '示例品牌二', videoRequirements: '拍一段视频 #ad' }).warnings).toEqual([])
     expect(() => saveBrand(db, clock, null, { name: '示例品牌' })).toThrow('同名')
   })
 })
@@ -90,21 +87,20 @@ describe('话术库', () => {
   it('编号 T1、T2……编辑不改编号，删除后不复用', () => {
     const { db, clock } = setup()
     const a = saveTemplate(db, clock, null, { name: '开场 A', purpose: 'opener', body: 'Hi {客户名}' })
-    const b = saveTemplate(db, clock, null, { name: '跟进', purpose: 'followup', round: 3, body: 'Hello again' })
-    expect([a.code, b.code, b.round]).toEqual(['T1', 'T2', 3])
+    const b = saveTemplate(db, clock, null, { name: '跟进', purpose: 'example', stages: ['已建联'], body: 'Hello again' })
+    expect([a.code, b.code, b.stages]).toEqual(['T1', 'T2', ['已建联']])
     expect(saveTemplate(db, clock, a.id, { name: '开场 A2', purpose: 'opener', body: 'Hey' }).code).toBe('T1')
     deleteTemplate(db, b.id)
-    expect(saveTemplate(db, clock, null, { name: 'c', purpose: 'nudge', body: 'c', round: 5 })).toMatchObject({ code: 'T3', round: null })
+    expect(saveTemplate(db, clock, null, { name: 'c', purpose: 'example', body: 'c' })).toMatchObject({ code: 'T3', stages: [] })
     expect(listTemplates(db)).toHaveLength(2)
   })
 
-  it('挑话术：启用、用途和轮次、阶段、品牌；指定品牌的优先', () => {
+  it('挑素材：启用、用途、阶段、品牌；指定品牌的优先', () => {
     const t = (id: number, over: Partial<Template>): Template => ({
       id,
       code: `T${id}`,
       name: '',
       purpose: 'opener',
-      round: null,
       stages: [],
       brands: [],
       body: String(id),
@@ -114,12 +110,12 @@ describe('话术库', () => {
       updatedAt: 0,
       ...over
     })
-    const list = [t(1, {}), t(2, { brands: ['示例品牌'] }), t(3, { enabled: false, brands: ['示例品牌'] }), t(4, { purpose: 'followup', round: 2 })]
+    const list = [t(1, {}), t(2, { brands: ['示例品牌'] }), t(3, { enabled: false, brands: ['示例品牌'] }), t(4, { purpose: 'product_images' })]
     expect(pickTemplate(list, 'opener', { stage: '未联系', brand: '示例品牌' })?.id).toBe(2)
     expect(pickTemplate(list, 'opener', { stage: '未联系', brand: '别的' })?.id).toBe(1)
-    expect(pickTemplate([t(1, { stages: ['有意向'] })], 'opener', { stage: '未联系', brand: null })).toBeNull()
-    expect(pickTemplate(list, 'followup', { stage: '已建联', brand: null }, { round: 2 })?.id).toBe(4)
-    expect(pickTemplate(list, 'followup', { stage: '已建联', brand: null }, { round: 3 })).toBeNull()
+    expect(pickTemplate([t(1, { stages: ['沟通中'] })], 'opener', { stage: '未联系', brand: null })).toBeNull()
+    expect(pickTemplate(list, 'product_images', { stage: '沟通中', brand: null })?.id).toBe(4)
+    expect(pickTemplate(list, 'example', { stage: '沟通中', brand: null })).toBeNull()
   })
 
   it('图片按内容哈希保存，只接受图片', () => {
@@ -134,18 +130,21 @@ describe('话术库', () => {
 
 describe('按格式导入话术', () => {
   it('用途文字', () => {
-    expect(parsePurpose('开场白')).toEqual({ purpose: 'opener', round: null })
-    expect(parsePurpose('第三轮跟进')).toEqual({ purpose: 'followup', round: 3 })
-    expect(parsePurpose('Round 4')).toEqual({ purpose: 'followup', round: 4 })
-    expect(parsePurpose('停留提醒')).toEqual({ purpose: 'nudge', round: null })
-    expect(parsePurpose('自动回复')).toBeNull()
+    expect(parsePurpose('开场白')).toBe('opener')
+    expect(parsePurpose('产品图片')).toBe('product_images')
+    // 旧的用途标签（跟进、停留提醒、阶段通知……）一律当范例
+    expect(parsePurpose('第三轮跟进')).toBe('example')
+    expect(parsePurpose('Round 4')).toBe('example')
+    expect(parsePurpose('停留提醒')).toBe('example')
+    expect(parsePurpose('阶段通知')).toBe('example')
+    expect(parsePurpose('随便写写')).toBeNull()
   })
 
   it('推荐格式（Markdown）：二级标题 + 属性行 + 正文 + 图片', () => {
     const md = [
       '# 示例分类',
       '## 开场白 - 寄样邀请',
-      '阶段：未联系，有意向, 不存在',
+      '阶段：未联系，有意向, 已回复, 不存在',
       '用途：开场白',
       '品牌：示例品牌',
       'Hi {客户名}! Want a free sample?',
@@ -161,14 +160,15 @@ describe('按格式导入话术', () => {
       category: '示例分类',
       name: '开场白 - 寄样邀请',
       purpose: 'opener',
-      stages: ['未联系', '有意向'],
+      stages: ['未联系', '沟通中'],
       brands: ['示例品牌'],
       body: 'Hi {客户名}! Want a free sample?',
       images: [PNG_URI],
       enabled: true
     })
     expect(items[0]!.warnings).toEqual(['不认识的阶段：不存在'])
-    expect(items[1]).toMatchObject({ purpose: 'followup', round: 2, body: 'Just checking in.' })
+    expect(items[1]).toMatchObject({ purpose: 'example', stages: [], body: 'Just checking in.' })
+    expect(items[1]).not.toHaveProperty('tag')
   })
 
   it('兼容格式（mammoth 生成的 HTML）：加粗分类 + 两列表格', () => {
@@ -183,11 +183,11 @@ describe('按格式导入话术', () => {
     expect(items.map((i) => [i.name, i.purpose, i.body, i.note, i.images.length, i.enabled])).toEqual([
       ['开场白-1', 'opener', 'Hi there & welcome\nLine 2', '你好', 0, true],
       ['开场白-2', 'opener', 'See pic', '', 1, true],
-      ['未知用途', 'nudge', 'Body', '', 0, false]
+      ['未知用途', 'example', 'Body', '', 0, true]
     ])
   })
 
-  it('读 .md 文件、拒绝 .doc；确认导入时图片存成文件，违规的单独报错', async () => {
+  it('读 .md 文件、拒绝 .doc；确认导入时图片存成文件；不检查文字内容', async () => {
     const { db, clock } = setup()
     const dir = createTestDir()
     const { blocks } = await readDocument('a.md', new TextEncoder().encode('## A\n用途：开场白\nHi\n## B\n用途：开场白\nleave a review'))
@@ -195,8 +195,8 @@ describe('按格式导入话术', () => {
     const { items } = parseBlocks(blocks, STAGES)
     items[0]!.images = [PNG_URI]
     const r = importTemplates(db, clock, dir, items)
-    expect(r.imported).toBe(1)
-    expect(r.failed).toEqual([{ name: 'B', reason: '不能要求达人留评价、打星或好评' }])
+    expect(r.imported).toBe(2)
+    expect(r.failed).toEqual([])
     const saved = listTemplates(db)[0]!
     expect(existsSync(join(dir, saved.images[0]!))).toBe(true)
   })

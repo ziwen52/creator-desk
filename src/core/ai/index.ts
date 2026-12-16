@@ -1,2 +1,66 @@
-/** ai：AI 辅助（回复建议、意图识别等）。 */
-export {}
+/**
+ * ai：在 WhatsApp 和大模型之间做中转。模型只负责写「要发的话 + 意向判断」，程序做检查后按档位处理
+ * （影子只记录 / 草稿给我 / 自动进发件箱）。模型不能发送、不能碰数据库；发送只走发件箱。
+ * ai_runs、ai_triggers 表归本模块所有。
+ */
+export {
+  ANTHROPIC_DEFAULT_MODEL,
+  API_CONCURRENCY,
+  BACKUP_RETRY_MS,
+  clearCliCheckCache,
+  CLAUDE_SPEC,
+  CLI_CONCURRENCY,
+  CODEX_SPEC,
+  createAdapter,
+  createFakeAdapter,
+  createRouter,
+  createSemaphore,
+  resolveCommand,
+  runCli,
+  type AdapterEnv,
+  type AdapterRouter,
+  type FakeAdapter,
+  type FakeStep,
+  type RoutedResult
+} from './adapters'
+export { buildPrompt, CHAT_LIMIT, MAX_EXAMPLES, TECH_RULES, type BuiltPrompt, type PromptTrigger } from './context'
+export { adoption, ADOPTION_MIN, ADOPTION_SAMPLES, discardDraft, DraftError, expireDrafts, FOLLOWUP_DRAFT_TTL_MS, sendDraft, voidDrafts, type Adoption } from './drafts'
+export { intercept, REPEAT_SIMILARITY, type InterceptInput } from './intercept'
+export { applyJudgment } from './judge'
+export { previewPrompt, tryRules, type PreviewInput, type TryResult } from './preview'
+export { executeJob, skipReason, type JobInput, type RunEnd } from './runner'
+export { aiOutputSchema, OUTPUT_FORMAT_DOC, parseAiOutput, type AiOutput } from './schema'
+export { CATCHUP_REPLY_WINDOW_MS, createAiService, type AiService, type AiServiceOptions } from './service'
+export {
+  AI_STAGE_CHOICES,
+  aiSettingsProblems,
+  aiSettingsSchema,
+  DEFAULT_AI_SETTINGS,
+  DEFAULT_BASELINE,
+  getAiSettings,
+  NEVER_AI_STAGES,
+  saveAiSettings,
+  stageAllowed,
+  tierFor,
+  type AiSettings
+} from './settings'
+export { callsSince, deleteRunsFor, getRun, listRuns, openDrafts, type AiRun, type RunOutcome, type RunStatus } from './store'
+export { editRatio, SMALL_EDIT, similarity, validAmazonUrl, validTkAccount } from './text'
+export {
+  ADAPTER_KINDS,
+  ADAPTER_LABELS,
+  AI_TRIGGER_LABELS,
+  AI_TRIGGERS,
+  ERROR_LABELS,
+  isCliKind,
+  TIER_LABELS,
+  TIERS,
+  type AdapterConfig,
+  type AdapterErrorKind,
+  type AdapterKind,
+  type AdapterRequest,
+  type AdapterResult,
+  type AiTrigger,
+  type ModelAdapter,
+  type Tier
+} from './types'

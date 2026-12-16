@@ -70,21 +70,20 @@ export function appliesTo(t: Template, creator: Pick<CreatorVars, 'stage' | 'bra
 }
 
 /**
- * 为达人挑一条话术：启用、用途和轮次对得上、适用于该达人、不在 exclude（已发给这位达人的）里；
+ * 为达人挑一条素材（开场白轮换用）：启用、用途对得上、适用于该达人、不在 exclude（已发给这位达人的）里；
  * 优先挑指定了品牌的，再随机选一条。
  * 没有可用话术返回 null。
  */
 export function pickTemplate(
   list: Template[],
-  purpose: Purpose,
+  use: Purpose,
   creator: Pick<CreatorVars, 'stage' | 'brand'>,
-  options: { round?: number; random?: () => number; exclude?: ReadonlySet<number> } = {}
+  options: { random?: () => number; exclude?: ReadonlySet<number> } = {}
 ): Template | null {
   const candidates = list.filter(
     (t) =>
       t.enabled &&
-      t.purpose === purpose &&
-      (purpose !== 'followup' || t.round === (options.round ?? 2)) &&
+      t.purpose === use &&
       appliesTo(t, creator) &&
       !options.exclude?.has(t.id)
   )

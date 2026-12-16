@@ -31,9 +31,8 @@ describe('流程规则与设置', () => {
 
   it('关口和人工阶段只能「只提醒我」；重复的规则不能保存', () => {
     const { db, clock } = setup()
-    const base = { coopType: null, trigger: 'stay' as const, waitMinutes: 60, round: 5, purpose: 'nudge' as const, enabled: true }
+    const base = { coopType: null, trigger: 'stay' as const, waitMinutes: 60, round: 5, enabled: true }
     expect(() => saveRule(db, clock, null, { ...base, stage: '合作准备中', trigger: 'review_due', action: 'send' })).toThrow('清单项待审核')
-    expect(() => saveRule(db, clock, null, { ...base, stage: '已收货', purpose: null, action: 'send' })).toThrow('按缺项选话术')
     expect(() => saveRule(db, clock, null, { ...base, stage: '产品讲解', action: 'send' })).toThrow('全程人工')
     expect(() => saveRule(db, clock, null, { ...base, stage: '已收货', action: 'send', round: 1 })).toThrow('已经有一条')
     expect(saveRule(db, clock, null, { ...base, stage: '已收货', action: 'send', waitMinutes: 3 })).toMatchObject({ waitMinutes: 3, round: 5 })
@@ -42,9 +41,10 @@ describe('流程规则与设置', () => {
   it('流程设置：默认值、保存、校验', () => {
     const { db, clock } = setup()
     expect(getFlowSettings(db)).toMatchObject({ autoCreateInbound: true, takeoverHours: 24, recontactDays: 60 })
-    saveFlowSettings(db, clock, { takeoverHours: 0.1, ownPhones: ['+1 555 0000'], intentDescriptions: { 犹豫: '自定义说明' } as never })
+    saveFlowSettings(db, clock, { takeoverHours: 0.1, ownPhones: ['+1 555 0000'] })
     expect(getFlowSettings(db)).toMatchObject({ takeoverHours: 0.1, ownPhones: ['15550000'] })
-    expect(getFlowSettings(db).intentDescriptions.犹豫).toBe('自定义说明')
+    // 意向说明已删除：不再有这项设置
+    expect(Object.keys(getFlowSettings(db))).not.toContain('intentDescriptions')
     expect(() => saveFlowSettings(db, clock, { takeoverHours: -1 })).toThrow()
     // 不再有收货关键词、退订说法这类设置：程序不用关键词判断回复的意思
     expect(Object.keys(getFlowSettings(db))).not.toContain('unsubscribePhrases')

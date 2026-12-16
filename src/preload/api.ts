@@ -27,7 +27,9 @@ import type {
 } from './api-m2'
 import type { EnrollPreviewView, FlowAction, FlowRuleInputView, FlowRuleView, FlowSettingsData, FlowSettingsView, PendingView, WhyViewData } from './api-m3'
 export type * from './api-m2'
+import type { AiAdoptionView, AiRunDetailView, AiRunView, AiSettingsData, AiSettingsView, AiTestView, AiTryView, AdapterConfigView, AiTriggerName, KeySlot, LinkEntryView } from './api-m4'
 export type * from './api-m3'
+export type * from './api-m4'
 
 export const IPC = {
   appInfo: 'app:info',
@@ -80,6 +82,25 @@ export const IPC = {
   flowUnignore: 'flow:unignore',
   flowEnrollPreview: 'flow:enrollPreview',
   flowEnroll: 'flow:enroll',
+  aiGet: 'ai:get',
+  aiSave: 'ai:save',
+  aiSetEnabled: 'ai:setEnabled',
+  aiSetKey: 'ai:setKey',
+  aiTest: 'ai:test',
+  aiPreview: 'ai:preview',
+  aiTry: 'ai:try',
+  aiDrafts: 'ai:drafts',
+  aiRuns: 'ai:runs',
+  aiRun: 'ai:run',
+  aiDraftSend: 'ai:draftSend',
+  aiDraftDiscard: 'ai:draftDiscard',
+  aiAdoption: 'ai:adoption',
+  linksGet: 'links:get',
+  linksSave: 'links:save',
+  updateState: 'update:state',
+  updateCheck: 'update:check',
+  updateInstall: 'update:install',
+  updateSetEnabled: 'update:setEnabled',
   /** 主进程 → 界面的推送 */
   evtConnectionStatus: 'evt:connection:status',
   evtMessagesChanged: 'evt:messages:changed',
@@ -87,7 +108,9 @@ export const IPC = {
   evtOutboxChanged: 'evt:outbox:changed',
   evtFlowChanged: 'evt:flow:changed',
   /** 让界面切到某一页（人工确认发送时切到 WhatsApp 页） */
-  evtNavigate: 'evt:navigate'
+  evtNavigate: 'evt:navigate',
+  evtOpenConversation: 'evt:open-conversation',
+  evtUpdateState: 'evt:update:state'
 } as const
 
 
@@ -288,5 +311,48 @@ export interface CreatorDeskApi {
     enroll(ids: number[]): Promise<number>
     onChanged(cb: () => void): () => void
   }
+  ai: {
+    get(): Promise<AiSettingsView>
+    /** 保存设置；不合理时报错并且不保存 */
+    save(patch: Partial<AiSettingsData>): Promise<AiSettingsView>
+    setEnabled(on: boolean): Promise<AiSettingsView>
+    /** 保存（加密）或删除密钥；密钥不会再回传 */
+    setKey(slot: KeySlot, key: string | null): Promise<AiSettingsView>
+    /** 测试连接；config 不传 = 用已保存的设置 */
+    test(slot: KeySlot, config?: AdapterConfigView | null): Promise<AiTestView>
+    preview(input: { creatorId: number; trigger: AiTriggerName; rules?: string | null }): Promise<{ full: string }>
+    /** 用最近一条消息试一下：只显示结果，不发送、不改数据 */
+    tryRules(input: { creatorId: number; trigger: AiTriggerName; rules?: string | null }): Promise<AiTryView>
+    drafts(creatorId: number | null): Promise<AiRunView[]>
+    runs(creatorId: number | null): Promise<AiRunView[]>
+    run(id: number): Promise<AiRunDetailView | null>
+    sendDraft(id: number, text: string): Promise<{ outcome: 'sent' | 'edited'; editRatio: number }>
+    discardDraft(id: number): Promise<void>
+    adoption(trigger: AiTriggerName | null, stage: string | null): Promise<AiAdoptionView>
+  }
+  links: {
+    get(): Promise<LinkEntryView[]>
+    save(list: LinkEntryView[]): Promise<LinkEntryView[]>
+  }
+  update: {
+    /** packaged = false 时（开发模式）不检查更新 */
+    state(): Promise<UpdateStateView>
+    check(): Promise<UpdateStateView>
+    install(): Promise<void>
+    setEnabled(on: boolean): Promise<UpdateStateView>
+  }
   onNavigate(cb: (page: string) => void): () => void
+  /** 点桌面通知时让对话页选中这个号码 */
+  onOpenConversation(cb: (phone: string) => void): () => void
+  onUpdateState(cb: (s: UpdateStateView) => void): () => void
+}
+
+export interface UpdateStateView {
+  packaged: boolean
+  /** 自动检查（启动后和每 6 小时） */
+  enabled: boolean
+  phase: 'idle' | 'checking' | 'downloading' | 'ready' | 'waiting_send' | 'error' | 'disabled'
+  version: string | null
+  checkedAt: number | null
+  error: string | null
 }

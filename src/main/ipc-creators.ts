@@ -23,6 +23,7 @@ import {
   updateCreators
 } from '../core/creators'
 import { getSetting, setSetting, type Db } from '../core/db'
+import { deleteRunsFor } from '../core/ai'
 import { forgetCreators, setStageManually, type FlowContext } from '../core/flow'
 import { enqueueOpeners } from '../core/outbox'
 import { listBrands } from '../core/templates'
@@ -53,6 +54,8 @@ export function registerCreatorsIpc(deps: {
   changed: () => void
   /** 改阶段、删除都交给流程引擎（写变化记录、取消待发任务） */
   flow: FlowContext
+  /** 删除达人时清掉内存里等着的 AI 调用 */
+  forgetAi: (id: number) => void
 }): void {
   const { db, clock, changed } = deps
 
@@ -83,7 +86,13 @@ export function registerCreatorsIpc(deps: {
   })
 
   ipcMain.handle(IPC.creatorsRemove, (_e, ids: unknown) => {
-    const n = forgetCreators(deps.flow, idsSchema.parse(ids))
+    const list = idsSchema.parse(ids)
+    // AI 记录跟着达人一起删
+    for (const id of list) {
+      deps.forgetAi(id)
+      deleteRunsFor(db, id)
+    }
+    const n = forgetCreators(deps.flow, list)
     changed()
     return n
   })

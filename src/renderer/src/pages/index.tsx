@@ -13,7 +13,7 @@ export const PAGES: { id: PageId; label: string; component: () => React.JSX.Elem
   { id: 'creators', label: '达人', component: CreatorsPage },
   { id: 'conversations', label: '对话', component: ConversationsPage },
   { id: 'outbox', label: '发件箱', component: OutboxPage },
-  { id: 'templates', label: '话术', component: TemplatesPage },
+  { id: 'templates', label: '素材库', component: TemplatesPage },
   { id: 'review', label: '复盘', component: EmptyPage },
   { id: 'settings', label: '设置', component: SettingsPage }
 ]

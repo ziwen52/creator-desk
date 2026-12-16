@@ -119,8 +119,9 @@ describe('飞书历史数据', () => {
     expect(h('已拒绝', '')).not.toHaveProperty('blacklist')
   })
 
-  it('其次看阶段列', () => {
-    expect(h('已发送', '已回复').stage).toBe('已回复')
+  it('其次看阶段列（飞书的已回复 / 有意向 → 沟通中）', () => {
+    expect(h('已发送', '已回复').stage).toBe('沟通中')
+    expect(h('已发送', '有意向').stage).toBe('沟通中')
     expect(h('', '已报价').stage).toBe('待下单')
     expect(h('', '已寄样').stage).toBe('已寄样')
     expect(h('', '已成交').stage).toBe('已完成')
@@ -128,7 +129,7 @@ describe('飞书历史数据', () => {
 
   it('阶段为空时看状态', () => {
     for (const s of ['已发送', '待跟进', '已结束-无回复', '已结束—无回复']) expect(h(s, '').stage).toBe('已建联')
-    expect(h('已回复', '').stage).toBe('已回复')
+    expect(h('已回复', '').stage).toBe('沟通中')
     expect(h('待发送', '').stage).toBe('未联系')
     expect(h('跳过', '').stage).toBe('未联系')
     expect(h('失败', '')).toMatchObject({ stage: '未联系', notes: ['历史发送失败', '历史状态：失败'] })
@@ -139,7 +140,7 @@ describe('飞书历史数据', () => {
     expect(h('', '谈判中')).toMatchObject({ stage: null, unknown: '阶段「谈判中」' })
   })
 
-  it('意向、原始状态和阶段写进备注；合作类型 TK 视频、品牌留空、标记来自历史数据', () => {
+  it('意向写进意向备注；原始状态和阶段写进备注；合作类型 TK 视频、品牌留空、标记来自历史数据', () => {
     const { db, clock } = setup()
     const table: Table = [
       ['手机号', '状态', '意向', '阶段', '地址'],
@@ -158,9 +159,10 @@ describe('飞书历史数据', () => {
     expect(applyImport(db, clock, table, mapping, { 4: '已建联' }).inserted).toBe(3)
     const [a, b, c] = listCreators(db)
     expect(a).toMatchObject({ stage: '待下单', source: '导入', coopType: 'TK 视频', brand: null, fromHistory: true, blacklisted: false })
-    expect(a!.note).toBe('历史意向：高\n历史状态：已发送\n历史阶段：已报价')
-    expect(b).toMatchObject({ stage: '明确拒绝', blacklisted: false, fromHistory: true })
-    expect(c).toMatchObject({ stage: '已建联', note: '历史意向：低\n历史状态：奇怪' })
+    expect(a!.note).toBe('历史状态：已发送\n历史阶段：已报价')
+    expect(a).toMatchObject({ intentNote: '高', intentSource: '手动' })
+    expect(b).toMatchObject({ stage: '明确拒绝', blacklisted: false, fromHistory: true, intentNote: null })
+    expect(c).toMatchObject({ stage: '已建联', note: '历史状态：奇怪', intentNote: '低' })
   })
 
   it('为标黄的行选「明确拒绝」不加入黑名单（黑名单只放骗子）', () => {

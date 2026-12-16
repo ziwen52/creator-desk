@@ -1,9 +1,9 @@
 /**
  * 对方发来的消息。软件不理解消息内容，只对「来了一条消息」做反应（理解内容是 M4 的 AI 的事）：
  * - 任何回复都取消还没发的跟进和提醒；
- * - 已建联 → 已回复（可撤销）。
+ * - 已建联 → 沟通中（可撤销）。
  * 合作清单各项「到了」、收货、视频发布、拒绝都由我在详情页点按钮（M4 起清单项由 AI 判断）。
- * 陌生号码主动发来消息 → 自动建档（来源：主动联系，只用于统计和筛选；阶段：已回复），之后和表里的号码完全一样。
+ * 陌生号码主动发来消息 → 自动建档（来源：主动联系，只用于统计和筛选；阶段：沟通中），之后和表里的号码完全一样。
  * 只显示为 LID、还换算不出手机号的，先用 LID 建档并标「号码待解析」，换算出手机号后合并（见 resolve.ts）。
  * 我在手机 / WhatsApp 页面上手动发的消息 → 人工接管。
  */
@@ -45,12 +45,12 @@ export function shouldAutoCreate(ctx: FlowContext, msg: IncomingMessage): boolea
 
 function autoCreate(ctx: FlowContext, msg: IncomingMessage): Creator | null {
   if (!shouldAutoCreate(ctx, msg)) return null
-  const fields = { stage: '已回复', source: '主动联系' }
+  const fields = { stage: '沟通中', source: '主动联系' }
   const c = msg.phone !== null ? insertCreator(ctx.db, ctx.clock, { phone: msg.phone, ...fields }) : insertPendingCreator(ctx.db, ctx.clock, msg.chatId, fields)
   if (!c) return null
   const reason = c.phonePending ? '陌生号码（只有 LID，号码待解析）主动发来消息，自动建档' : '陌生号码主动发来消息，自动建档'
-  addLog(ctx.db, ctx.clock, { creatorId: c.id, kind: 'stage', from: null, to: '已回复', reason, auto: true })
-  alert(ctx, { key: `inbound:${c.id}`, creatorId: c.id, kind: 'new_inbound', title: '新达人主动联系', body: `${who(c)} 主动发来消息，已自动建档（已回复）。` })
+  addLog(ctx.db, ctx.clock, { creatorId: c.id, kind: 'stage', from: null, to: '沟通中', reason, auto: true })
+  alert(ctx, { key: `inbound:${c.id}`, creatorId: c.id, kind: 'new_inbound', title: '新达人主动联系', body: `${who(c)} 主动发来消息，已自动建档（沟通中）。` })
   changed(ctx)
   return c
 }
@@ -74,7 +74,7 @@ export function handleIncoming(ctx: FlowContext, msg: IncomingMessage, capturedB
   // 骗子（黑名单）、历史数据、结束状态（含明确拒绝）：消息照常入库、进「达人有新回复」，但不再自动推进
   if (c.blacklisted || c.fromHistory || isEndStage(c.stage)) return
 
-  if (c.stage === '已建联') changeStage(ctx, c, '已回复', { reason: '达人回复了', auto: true })
+  if (c.stage === '已建联') changeStage(ctx, c, '沟通中', { reason: '达人回复了', auto: true })
 }
 
 /** 手动发的消息超过这么久才拿到（补抓到的旧消息）不算人工接管 */

@@ -25,6 +25,11 @@ export interface CreatorView {
   source: string | null
   amazonUrl: string | null
   policy: string | null
+  /** 合作政策里「可以告诉达人」的部分（AI 只看得到这部分） */
+  policyShare: string | null
+  /** TK 账号 / 亚马逊主页是 AI 提取的，待我确认 */
+  tkAccountAi: boolean
+  amazonUrlAi: boolean
   /** 合作清单：亚马逊主页 + TK 账号（未收到 / 待审核 / 通过 / 跳过） */
   profileStatus: string
   profileNote: string | null
@@ -38,11 +43,10 @@ export interface CreatorView {
   formStatus: string
   formNote: string | null
   formAt: number | null
-  intent: string | null
-  intentProducts: string | null
+  /** 意向备注：一句话（AI 写或我手改），只记录，不触发任何动作 */
+  intentNote: string | null
   recontactOn: string | null
   intentSource: string | null
-  intentReason: string | null
   intentUpdatedAt: number | null
   scammer: boolean
   blacklistReason: string | null
@@ -128,7 +132,8 @@ export interface OpenerResultView {
   skipped: { creatorId: number; phone: string | null; reason: string }[]
 }
 
-export type PurposeName = 'opener' | 'followup' | 'nudge' | 'ask_info' | 'ask_video' | 'form_link' | 'product_images' | 'recontact'
+/** 素材库用途：开场白 / 产品图片 / 范例（范例带用途标签） */
+export type PurposeName = 'opener' | 'product_images' | 'example'
 
 export interface BrandView {
   id: number
@@ -140,17 +145,19 @@ export interface BrandView {
   facts: string | null
   links: string | null
   images: string[]
+  /** 广告披露提醒（黄色，只提醒不阻止保存） */
+  warnings: string[]
   createdAt: number
   updatedAt: number
 }
-export type BrandInputView = Omit<BrandView, 'id' | 'createdAt' | 'updatedAt'>
+export type BrandInputView = Omit<BrandView, 'id' | 'createdAt' | 'updatedAt' | 'warnings'>
 
 export interface TemplateView {
   id: number
   code: string
   name: string
   purpose: PurposeName
-  round: number | null
+  /** 适用阶段，空 = 通用（范例按这个挑给 AI 参考） */
   stages: string[]
   brands: string[]
   body: string
@@ -165,7 +172,6 @@ export interface ImportedTemplateView {
   category: string
   name: string
   purpose: PurposeName
-  round: number | null
   stages: string[]
   brands: string[]
   body: string

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { FlowSettingsData, FlowSettingsView, IntentName } from '../../../../preload/api'
+import type { FlowSettingsData, FlowSettingsView } from '../../../../preload/api'
 import { errorText, fmtTime } from '../../ui'
 import { RulesEditor } from './RulesEditor'
 
 const lines = (v: string[]): string => v.join('\n')
 const parseLines = (s: string): string[] => s.split('\n').map((x) => x.trim()).filter((x) => x !== '')
 
-/** 设置页「流程」：自动建档、进入等待阶段时发话术的方式、人工接管、关键词、意向说明、流程规则、忽略名单。 */
+/** 设置页「流程」：自动建档、人工接管、默认再联系天数、我的号码、流程规则、忽略名单。 */
 export function FlowSettingsPanel(): React.JSX.Element {
   const [view, setView] = useState<FlowSettingsView | null>(null)
   const [form, setForm] = useState<FlowSettingsData | null>(null)
@@ -60,15 +60,6 @@ export function FlowSettingsPanel(): React.JSX.Element {
           <span>我的号码（每行一个，这些号码发来的消息不建档）</span>
           <textarea rows={2} value={lines(form.ownPhones)} onChange={(e) => set('ownPhones', parseLines(e.target.value))} />
         </label>
-        <fieldset className="field span-2">
-          <legend>意向说明（每个意向的含义，M4 的 AI 会引用）</legend>
-          {view.meta.intents.map((i: IntentName) => (
-            <label key={i} className="inline intent-desc">
-              <span>{i}</span>
-              <input value={form.intentDescriptions[i]} onChange={(e) => set('intentDescriptions', { ...form.intentDescriptions, [i]: e.target.value })} />
-            </label>
-          ))}
-        </fieldset>
       </div>
       <div className="toolbar">
         <button type="button" className="button" onClick={save}>保存流程设置</button>

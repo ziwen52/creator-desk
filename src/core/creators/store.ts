@@ -107,6 +107,9 @@ function toDbValue(key: keyof CreatorPatch, value: unknown): unknown {
  */
 export function updateCreators(db: Db, clock: Clock, ids: number[], patchInput: CreatorPatch): number {
   const patch = creatorPatchSchema.parse(patchInput)
+  // 手动改了 TK 账号 / 亚马逊主页 = 我确认过了，去掉「AI 提取，待确认」
+  if (patch.tkAccount !== undefined && patch.tkAccountAi === undefined) patch.tkAccountAi = false
+  if (patch.amazonUrl !== undefined && patch.amazonUrlAi === undefined) patch.amazonUrlAi = false
   const keys = Object.keys(patch) as (keyof CreatorPatch)[]
   if (keys.length === 0 || ids.length === 0) return 0
   const now = clock.now()

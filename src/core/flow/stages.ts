@@ -11,7 +11,7 @@ export const MANUAL_STAGES: readonly Stage[] = ['产品讲解', '待下单']
 export const END_STAGES: readonly Stage[] = ['已完成', '明确拒绝', '不符合要求']
 
 /** 流程引擎会生成、阶段 / 意向变化或达人回复时要取消的任务编号前缀 */
-export const FLOW_TASK_PREFIXES = ['follow:', 'remind:', 'recontact:', 'enter:', 'confirm:'] as const
+export const FLOW_TASK_PREFIXES = ['follow:', 'remind:', 'recontact:', 'enter:', 'confirm:', 'notice:'] as const
 
 /** 人工接管「永久」：存一个足够远的时间 */
 export const TAKEOVER_FOREVER = 8_640_000_000_000_000

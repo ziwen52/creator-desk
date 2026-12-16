@@ -7,8 +7,7 @@ import { z } from 'zod'
 export const STAGES = [
   '未联系',
   '已建联',
-  '已回复',
-  '有意向',
+  '沟通中',
   '合作准备中',
   '产品讲解',
   '待下单',
@@ -66,6 +65,11 @@ export interface Creator {
   amazonUrl: string | null
   /** 合作政策（我填的一段文字） */
   policy: string | null
+  /** 合作政策里我标了「可以告诉达人」的部分（AI 只能看到这部分） */
+  policyShare: string | null
+  /** TK 账号 / 亚马逊主页是 AI 提取的，待我确认 */
+  tkAccountAi: boolean
+  amazonUrlAi: boolean
   /** 合作清单：亚马逊主页 + TK 账号 */
   profileStatus: ReceiveStatus
   profileNote: string | null
@@ -80,12 +84,12 @@ export interface Creator {
   formStatus: FormStatus
   formNote: string | null
   formAt: number | null
-  intent: string | null
-  intentProducts: string | null
+  /** 意向备注：一句话（AI 写或我手改），只记录，不触发任何动作；想要其他产品时产品名也写在这里 */
+  intentNote: string | null
   /** 再联系日期 YYYY-MM-DD */
   recontactOn: string | null
+  /** 意向备注的来源：AI / 手动 */
   intentSource: string | null
-  intentReason: string | null
   intentUpdatedAt: number | null
   scammer: boolean
   blacklistReason: string | null
@@ -120,6 +124,9 @@ export interface CreatorRow {
   source: string | null
   amazon_url: string | null
   policy: string | null
+  policy_share: string | null
+  tk_account_ai: number
+  amazon_url_ai: number
   profile_status: ReceiveStatus
   profile_note: string | null
   profile_at: number | null
@@ -130,11 +137,9 @@ export interface CreatorRow {
   form_status: FormStatus
   form_note: string | null
   form_at: number | null
-  intent: string | null
-  intent_products: string | null
+  intent_note: string | null
   recontact_on: string | null
   intent_source: string | null
-  intent_reason: string | null
   intent_updated_at: number | null
   scammer: number
   blacklist_reason: string | null
@@ -167,6 +172,9 @@ export const toCreator = (r: CreatorRow): Creator => ({
   source: r.source,
   amazonUrl: r.amazon_url,
   policy: r.policy,
+  policyShare: r.policy_share,
+  tkAccountAi: r.tk_account_ai === 1,
+  amazonUrlAi: r.amazon_url_ai === 1,
   profileStatus: r.profile_status,
   profileNote: r.profile_note,
   profileAt: r.profile_at,
@@ -177,11 +185,9 @@ export const toCreator = (r: CreatorRow): Creator => ({
   formStatus: r.form_status,
   formNote: r.form_note,
   formAt: r.form_at,
-  intent: r.intent,
-  intentProducts: r.intent_products,
+  intentNote: r.intent_note,
   recontactOn: r.recontact_on,
   intentSource: r.intent_source,
-  intentReason: r.intent_reason,
   intentUpdatedAt: r.intent_updated_at,
   scammer: r.scammer === 1,
   blacklistReason: r.blacklist_reason,
@@ -217,6 +223,9 @@ export const creatorPatchSchema = z
     source: text(20),
     amazonUrl: text(1000),
     policy: text(5000),
+    policyShare: text(5000),
+    tkAccountAi: z.boolean(),
+    amazonUrlAi: z.boolean(),
     profileStatus: z.enum(RECEIVE_STATUSES),
     profileNote: text(1000),
     profileAt: ms,
@@ -227,11 +236,9 @@ export const creatorPatchSchema = z
     formStatus: z.enum(FORM_STATUSES),
     formNote: text(1000),
     formAt: ms,
-    intent: text(20),
-    intentProducts: text(1000),
+    intentNote: text(1000),
     recontactOn: date,
     intentSource: text(10),
-    intentReason: text(2000),
     intentUpdatedAt: ms,
     scammer: z.boolean(),
     blacklistReason: text(1000),
@@ -270,6 +277,9 @@ export const PATCH_COLUMNS: Record<keyof CreatorPatch, string> = {
   source: 'source',
   amazonUrl: 'amazon_url',
   policy: 'policy',
+  policyShare: 'policy_share',
+  tkAccountAi: 'tk_account_ai',
+  amazonUrlAi: 'amazon_url_ai',
   profileStatus: 'profile_status',
   profileNote: 'profile_note',
   profileAt: 'profile_at',
@@ -280,11 +290,9 @@ export const PATCH_COLUMNS: Record<keyof CreatorPatch, string> = {
   formStatus: 'form_status',
   formNote: 'form_note',
   formAt: 'form_at',
-  intent: 'intent',
-  intentProducts: 'intent_products',
+  intentNote: 'intent_note',
   recontactOn: 'recontact_on',
   intentSource: 'intent_source',
-  intentReason: 'intent_reason',
   intentUpdatedAt: 'intent_updated_at',
   scammer: 'scammer',
   blacklistReason: 'blacklist_reason',
@@ -292,7 +300,7 @@ export const PATCH_COLUMNS: Record<keyof CreatorPatch, string> = {
 }
 
 /** 存成 0 / 1 的字段 */
-export const BOOLEAN_FIELDS: ReadonlySet<keyof CreatorPatch> = new Set(['blacklisted', 'fromHistory', 'scammer'])
+export const BOOLEAN_FIELDS: ReadonlySet<keyof CreatorPatch> = new Set(['blacklisted', 'fromHistory', 'scammer', 'tkAccountAi', 'amazonUrlAi'])
 
 export const creatorFilterSchema = z
   .object({

@@ -67,12 +67,25 @@ export function ChecklistPanel(props: { creator: CreatorView; run: Run; busy: bo
   const [amazonUrl, setAmazonUrl] = useState(c.amazonUrl ?? '')
   const [tkAccount, setTkAccount] = useState(c.tkAccount ?? '')
   const [policy, setPolicy] = useState(c.policy ?? '')
+  const [policyShare, setPolicyShare] = useState(c.policyShare ?? '')
   const [error, setError] = useState<string | null>(null)
   const profileDirty = amazonUrl.trim() !== (c.amazonUrl ?? '') || tkAccount.trim() !== (c.tkAccount ?? '')
   const saveProfile = (): void => {
     setError(null)
     window.api.creators
       .update([c.id], { amazonUrl: amazonUrl.trim() || null, tkAccount: tkAccount.trim() || null })
+      .then(props.onSaved)
+      .catch((e: unknown) => setError(errorText(e)))
+  }
+  const confirmAi = (): void => {
+    window.api.creators
+      .update([c.id], { tkAccountAi: false, amazonUrlAi: false })
+      .then(props.onSaved)
+      .catch((e: unknown) => setError(errorText(e)))
+  }
+  const saveShare = (): void => {
+    window.api.creators
+      .update([c.id], { policyShare: policyShare.trim() || null })
       .then(props.onSaved)
       .catch((e: unknown) => setError(errorText(e)))
   }
@@ -88,11 +101,21 @@ export function ChecklistPanel(props: { creator: CreatorView; run: Run; busy: bo
             <button type="button" className="button small secondary" disabled={!profileDirty} onClick={saveProfile}>保存</button>
             <ItemButtons c={c} item="profile" status={c.profileStatus} run={run} busy={busy} />
           </div>
+          {(c.tkAccountAi || c.amazonUrlAi) && (
+            <div className="toolbar wrap">
+              <span className="warn">{[c.amazonUrlAi && '亚马逊主页', c.tkAccountAi && 'TK 账号'].filter(Boolean).join('、')}：AI 提取，待确认</span>
+              <button type="button" className="button small secondary" onClick={confirmAi}>确认无误</button>
+            </div>
+          )}
         </Row>
         <Row label="合作政策" status={c.policy?.trim() ? '已定' : '未定'} at={c.policyAt} note={null}>
           <div className="toolbar wrap">
             <textarea rows={2} value={policy} onChange={(e) => setPolicy(e.target.value)} placeholder="我填的一段文字，任何时候都能改" aria-label="合作政策" />
             <button type="button" className="button small secondary" disabled={busy || policy.trim() === (c.policy ?? '').trim()} onClick={() => run({ kind: 'setPolicy', id: c.id, policy })}>保存政策</button>
+          </div>
+          <div className="toolbar wrap">
+            <textarea rows={2} value={policyShare} onChange={(e) => setPolicyShare(e.target.value)} placeholder="可以告诉达人的部分（AI 写阶段通知时只看得到这里）" aria-label="可以告诉达人" />
+            <button type="button" className="button small secondary" disabled={policyShare.trim() === (c.policyShare ?? '').trim()} onClick={saveShare}>保存「可以告诉达人」</button>
           </div>
         </Row>
         <Row label="验证视频" status={c.videoStatus} at={c.videoAt} note={c.videoNote}>

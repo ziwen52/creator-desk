@@ -1,12 +1,14 @@
 /**
  * flow：合作流程引擎。flow_log、flow_rules、flow_alerts、flow_ignored 表归本模块所有。
- * 只处理明确的信号（链接、视频、退订说法、时间到了）；关口必须由我点通过；话术全部来自话术库。
+ * 软件只对「来了消息、时间到了、我点了按钮」做反应；理解消息内容交给 AI（M4，经 AiHooks 接入）；关口必须由我点通过。
  */
 export { createFlowEngine, evaluateCreator, FLOW_TICK_MS, handleSent, TAKEOVER_CHECK_DELAY_MS, tick, type FlowEngine, type FlowEngineOptions, type TickSummary } from './engine'
-export type { FlowContext, FlowNotice } from './context'
+export type { AiHooks, FlowContext, FlowNotice, ScheduledStep, StageNotice } from './context'
+export { notifyStage } from './notice'
+export { AI_SUGGESTIONS, applyAiSuggestion, fillAiFields, isActiveForAi, notifyMe, type AiStageResult, type ExtractedFields } from './ai-actions'
 export { checkTakeover, creatorKey, handleIncoming, shouldAutoCreate, type IncomingMessage } from './inbound'
 export { resolvePendingPhone } from './resolve'
-export { planFor, visitStart, type NextStep, type Plan } from './plan'
+export { planFor, todoKey, visitStart, type NextStep, type Plan } from './plan'
 export {
   ACTION_LABELS,
   ACTIONS,
@@ -25,14 +27,16 @@ export {
   type Trigger
 } from './rules'
 export { DEFAULT_FLOW_SETTINGS, flowSettingsProblems, getFlowSettings, saveFlowSettings, type FlowSettings } from './settings'
-export { INTENTS, isIntent, type Intent } from './intents'
 export {
   beforeExplain,
   END_STAGES,
   FlowError,
+  isEndStage,
+  isManualStage,
   isTkVideo,
   MANUAL_STAGES,
   PREP_STAGE,
+  stamp,
   TAKEOVER_FOREVER
 } from './stages'
 export {
@@ -42,6 +46,7 @@ export {
   enterExplain,
   ITEM_LABELS,
   markArrived,
+  itemState,
   missingFromCreator,
   RECEIVED_ITEMS,
   rejectItem,
@@ -73,10 +78,9 @@ export {
   markScammer,
   sendProductImages,
   sendTemplate,
-  setIntent,
+  setIntentNote,
   undoLog,
   unignorePhone,
-  unmarkScammer,
-  type IntentInput
+  unmarkScammer
 } from './actions'
 export { enroll, explain, pendingReplies, pendingReviews, previewEnroll, type EnrollPreviewRow, type PendingReply, type PendingReview, type WhyView } from './why'

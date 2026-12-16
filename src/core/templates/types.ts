@@ -1,28 +1,17 @@
 import { z } from 'zod'
 
 /**
- * 用途：开场白 / 第 N 轮跟进（N ≥ 2）/ 停留提醒 / 索取资料 / 索取验证视频 / 发送填表链接 / 产品图片 / 再次联系。
- * 流程引擎按用途挑话术，程序里不写任何业务话术。
+ * 素材库（M4）：用途只保留三种——
+ * - opener 开场白：固定文案，发给新号码，多条轮换；
+ * - product_images 产品图片：文字 + 图片，AI 判断要发图时从这里取；
+ * - example 范例：只给 AI 当参考（按适用阶段挑，最多 5 条），软件永远不自动发范例。
+ * 三种都可以在对话页「选素材发送」里由我手动选了发。程序里不写任何业务话术。
  */
-export const PURPOSES = ['opener', 'followup', 'nudge', 'ask_info', 'ask_video', 'form_link', 'product_images', 'recontact'] as const
+export const PURPOSES = ['opener', 'product_images', 'example'] as const
 export type Purpose = (typeof PURPOSES)[number]
-export const PURPOSE_LABELS: Record<Purpose, string> = {
-  opener: '开场白',
-  followup: '跟进',
-  nudge: '停留提醒',
-  ask_info: '索取资料',
-  ask_video: '索取验证视频',
-  form_link: '发送填表链接',
-  product_images: '产品图片',
-  recontact: '再次联系'
-}
-export const MAX_ROUND = 9
+export const PURPOSE_LABELS: Record<Purpose, string> = { opener: '开场白', product_images: '产品图片', example: '范例' }
 export const MAX_IMAGES = 5
 export const MAX_BRAND_IMAGES = 3
-
-export function purposeName(purpose: Purpose, round: number | null): string {
-  return purpose === 'followup' ? `第 ${round ?? 2} 轮跟进` : PURPOSE_LABELS[purpose]
-}
 
 /** 图片文件名（数据目录 images/ 下，内容哈希命名） */
 export const imageNameSchema = z.string().regex(/^[0-9a-f]{16,64}\.(png|jpg|jpeg|webp|gif)$/)
@@ -40,6 +29,8 @@ export interface Brand {
   facts: string | null
   links: string | null
   images: string[]
+  /** 广告披露提醒（只提醒，不阻止保存） */
+  warnings: string[]
   createdAt: number
   updatedAt: number
 }
@@ -66,9 +57,7 @@ export interface Template {
   code: string
   name: string
   purpose: Purpose
-  /** 跟进轮次（purpose = followup 时 ≥ 2），其他为 null */
-  round: number | null
-  /** 适用阶段，空 = 全部 */
+  /** 适用阶段，空 = 全部（范例按这个挑给 AI 参考） */
   stages: string[]
   /** 适用品牌（品牌名称），空 = 全部 */
   brands: string[]
@@ -81,15 +70,14 @@ export interface Template {
 
 export const templateInputSchema = z
   .object({
-    name: z.string().trim().min(1, '话术名称不能为空').max(100),
+    name: z.string().trim().min(1, '素材名称不能为空').max(100),
     purpose: z.enum(PURPOSES),
-    round: z.number().int().min(2).max(MAX_ROUND).nullable().default(null),
     stages: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
     brands: z.array(z.string().trim().min(1).max(100)).max(50).default([]),
-    body: z.string().trim().min(1, '话术文字不能为空').max(5000),
+    body: z.string().trim().min(1, '素材文字不能为空').max(5000),
     images: z.array(imageNameSchema).max(MAX_IMAGES).default([]),
     enabled: z.boolean().default(true)
   })
   .strict()
-  .transform((t) => ({ ...t, round: t.purpose === 'followup' ? (t.round ?? 2) : null }))
+  .transform((t) => ({ ...t, stages: [...new Set(t.stages)] }))
 export type TemplateInput = z.input<typeof templateInputSchema>

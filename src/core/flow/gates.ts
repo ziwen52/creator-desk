@@ -4,8 +4,10 @@
  */
 import type { Creator } from '../creators'
 import { changed, mustGetCreator, type FlowContext } from './context'
-import { FlowError, isEndStage, isStage, isTkVideo, PREP_STAGE } from './stages'
+import { getFlowSettings } from './settings'
+import { addLocalDays, FlowError, isEndStage, isStage, isTkVideo, PREP_STAGE } from './stages'
 import { addLog, resolveAlertsFor } from './store'
+import { notifyStage } from './notice'
 import { changeStage } from './transitions'
 
 function expectStage(c: Creator, ...stages: string[]): void {
@@ -23,13 +25,15 @@ export function rejectUnqualified(ctx: FlowContext, id: number, note: string): C
   return changeStage(ctx, c, '不符合要求', { reason: clean(note) || '我判断不符合要求', auto: false, cancel: 'all' })
 }
 
-/** 「下一步」：已回复 → 有意向 → 合作准备中；产品讲解 → 待下单（合作准备中 → 产品讲解用 checklist 的 enterExplain） */
-const ADVANCE: Record<string, string> = { 已回复: '有意向', 有意向: PREP_STAGE, 产品讲解: '待下单' }
+/** 「下一步」：沟通中 → 合作准备中；产品讲解 → 待下单（合作准备中 → 产品讲解用 checklist 的 enterExplain） */
+const ADVANCE: Record<string, string> = { 沟通中: PREP_STAGE, 产品讲解: '待下单' }
 export function advance(ctx: FlowContext, id: number): Creator {
   const c = mustGetCreator(ctx, id)
   const to = ADVANCE[c.stage]
   if (!to) throw new FlowError(`「${c.stage}」没有手动的下一步`)
-  return changeStage(ctx, c, to, { reason: '我手动推进', auto: false })
+  const updated = changeStage(ctx, c, to, { reason: '我手动推进', auto: false })
+  notifyStage(ctx, updated, `我把阶段推进到「${to}」`)
+  return updated
 }
 export const advanceTarget = (stage: string): string | null => ADVANCE[stage] ?? null
 
@@ -39,14 +43,18 @@ export function orderPlaced(ctx: FlowContext, id: number, orderNo: string, eta: 
   expectStage(c, '待下单')
   if (!clean(orderNo)) throw new FlowError('请填写我方订单号')
   if (eta !== null && !/^\d{4}-\d{2}-\d{2}$/.test(eta)) throw new FlowError('预计送达日期格式应为 YYYY-MM-DD')
-  return changeStage(ctx, c, '已寄样', { reason: '我填写了订单号，已下单', auto: false, patch: { orderNo: clean(orderNo), eta } })
+  const updated = changeStage(ctx, c, '已寄样', { reason: '我填写了订单号，已下单', auto: false, patch: { orderNo: clean(orderNo), eta } })
+  notifyStage(ctx, updated, '样品已经下单寄出', eta ? `预计送达日期：${eta}` : '')
+  return updated
 }
 
 /** 已寄样：我确认对方收到了 → 已收货（可撤销） */
 export function markReceived(ctx: FlowContext, id: number): Creator {
   const c = mustGetCreator(ctx, id)
   expectStage(c, '已寄样')
-  return changeStage(ctx, c, '已收货', { reason: '我标记了「已收货」', auto: false, undoable: true })
+  const updated = changeStage(ctx, c, '已收货', { reason: '我标记了「已收货」', auto: false, undoable: true })
+  notifyStage(ctx, updated, '我确认达人已经收到样品')
+  return updated
 }
 
 /** 已收货（TK 视频类型）：我看到视频发布后填链接点「视频已发布」→ 视频已发布（可撤销） */
@@ -55,7 +63,9 @@ export function markVideoPublished(ctx: FlowContext, id: number, url: string): C
   if (!isTkVideo(c.coopType)) throw new FlowError('「私下反馈」类型的达人请用「标为反馈」')
   expectStage(c, '已收货')
   const link = clean(url)
-  return changeStage(ctx, c, '视频已发布', { reason: '我标记了「视频已发布」', auto: false, undoable: true, patch: link ? { videoUrl: link } : {} })
+  const updated = changeStage(ctx, c, '视频已发布', { reason: '我标记了「视频已发布」', auto: false, undoable: true, patch: link ? { videoUrl: link } : {} })
+  notifyStage(ctx, updated, '我看到达人的视频已经发布')
+  return updated
 }
 
 /**
@@ -85,11 +95,20 @@ export function complete(ctx: FlowContext, id: number): Creator {
 }
 
 /** 我手动把阶段改成任意值（达人详情页的「改阶段」） */
-export function setStageManually(ctx: FlowContext, id: number, stage: string, reason: string): Creator {
+/** 我手动改阶段。改为「暂不感兴趣」时记下再联系日期（不填默认按设置的天数） */
+export function setStageManually(ctx: FlowContext, id: number, stage: string, reason: string, recontactOn: string | null = null): Creator {
   if (!isStage(stage)) throw new FlowError(`没有这个阶段：${stage}`)
+  if (recontactOn !== null && !/^\d{4}-\d{2}-\d{2}$/.test(recontactOn)) throw new FlowError('再联系日期格式应为 YYYY-MM-DD')
   const c = mustGetCreator(ctx, id)
   if (c.stage === stage) return c
-  const updated = changeStage(ctx, c, stage, { reason: clean(reason) || '我手动修改', auto: false, cancel: isEndStage(stage) ? 'all' : 'flow' })
+  const date = stage === '暂不感兴趣' ? (recontactOn ?? addLocalDays(ctx.clock.now(), getFlowSettings(ctx.db).recontactDays)) : null
+  const why = clean(reason) || '我手动修改'
+  const updated = changeStage(ctx, c, stage, {
+    reason: date ? `${why}；${date} 再联系` : why,
+    auto: false,
+    cancel: isEndStage(stage) || date ? 'all' : 'flow',
+    ...(date ? { patch: { recontactOn: date } } : {})
+  })
   changed(ctx)
   return updated
 }

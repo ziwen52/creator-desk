@@ -1,0 +1,117 @@
+/**
+ * AI 判断之后、由软件执行的操作（M4）。关口在这里再拦一次，不靠 AI 自觉：
+ * - 阶段建议只执行白名单里的几种（沟通中 → 合作准备中；暂不感兴趣 → 沟通中；推进中的任意阶段（产品讲解、待下单除外）
+ *   → 暂不感兴趣 / 明确拒绝；合作准备中的清单项「到了」；已寄样 → 已收货；已收货 → 视频已发布 / 已收到反馈），其余一律只记录；
+ * - 暂不感兴趣：带上 AI 给的再联系日期（没给默认 N 天后），取消待发任务；明确拒绝：取消全部待发任务、通知我，不进黑名单；
+ * - 清单项的通过 / 打回 / 跳过、进入产品讲解、产品讲解 / 待下单阶段、标记骗子、合作政策都不在这里，AI 永远碰不到；
+ * - 提取的 TK 账号、亚马逊主页：字段为空才写入，并标「AI 提取，待确认」；已有值不覆盖，只提示我。
+ * 这些变化都写变化记录（来源 AI，可撤销）。
+ */
+import type { Creator } from '../creators'
+import { alert, changed, mustGetCreator, who, type FlowContext } from './context'
+import { ITEM_LABELS, markArrived, type ReceivedItem } from './checklist'
+import { getFlowSettings } from './settings'
+import { addLocalDays, isEndStage, isManualStage, isTkVideo, PREP_STAGE, stamp } from './stages'
+import type { NewAlert } from './store'
+import { changeStage, patchWithLog } from './transitions'
+
+/** AI 可以建议的阶段变化（发给 AI 的说明和程序执行共用） */
+export const AI_SUGGESTIONS = ['合作准备中', '沟通中', '暂不感兴趣', '明确拒绝', '已收货', '视频已发布', '已收到反馈', '清单:亚马逊主页', '清单:验证视频', '清单:报名填表'] as const
+
+/** 推进中的阶段：AI 可以建议转为暂不感兴趣 / 明确拒绝（产品讲解、待下单由我人工处理，除外） */
+export function isActiveForAi(stage: string): boolean {
+  return stage !== '未联系' && stage !== '暂不感兴趣' && !isEndStage(stage) && !isManualStage(stage)
+}
+
+const ITEM_OF: Record<string, ReceivedItem> = { '清单:亚马逊主页': 'profile', '清单:验证视频': 'video', '清单:报名填表': 'form' }
+
+/** 当前阶段 → 允许 AI 推进到的阶段 */
+function allowedTarget(c: Creator, to: string): boolean {
+  if ((to === '暂不感兴趣' || to === '明确拒绝') && isActiveForAi(c.stage)) return true
+  switch (c.stage) {
+    case '沟通中':
+      return to === PREP_STAGE
+    case '暂不感兴趣':
+      return to === '沟通中'
+    case '已寄样':
+      return to === '已收货'
+    case '已收货':
+      return to === (isTkVideo(c.coopType) ? '视频已发布' : '已收到反馈')
+    default:
+      return false
+  }
+}
+
+export interface AiStageResult {
+  applied: boolean
+  note: string
+}
+
+/** 执行一条 AI 的阶段建议；不在白名单里的只返回说明（由 ai 记进 ai_runs）。recontactOn：暂不感兴趣时 AI 给的再联系日期 */
+export function applyAiSuggestion(ctx: FlowContext, id: number, suggestion: string, reason: string, opts: { recontactOn?: string | null } = {}): AiStageResult {
+  const c = mustGetCreator(ctx, id)
+  const item = ITEM_OF[suggestion]
+  if (item) {
+    if (c.stage !== PREP_STAGE) return { applied: false, note: `建议「${suggestion}」：当前阶段是「${c.stage}」，只记录` }
+    try {
+      markArrived(ctx, c.id, item, 'AI')
+      return { applied: true, note: `${ITEM_LABELS[item]} → 待审核（AI 判断到了，可撤销）` }
+    } catch (error) {
+      return { applied: false, note: `建议「${suggestion}」没有执行：${error instanceof Error ? error.message : String(error)}` }
+    }
+  }
+  if (suggestion === c.stage) return { applied: false, note: `建议「${suggestion}」：已经是这个阶段` }
+  if (!allowedTarget(c, suggestion)) return { applied: false, note: `建议「${c.stage} → ${suggestion}」不在 AI 可执行的范围，只记录` }
+  const why = `AI 判断：${reason}`.slice(0, 500)
+  if (suggestion === '暂不感兴趣') {
+    const date = opts.recontactOn && /^\d{4}-\d{2}-\d{2}$/.test(opts.recontactOn) ? opts.recontactOn : addLocalDays(ctx.clock.now(), getFlowSettings(ctx.db).recontactDays)
+    changeStage(ctx, c, suggestion, { reason: `${why}；${date} 再联系`, auto: true, undoable: true, cancel: 'all', patch: { recontactOn: date } })
+    return { applied: true, note: `阶段 ${c.stage} → 暂不感兴趣，${date} 再联系（AI，可撤销）` }
+  }
+  if (suggestion === '明确拒绝') {
+    changeStage(ctx, c, suggestion, { reason: why, auto: true, undoable: true, cancel: 'all' })
+    alert(ctx, {
+      key: `refused:${c.id}:${stamp(ctx.clock.now())}`,
+      creatorId: c.id,
+      kind: 'ai',
+      title: `${who(c)}：AI 判断明确拒绝`,
+      body: `已改为明确拒绝并取消全部待发任务（没有加入黑名单，可撤销）。${reason ? `理由：${reason}` : ''}`.slice(0, 500)
+    })
+    return { applied: true, note: `阶段 ${c.stage} → 明确拒绝，已取消全部待发任务、通知我（AI，可撤销，不进黑名单）` }
+  }
+  changeStage(ctx, c, suggestion, { reason: why, auto: true, undoable: true })
+  return { applied: true, note: `阶段 ${c.stage} → ${suggestion}（AI，可撤销）` }
+}
+
+export interface ExtractedFields {
+  tkAccount?: string | null
+  amazonUrl?: string | null
+}
+
+/** 写入 AI 提取的资料（格式已由 ai 校验）。返回写入了哪些、哪些因为已有值没写。 */
+export function fillAiFields(ctx: FlowContext, id: number, fields: ExtractedFields): { written: string[]; kept: string[] } {
+  let c = mustGetCreator(ctx, id)
+  const written: string[] = []
+  const kept: string[] = []
+  const one = (label: string, value: string | null | undefined, current: string | null, patch: () => Parameters<typeof patchWithLog>[2]): void => {
+    if (!value) return
+    if (current?.trim()) {
+      if (current.trim().toLowerCase() !== value.toLowerCase()) kept.push(`${label}：AI 提取到「${value}」，和现有的「${current}」不同，没有覆盖`)
+      return
+    }
+    c = patchWithLog(ctx, c, patch(), { kind: 'checklist', from: `${label}：空`, to: `${label}：${value}`, reason: 'AI 提取，待确认', auto: true, undoable: true })
+    written.push(`${label}：${value}（AI 提取，待确认）`)
+  }
+  one('TK 账号', fields.tkAccount, c.tkAccount, () => ({ tkAccount: fields.tkAccount!, tkAccountAi: true }))
+  one('亚马逊主页', fields.amazonUrl, c.amazonUrl, () => ({ amazonUrl: fields.amazonUrl!, amazonUrlAi: true }))
+  if (kept.length > 0) {
+    alert(ctx, { key: `aifield:${c.id}:${ctx.clock.now().toString(36)}`, creatorId: c.id, kind: 'ai', title: `${who(c)}：AI 提取的资料和现有的不同`, body: kept.join('\n') })
+  }
+  changed(ctx)
+  return { written, kept }
+}
+
+/** 给我的通知（ai 模块用；通知里不放号码和消息内容） */
+export function notifyMe(ctx: FlowContext, a: Omit<NewAlert, 'kind'> & { kind?: NewAlert['kind'] }): void {
+  if (alert(ctx, { ...a, kind: a.kind ?? 'ai' })) changed(ctx)
+}

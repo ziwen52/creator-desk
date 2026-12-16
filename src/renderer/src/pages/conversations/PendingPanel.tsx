@@ -1,20 +1,22 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { PendingView } from '../../../../preload/api'
+import type { AiRunView, PendingView } from '../../../../preload/api'
 import { fmtTime } from '../../ui'
 import { fmtDuration, phoneText } from '../creators/flow-ui'
 
 /** 对话页顶部：「达人有新回复」「等你审核」（按清单项）和未处理的通知（提醒等）。 */
 export function PendingPanel(props: { onOpen: (phone: string) => void }): React.JSX.Element {
   const [data, setData] = useState<PendingView | null>(null)
-  const reload = useCallback(() => void window.api.flow.pending().then(setData), [])
+  const [drafts, setDrafts] = useState<AiRunView[]>([])
+  const reload = useCallback(() => {
+    void window.api.flow.pending().then(setData)
+    void window.api.ai.drafts(null).then(setDrafts)
+  }, [])
   useEffect(() => {
     reload()
     const offs = [window.api.flow.onChanged(reload), window.api.messages.onChanged(reload), window.api.creators.onChanged(reload)]
     return () => offs.forEach((off) => off())
   }, [reload])
   if (!data) return <div className="pending muted">加载中…</div>
-  const phoneOf = (id: number | null): string | null =>
-    id === null ? null : (data.replies.find((r) => r.creatorId === id)?.phone ?? data.reviews.find((r) => r.creatorId === id)?.phone ?? null)
   return (
     <div className="pending">
       <section>
@@ -43,13 +45,30 @@ export function PendingPanel(props: { onOpen: (phone: string) => void }): React.
         </ul>
       </section>
       <section>
+        <h3>AI 草稿（{drafts.length}）</h3>
+        <ul className="compact">
+          {drafts.length === 0 && <li className="muted">没有</li>}
+          {drafts.map((d) => (
+            <li key={d.id}>
+              {d.creatorPhone ? (
+                <button type="button" className="link-button" onClick={() => props.onOpen(d.creatorPhone!)}>{d.creatorName ?? phoneText(d.creatorPhone)}</button>
+              ) : (
+                <span>{d.creatorName ?? `达人 #${d.creatorId}`}</span>
+              )}{' '}
+              <span className="tag">{d.triggerLabel}</span> {d.blocked.length > 0 && <span className="tag tag-amber">被拦下</span>}{' '}
+              <span className="muted">{fmtTime(d.createdAt)} {(d.draftText ?? '').slice(0, 40)}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section>
         <h3>通知（{data.alerts.length}）</h3>
         <ul className="compact">
           {data.alerts.length === 0 && <li className="muted">没有</li>}
           {data.alerts.map((a) => (
             <li key={a.id}>
               <span title={a.body}>{a.title}</span> <span className="muted">{fmtTime(a.createdAt)}</span>{' '}
-              {phoneOf(a.creatorId) && <button type="button" className="link-button" onClick={() => props.onOpen(phoneOf(a.creatorId)!)}>打开对话</button>}{' '}
+              {a.phone && <button type="button" className="link-button" onClick={() => props.onOpen(a.phone!)}>打开对话</button>}{' '}
               <button type="button" className="link-button" onClick={() => void window.api.flow.action({ kind: 'dismissAlert', alertId: a.id }).then(reload)}>知道了</button>
             </li>
           ))}
