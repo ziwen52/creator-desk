@@ -16,7 +16,7 @@ export interface WhyView {
   stayMs: number
   /** 合作清单四项：状态、备注（打回 / 跳过的原因）、更新时间 */
   checklist: ItemState[]
-  intent: { value: string | null; source: string | null; reason: string | null; updatedAt: number | null; products: string | null; recontactOn: string | null }
+  intent: { note: string | null; source: string | null; updatedAt: number | null; recontactOn: string | null }
   next: { label: string; at: number; queued: boolean; rule: string } | null
   /** 不会自动发送的原因 */
   blockers: string[]
@@ -48,11 +48,9 @@ export function explain(ctx: FlowContext, id: number): WhyView {
     stayMs: Math.max(0, now - Math.max(c.stageUpdatedAt ?? c.createdAt, c.enrolledAt ?? 0)),
     checklist: checklistOf(c),
     intent: {
-      value: c.intent,
+      note: c.intentNote,
       source: c.intentSource,
-      reason: c.intentReason,
       updatedAt: c.intentUpdatedAt,
-      products: c.intentProducts,
       recontactOn: c.recontactOn
     },
     next: describePlan(plan),

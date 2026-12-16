@@ -43,11 +43,10 @@ export interface CreatorView {
   formStatus: string
   formNote: string | null
   formAt: number | null
-  intent: string | null
-  intentProducts: string | null
+  /** 意向备注：一句话（AI 写或我手改），只记录，不触发任何动作 */
+  intentNote: string | null
   recontactOn: string | null
   intentSource: string | null
-  intentReason: string | null
   intentUpdatedAt: number | null
   scammer: boolean
   blacklistReason: string | null
@@ -135,7 +134,6 @@ export interface OpenerResultView {
 
 /** 素材库用途：开场白 / 产品图片 / 范例（范例带用途标签） */
 export type PurposeName = 'opener' | 'product_images' | 'example'
-export type ExampleTagName = 'reply' | 'followup' | 'nudge' | 'ask_info' | 'ask_video' | 'form_link' | 'stage_notice' | 'recontact'
 
 export interface BrandView {
   id: number
@@ -159,8 +157,7 @@ export interface TemplateView {
   code: string
   name: string
   purpose: PurposeName
-  tag: ExampleTagName | null
-  round: number | null
+  /** 适用阶段，空 = 通用（范例按这个挑给 AI 参考） */
   stages: string[]
   brands: string[]
   body: string
@@ -175,8 +172,6 @@ export interface ImportedTemplateView {
   category: string
   name: string
   purpose: PurposeName
-  tag: ExampleTagName | null
-  round: number | null
   stages: string[]
   brands: string[]
   body: string

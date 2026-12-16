@@ -1,14 +1,12 @@
 /**
- * 处理 AI 的判断（意向、提取到的字段、阶段建议）。草稿档和自动档执行；影子档只写出「会怎么做」。
- * 阶段只按 flow 的白名单推进；审核通过 / 打回 / 跳过、进产品讲解、标骗子、改政策都不会由这里发生。
+ * 处理 AI 的判断（意向备注、提取到的字段、阶段建议）。草稿档和自动档执行；影子档只写出「会怎么做」。
+ * 意向备注只是一句话的记录，不触发任何动作；阶段只按 flow 的白名单推进（暂不感兴趣带上再联系日期，明确拒绝通知我、不拉黑）；
+ * 审核通过 / 打回 / 跳过、进产品讲解、标骗子、改政策都不会由这里发生。
  */
 import type { Creator } from '../creators'
-import { AI_SUGGESTIONS, applyAiSuggestion, fillAiFields, notifyMe, setIntent, type FlowContext } from '../flow'
+import { AI_SUGGESTIONS, applyAiSuggestion, fillAiFields, notifyMe, setIntentNote, type FlowContext } from '../flow'
 import { suggestionsOf, type AiOutput } from './schema'
 import { validAmazonUrl, validDate, validTkAccount } from './text'
-
-/** 我手动改过意向后多久内 AI 不覆盖 */
-export const MANUAL_INTENT_HOLD_MS = 24 * 3_600_000
 
 const who = (c: Creator): string => c.name?.trim() || `达人 #${c.id}`
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
@@ -18,34 +16,19 @@ export function applyJudgment(ctx: FlowContext, c: Creator, o: AiOutput, execute
   const actions: string[] = []
   const say = (s: string): void => void actions.push(execute ? s : `（影子）${s}`)
   const now = ctx.clock.now()
+  const note = o.intent_note?.trim() || null
 
-  // 1. 意向
-  const manualRecent = c.intentSource === '手动' && c.intentUpdatedAt !== null && now - c.intentUpdatedAt < MANUAL_INTENT_HOLD_MS
-  if (manualRecent && o.intent !== c.intent) say(`意向：AI 判断「${o.intent}」，我 24 小时内手动改过意向，不覆盖`)
-  else if (o.intent === c.intent) say(`意向：仍是「${o.intent}」`)
-  else if (o.intent === '无法判断' && c.intent) say(`意向：AI 无法判断，保留「${c.intent}」`)
-  else if (execute) {
-    try {
-      setIntent(ctx, c.id, {
-        intent: o.intent,
-        reason: `AI：${o.intent_reason}`.slice(0, 500),
-        source: 'AI',
-        products: o.extracted.interested_product,
-        recontactOn: validDate(o.extracted.recontact_date)
-      })
-      say(`意向：${c.intent ?? '未判断'} → ${o.intent}`)
-      if (o.intent === '明确拒绝') {
-        notifyMe(ctx, {
-          key: `ai-refuse:${c.id}:${now.toString(36)}`,
-          creatorId: c.id,
-          title: `${who(c)} 明确拒绝`,
-          body: 'AI 判断对方明确拒绝：阶段已改为明确拒绝，待发任务已取消（没有拉黑，可以在操作记录里撤销）。'
-        })
+  // 1. 意向备注：只记录
+  if (note && note !== c.intentNote) {
+    if (execute) {
+      try {
+        setIntentNote(ctx, c.id, note, 'AI')
+        say(`意向备注：${note}`)
+      } catch (e) {
+        say(`意向备注没有写入：${errText(e)}`)
       }
-    } catch (e) {
-      say(`意向没有写入：${errText(e)}`)
-    }
-  } else say(`意向：${c.intent ?? '未判断'} → ${o.intent}`)
+    } else say(`意向备注：${note}`)
+  }
 
   // 2. 提取到的字段：程序校验格式，只填空的
   const tk = validTkAccount(o.extracted.tk_account)
@@ -68,17 +51,18 @@ export function applyJudgment(ctx: FlowContext, c: Creator, o: AiOutput, execute
   }
 
   // 3. 阶段建议：只执行白名单里的，其他只记录
+  const recontactOn = validDate(o.extracted.recontact_date)
   for (const s of suggestionsOf(o)) {
     if (!(AI_SUGGESTIONS as readonly string[]).includes(s)) {
       say(`阶段建议「${s.slice(0, 40)}」不在 AI 可以推进的范围，只记录`)
       continue
     }
     if (!execute) {
-      say(`阶段建议：${s}`)
+      say(`阶段建议：${s}${s === '暂不感兴趣' && recontactOn ? `（${recontactOn} 再联系）` : ''}`)
       continue
     }
     try {
-      actions.push(applyAiSuggestion(ctx, c.id, s, `AI：${o.intent_reason}`.slice(0, 300)).note)
+      actions.push(applyAiSuggestion(ctx, c.id, s, (note ?? '').slice(0, 300), { recontactOn }).note)
     } catch (e) {
       say(`阶段建议「${s}」没有执行：${errText(e)}`)
     }

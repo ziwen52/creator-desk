@@ -11,6 +11,8 @@ const COLUMNS: [string, (c: Creator, fmt: (ms: number) => string) => string][] =
   ['合作类型', (c) => c.coopType ?? ''],
   ['合作阶段', (c) => c.stage],
   ['阶段更新时间', (c, fmt) => (c.stageUpdatedAt === null ? '' : fmt(c.stageUpdatedAt))],
+  ['意向备注', (c) => c.intentNote ?? ''],
+  ['再联系日期', (c) => c.recontactOn ?? ''],
   ['款式颜色', (c) => c.styleColor ?? ''],
   ['心愿单链接', (c) => c.wishlistUrl ?? ''],
   ['我方订单号', (c) => c.orderNo ?? ''],

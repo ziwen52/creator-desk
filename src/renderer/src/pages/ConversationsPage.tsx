@@ -6,6 +6,7 @@ import { PendingPanel } from './conversations/PendingPanel'
 import { TemplateSendButton } from './conversations/TemplateSendButton'
 import { CreatorDetail, ProductImagesButton } from './creators/CreatorDetail'
 import { promptText, useFlowAction } from './creators/flow-ui'
+import { onOpenRequest } from '../open-request'
 
 const SOURCE_LABELS: Record<MessageSourceName, string> = {
   incoming: '达人',
@@ -31,6 +32,7 @@ function contactTitle(c: ConversationView): string {
 export function ConversationsPage(): React.JSX.Element {
   const [conversations, setConversations] = useState<ConversationView[]>([])
   const [selected, setSelected] = useState<string | null>(null)
+  useEffect(() => onOpenRequest(setSelected), [])
   const [messages, setMessages] = useState<MessageView[]>([])
   const [catchUp, setCatchUp] = useState<{ running: boolean; result: CatchUpView | null; error: string | null }>({
     running: false,

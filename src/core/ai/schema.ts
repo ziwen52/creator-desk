@@ -2,7 +2,6 @@
  * AI 返回的格式（zod 校验）。输出不是合法 JSON 或不符合格式时由调用方重试 1 次，还不行按 needs_human 处理。
  */
 import { z } from 'zod'
-import { INTENTS } from '../flow'
 import type { AiTrigger } from './types'
 
 const nullableText = (max: number) => z.string().trim().max(max).nullable()
@@ -10,16 +9,15 @@ const nullableText = (max: number) => z.string().trim().max(max).nullable()
 export const aiOutputSchema = z.object({
   reply: z.string().max(5000).nullable(),
   reply_language: z.string().max(40).nullable().default(null),
-  intent: z.enum(INTENTS),
-  intent_reason: z.string().max(1000).default(''),
+  /** 意向备注：一句话（只记录，不触发任何动作） */
+  intent_note: nullableText(500).default(null),
   extracted: z
     .object({
       tk_account: nullableText(200).default(null),
       amazon_profile_url: nullableText(1000).default(null),
-      interested_product: nullableText(500).default(null),
       recontact_date: nullableText(20).default(null)
     })
-    .default({ tk_account: null, amazon_profile_url: null, interested_product: null, recontact_date: null }),
+    .default({ tk_account: null, amazon_profile_url: null, recontact_date: null }),
   /** 一个，或几个（同时到了几项清单） */
   suggested_stage: z.union([z.string().max(40), z.array(z.string().max(40)).max(5)]).nullable().default(null),
   product_image_template_id: z.union([z.number().int(), z.string().regex(/^\d+$/).transform(Number)]).nullable().default(null),
@@ -71,13 +69,11 @@ export const OUTPUT_FORMAT_DOC = `只输出一个 JSON 对象，不要输出任�
 {
   "reply": string | null,            // 要发给达人的文字；「回复」触发不需要回复时可以为 null，其他触发必须有内容
   "reply_language": string | null,   // 回复用的语言，如 en、es、zh
-  "intent": "有兴趣" | "犹豫" | "想要其他产品" | "暂不感兴趣" | "明确拒绝" | "无法判断",
-  "intent_reason": string,           // 一句话理由
+  "intent_note": string | null,      // 一句话意向备注，例如「愿意合作，想先看产品图」「想要其他颜色：蓝色」；只是记录
   "extracted": {
     "tk_account": string | null,           // 对方提供的 TikTok 账号
     "amazon_profile_url": string | null,   // 对方提供的亚马逊主页链接
-    "interested_product": string | null,   // 对方想要的产品
-    "recontact_date": string | null        // 对方说的再联系日期 YYYY-MM-DD
+    "recontact_date": string | null        // 建议「暂不感兴趣」时，对方说的再联系日期 YYYY-MM-DD（没说就 null）
   },
   "suggested_stage": string | string[] | null,   // 只能从「可以建议的阶段变化」里选，没有就 null
   "product_image_template_id": number | null,    // 要发的产品图片素材编号（只能从列表里选），没有就 null

@@ -3,7 +3,7 @@ import type { CreatorView, FlowAction } from '../../../../preload/api'
 import { unfinished } from './ChecklistPanel'
 import { promptText } from './flow-ui'
 
-const ADVANCE: Record<string, string> = { 已回复: '有意向', 有意向: '合作准备中', 产品讲解: '待下单' }
+const ADVANCE: Record<string, string> = { 沟通中: '合作准备中', 产品讲解: '待下单' }
 
 /** 按当前阶段显示的操作：进入产品讲解、不符合要求、手动推进、已下单、已收货、视频已发布、完成。 */
 export function StageActions(props: { creator: CreatorView; run: (a: FlowAction, confirmText?: string) => void; busy: boolean }): React.JSX.Element | null {

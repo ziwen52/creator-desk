@@ -71,6 +71,7 @@ export function AiSettingsPanel(): React.JSX.Element {
       <p className="muted">
         AI 只负责写要发的话和判断意向；发送一律走发件箱，发送前的实时检查和安全阀照常生效。审核通过 / 打回 / 跳过、产品讲解、待下单、标骗子、改政策只能由你操作。今天已调用 {view.today.calls} / {view.today.limit} 次。
       </p>
+      {view.factsMissing && <p className="warn-text">没有事实卡，AI 回答产品问题容易编造。请到「素材库 → 品牌事实卡」填写产品卖点、材质、尺码等。</p>}
       <div className="form-grid">
         <label className="check span-2">
           <input type="checkbox" checked={form.enabled} onChange={(e) => set('enabled', e.target.checked)} />

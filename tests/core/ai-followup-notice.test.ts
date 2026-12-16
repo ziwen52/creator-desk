@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { approveItem, checklistOf, markArrived } from '../../src/core/flow'
+import { approveItem, checklistOf, markArrived, setStageManually } from '../../src/core/flow'
 import { enqueueOpeners } from '../../src/core/outbox'
-import { listTemplates, saveTemplate, setTemplateEnabled } from '../../src/core/templates'
+import { saveTemplate } from '../../src/core/templates'
 import { out, setupAi } from '../helpers/ai-setup'
-import { HOUR, MIN } from '../helpers/flow-setup'
+import { DAY, HOUR, MIN } from '../helpers/flow-setup'
 
 async function opened(s: ReturnType<typeof setupAi>, phone: string) {
   const c = s.creator(phone)
@@ -62,26 +62,49 @@ describe('跟进：已建联没回复', () => {
     expect(s.alerts(c.id).some((x) => x.title === '跟进草稿已作废')).toBe(true)
   })
 
-  it('AI 关闭：有范例按 M3 发范例；没有范例只通知我', async () => {
+  it('AI 关闭：跟进只通知我「该跟进了」，有范例也不发', async () => {
     const s = setupAi({ settings: { enabled: false } })
     const a = await opened(s, '15551005')
     await s.advanceAi(49 * HOUR, 10 * MIN)
-    expect(s.sentTo(a.phone).map((m) => m.text)[1]).toBe('测试话术：跟进2 达人05')
-    for (const t of listTemplates(s.db).filter((x) => x.tag === 'followup')) setTemplateEnabled(s.db, s.clock, t.id, false)
-    const b = await opened(s, '15551006')
-    await s.advanceAi(49 * HOUR, 10 * MIN)
-    expect(s.sentTo(b.phone)).toHaveLength(1)
-    expect(s.alerts(b.id).some((x) => x.kind === 'no_template')).toBe(true)
+    expect(s.sentTo(a.phone)).toHaveLength(1)
+    expect(s.alerts(a.id).filter((x) => x.kind === 'todo').map((x) => x.title)).toEqual(['该跟进 达人05 了'])
     expect(s.primary.calls).toHaveLength(0)
   })
 
-  it('影子档：跟进照 M3 发范例，AI 只记录会怎么写', async () => {
+  it('影子档：跟进只通知我，AI 只记录会怎么写', async () => {
     const s = setupAi()
     s.primary.push({ text: out({ reply: 'shadow follow up' }) })
     const c = await opened(s, '15551007')
     await s.advanceAi(49 * HOUR, 10 * MIN)
-    expect(s.sentTo(c.phone).map((m) => m.text)[1]).toBe('测试话术：跟进2 达人07')
+    expect(s.sentTo(c.phone)).toHaveLength(1)
+    expect(s.alerts(c.id).filter((x) => x.kind === 'todo')).toHaveLength(1)
     expect(s.called(c.id).filter((r) => r.trigger === 'followup')).toMatchObject([{ tier: 'shadow', outcome: 'logged', draftText: 'shadow follow up' }])
+  })
+
+  it('AI 关闭：阶段通知、已收货停留提醒、再次联系都只通知我，一条都不发', async () => {
+    const s = setupAi({ settings: { enabled: false } })
+    saveTemplate(s.db, s.clock, null, { name: '各阶段范例', purpose: 'example', body: '测试范例 {客户名}' })
+    const prep = await prepCreator(s, '15551009')
+    approveItem(s.flowCtx, prep.id, 'profile')
+    const got = s.creator('15551010', { stage: '已收货' })
+    const later = s.creator('15551011', { stage: '沟通中' })
+    setStageManually(s.flowCtx, later.id, '暂不感兴趣', '', '2026-12-03')
+    await s.advanceAi(6 * DAY, HOUR)
+    const todo = (id: number) => s.alerts(id).filter((x) => x.kind === 'todo').map((x) => x.title)
+    expect(todo(prep.id).length).toBeGreaterThan(0)
+    expect(todo(got.id)).toContain('该提醒 达人10 了')
+    expect(todo(later.id)).toEqual(['该再次联系 达人11 了'])
+    for (const c of [prep, got, later]) expect(s.sentTo(c.phone)).toHaveLength(0)
+    expect(s.primary.calls).toHaveLength(0)
+  })
+
+  it('AI 调用失败：跟进不发范例，交给我（草稿里写明原因 + 通知）', async () => {
+    const s = setupAi({ settings: { tierOverrides: { 'followup|*': 'auto' } } })
+    s.primary.push({ error: 'timeout', message: '模拟超时' }, { error: 'timeout', message: '模拟超时' })
+    const c = await opened(s, '15551008')
+    await s.advanceAi(49 * HOUR, 10 * MIN)
+    expect(s.sentTo(c.phone)).toHaveLength(1)
+    expect(s.alerts(c.id).length).toBeGreaterThan(0)
   })
 })
 
@@ -92,9 +115,9 @@ async function prepCreator(s: ReturnType<typeof setupAi>, phone: string) {
 }
 
 describe('阶段通知', () => {
-  it('点「通过」只调用一次（默认草稿档）；AI 开着时不发 M3 的固定范例', async () => {
+  it('点「通过」只调用一次（默认草稿档）；范例只给 AI 参考，不会发出', async () => {
     const s = setupAi()
-    saveTemplate(s.db, s.clock, null, { name: '通知范例', purpose: 'example', tag: 'stage_notice', body: '测试话术：阶段通知 {客户名}' })
+    saveTemplate(s.db, s.clock, null, { name: '通知范例', purpose: 'example', stages: ['合作准备中'], body: '测试话术：阶段通知 {客户名}' })
     s.primary.push({ text: out({ reply: 'Your profile is approved, next please send the verification video.' }) })
     const c = await prepCreator(s, '15552001')
     approveItem(s.flowCtx, c.id, 'profile')

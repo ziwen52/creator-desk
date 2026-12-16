@@ -44,6 +44,8 @@ export interface AiSettingsView {
   techRules: string
   adapterLabels: Record<AdapterKindName, string>
   today: { calls: number; limit: number }
+  /** 没有任何品牌事实卡（设置页提示「AI 回答产品问题容易编造」） */
+  factsMissing: boolean
 }
 
 export interface AiTestView {
@@ -57,9 +59,8 @@ export interface AiTestView {
 export interface AiOutputView {
   reply: string | null
   reply_language: string | null
-  intent: string
-  intent_reason: string
-  extracted: { tk_account: string | null; amazon_profile_url: string | null; interested_product: string | null; recontact_date: string | null }
+  intent_note: string | null
+  extracted: { tk_account: string | null; amazon_profile_url: string | null; recontact_date: string | null }
   suggested_stage: string | string[] | null
   product_image_template_id: number | null
   involves_money_or_promise: boolean
@@ -91,8 +92,7 @@ export interface AiRunView {
   status: string
   outcome: string | null
   stage: string | null
-  intent: string | null
-  intentReason: string | null
+  intentNote: string | null
   confidence: number | null
   blocked: string[]
   actions: string[]

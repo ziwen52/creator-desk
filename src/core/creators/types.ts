@@ -7,8 +7,7 @@ import { z } from 'zod'
 export const STAGES = [
   '未联系',
   '已建联',
-  '已回复',
-  '有意向',
+  '沟通中',
   '合作准备中',
   '产品讲解',
   '待下单',
@@ -85,12 +84,12 @@ export interface Creator {
   formStatus: FormStatus
   formNote: string | null
   formAt: number | null
-  intent: string | null
-  intentProducts: string | null
+  /** 意向备注：一句话（AI 写或我手改），只记录，不触发任何动作；想要其他产品时产品名也写在这里 */
+  intentNote: string | null
   /** 再联系日期 YYYY-MM-DD */
   recontactOn: string | null
+  /** 意向备注的来源：AI / 手动 */
   intentSource: string | null
-  intentReason: string | null
   intentUpdatedAt: number | null
   scammer: boolean
   blacklistReason: string | null
@@ -138,11 +137,9 @@ export interface CreatorRow {
   form_status: FormStatus
   form_note: string | null
   form_at: number | null
-  intent: string | null
-  intent_products: string | null
+  intent_note: string | null
   recontact_on: string | null
   intent_source: string | null
-  intent_reason: string | null
   intent_updated_at: number | null
   scammer: number
   blacklist_reason: string | null
@@ -188,11 +185,9 @@ export const toCreator = (r: CreatorRow): Creator => ({
   formStatus: r.form_status,
   formNote: r.form_note,
   formAt: r.form_at,
-  intent: r.intent,
-  intentProducts: r.intent_products,
+  intentNote: r.intent_note,
   recontactOn: r.recontact_on,
   intentSource: r.intent_source,
-  intentReason: r.intent_reason,
   intentUpdatedAt: r.intent_updated_at,
   scammer: r.scammer === 1,
   blacklistReason: r.blacklist_reason,
@@ -241,11 +236,9 @@ export const creatorPatchSchema = z
     formStatus: z.enum(FORM_STATUSES),
     formNote: text(1000),
     formAt: ms,
-    intent: text(20),
-    intentProducts: text(1000),
+    intentNote: text(1000),
     recontactOn: date,
     intentSource: text(10),
-    intentReason: text(2000),
     intentUpdatedAt: ms,
     scammer: z.boolean(),
     blacklistReason: text(1000),
@@ -297,11 +290,9 @@ export const PATCH_COLUMNS: Record<keyof CreatorPatch, string> = {
   formStatus: 'form_status',
   formNote: 'form_note',
   formAt: 'form_at',
-  intent: 'intent',
-  intentProducts: 'intent_products',
+  intentNote: 'intent_note',
   recontactOn: 'recontact_on',
   intentSource: 'intent_source',
-  intentReason: 'intent_reason',
   intentUpdatedAt: 'intent_updated_at',
   scammer: 'scammer',
   blacklistReason: 'blacklist_reason',

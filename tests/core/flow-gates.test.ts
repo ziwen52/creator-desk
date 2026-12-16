@@ -11,7 +11,7 @@ import {
   orderPlaced,
   previewEnroll,
   sendProductImages,
-  setIntent,
+  setIntentNote,
   setStageManually,
   undoLog,
   unmarkScammer
@@ -52,16 +52,18 @@ describe('寄样之后', () => {
     expect(s.get(c.id).stage).toBe('已完成')
   })
 
-  it('已收货停留 5 天发停留提醒，最多 2 次，间隔 3 天', async () => {
+  it('已收货停留 5 天、AI 没接手：只通知我（最多 2 次，间隔 3 天），不发范例', async () => {
     const s = setupFlow()
     const c = s.creator('15550202', { stage: '已收货' })
+    const todos = () => s.alertsFor(c.id).filter((a) => a.kind === 'todo')
     await s.advance(5 * DAY + 20 * 60_000, HOUR)
-    expect(s.sentTo(c.phone)).toHaveLength(1)
+    expect(todos()).toHaveLength(1)
     await s.advance(3 * DAY, HOUR)
-    expect(s.sentTo(c.phone)).toHaveLength(2)
+    expect(todos()).toHaveLength(2)
     await s.advance(10 * DAY, HOUR)
-    expect(s.sentTo(c.phone)).toHaveLength(2)
-    expect(new Set(s.sentTo(c.phone).map((m) => m.text)).size).toBe(2)
+    expect(todos()).toHaveLength(2)
+    expect(s.sentTo(c.phone)).toHaveLength(0)
+    expect(s.tasksFor(c.id)).toHaveLength(0)
   })
 })
 
@@ -79,23 +81,24 @@ describe('骗子、意向、产品图', () => {
     expect(s.get(c.id)).toMatchObject({ scammer: false, blacklisted: false })
   })
 
-  it('有兴趣 → 已回复改为有意向；意向明确拒绝 → 明确拒绝（不进黑名单）；意向变化写进记录', () => {
+  it('意向备注只是记录：写什么都不改阶段、不发消息、不加任务；写进变化记录', () => {
     const s = setupFlow()
-    const c = s.creator('15550302', { stage: '已回复' })
-    setIntent(s.ctx, c.id, { intent: '犹豫', source: '手动', reason: '说要考虑' })
-    expect(s.get(c.id)).toMatchObject({ stage: '已回复', intent: '犹豫', intentReason: '说要考虑' })
-    setIntent(s.ctx, c.id, { intent: '有兴趣', source: '手动' })
-    expect(s.get(c.id).stage).toBe('有意向')
-    setIntent(s.ctx, c.id, { intent: '想要其他产品', products: '蓝色款', source: '手动' })
-    expect(s.alertsFor(c.id).some((a) => a.kind === 'other_product')).toBe(true)
-    setIntent(s.ctx, c.id, { intent: '明确拒绝', source: '手动' })
-    expect(s.get(c.id)).toMatchObject({ stage: '明确拒绝', blacklisted: false })
-    expect(listLog(s.db, c.id, 20).filter((l) => l.kind === 'intent').map((l) => l.to)).toEqual(['明确拒绝', '想要其他产品', '有兴趣', '犹豫'])
+    const c = s.creator('15550302', { stage: '沟通中' })
+    setIntentNote(s.ctx, c.id, '说要考虑一下', '手动')
+    expect(s.get(c.id)).toMatchObject({ stage: '沟通中', intentNote: '说要考虑一下', intentSource: '手动' })
+    setIntentNote(s.ctx, c.id, '明确拒绝，不想合作', 'AI')
+    setIntentNote(s.ctx, c.id, '想要其他产品：蓝色款', 'AI')
+    expect(s.get(c.id)).toMatchObject({ stage: '沟通中', blacklisted: false, intentNote: '想要其他产品：蓝色款', intentSource: 'AI' })
+    expect(s.tasksFor(c.id)).toHaveLength(0)
+    expect(s.alertsFor(c.id)).toHaveLength(0)
+    expect(listLog(s.db, c.id, 20).filter((l) => l.kind === 'intent')).toHaveLength(3)
+    setIntentNote(s.ctx, c.id, null, '手动')
+    expect(s.get(c.id).intentNote).toBeNull()
   })
 
   it('产品图只能在产品讲解之前发，同一条不重复发', () => {
     const s = setupFlow()
-    const c = s.creator('15550303', { stage: '有意向' })
+    const c = s.creator('15550303', { stage: '沟通中' })
     const t = listTemplates(s.db).find((x) => x.purpose === 'product_images')!
     expect(sendProductImages(s.ctx, c.id, t.id).queued).toBe(true)
     expect(() => sendProductImages(s.ctx, c.id, t.id)).toThrow('已经发给过')
@@ -116,8 +119,10 @@ describe('历史达人纳入流程', () => {
     expect(enroll(s.ctx, [c.id])).toBe(1)
     expect(s.get(c.id)).toMatchObject({ fromHistory: false, enrolledAt: s.clock.now() })
     await s.advance(47 * HOUR, HOUR)
-    expect(s.sentTo(c.phone)).toHaveLength(0)
+    expect(s.alertsFor(c.id).filter((a) => a.kind === 'todo')).toHaveLength(0)
     await s.advance(2 * HOUR, HOUR)
-    expect(s.sentTo(c.phone)).toHaveLength(1)
+    // AI 关闭：到时间只通知我该跟进了，不发消息
+    expect(s.alertsFor(c.id).filter((a) => a.kind === 'todo').map((a) => a.title)).toEqual(['该跟进 达人01 了'])
+    expect(s.sentTo(c.phone)).toHaveLength(0)
   })
 })

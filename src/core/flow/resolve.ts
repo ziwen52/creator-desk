@@ -67,9 +67,9 @@ export function resolvePendingPhone(ctx: FlowContext, chatId: string, phone: str
       auto: true
     })
     result = getCreator(ctx.db, existing.id)!
-    // LID 那边收到的是这位达人的回复：照常取消还没发的跟进，已建联的转为已回复
+    // LID 那边收到的是这位达人的回复：照常取消还没发的跟进，已建联的转为沟通中
     cancelFlowTasks(ctx, existing.id, '达人回复了')
-    if (result.stage === '已建联' && !result.fromHistory && !result.blacklisted) result = changeStage(ctx, result, '已回复', { reason: '达人回复了（号码解析后合并）', auto: true })
+    if (result.stage === '已建联' && !result.fromHistory && !result.blacklisted) result = changeStage(ctx, result, '沟通中', { reason: '达人回复了（号码解析后合并）', auto: true })
   })()
   changed(ctx)
   return result!

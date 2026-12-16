@@ -5,7 +5,7 @@ import { fmtDuration } from './flow-ui'
 
 const KIND_LABELS: Record<WhyViewData['recent'][number]['kind'], string> = {
   stage: '阶段',
-  intent: '意向',
+  intent: '意向备注',
   review: '审核',
   checklist: '资料',
   takeover: '接管',
@@ -48,12 +48,10 @@ export function WhyPanel(props: { creatorId: number; version: number; run: (a: F
             ))}
           </ul>
         </dd>
-        <dt>意向</dt>
+        <dt>意向备注</dt>
         <dd>
-          {i.value ? `${i.value}（${i.source ?? '手动'}${i.updatedAt ? `，${fmtTime(i.updatedAt)}` : ''}）` : '未填'}
-          {i.products ? `；感兴趣的产品：${i.products}` : ''}
+          {i.note ? `${i.note}（${i.source ?? '手动'}${i.updatedAt ? `，${fmtTime(i.updatedAt)}` : ''}）` : '还没有'}
           {i.recontactOn ? `；再联系日期：${i.recontactOn}` : ''}
-          {i.reason ? `；理由：${i.reason}` : ''}
         </dd>
         <dt>下一步</dt>
         <dd>

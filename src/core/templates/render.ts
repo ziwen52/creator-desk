@@ -4,7 +4,7 @@
  * - {客户名} 为空时用「默认称呼」；其他变量为空时替换成空字符串；
  * - 不认识的 {xxx} 原样保留，方便发现写错的变量名。
  */
-import { isExampleTag, type Brand, type Template, type TemplateUse } from './types'
+import type { Brand, Purpose, Template } from './types'
 
 export const CREATOR_VARS = ['客户名', 'TK 账号', '国家', '款式颜色', '心愿单链接'] as const
 export const BRAND_VARS = ['品牌名', '品牌账号', '品牌标签', '视频要求', '品牌链接', '合作标注'] as const
@@ -69,27 +69,21 @@ export function appliesTo(t: Template, creator: Pick<CreatorVars, 'stage' | 'bra
   return true
 }
 
-/** 素材是否属于这个用途：开场白 / 产品图片按 purpose，其余按范例的用途标签 */
-export function matchesUse(t: Template, use: TemplateUse): boolean {
-  return isExampleTag(use) ? t.purpose === 'example' && t.tag === use : t.purpose === use
-}
-
 /**
- * 为达人挑一条素材：启用、用途和轮次对得上、适用于该达人、不在 exclude（已发给这位达人的）里；
+ * 为达人挑一条素材（开场白轮换用）：启用、用途对得上、适用于该达人、不在 exclude（已发给这位达人的）里；
  * 优先挑指定了品牌的，再随机选一条。
  * 没有可用话术返回 null。
  */
 export function pickTemplate(
   list: Template[],
-  use: TemplateUse,
+  use: Purpose,
   creator: Pick<CreatorVars, 'stage' | 'brand'>,
-  options: { round?: number; random?: () => number; exclude?: ReadonlySet<number> } = {}
+  options: { random?: () => number; exclude?: ReadonlySet<number> } = {}
 ): Template | null {
   const candidates = list.filter(
     (t) =>
       t.enabled &&
-      matchesUse(t, use) &&
-      (use !== 'followup' || t.round === (options.round ?? 2)) &&
+      t.purpose === use &&
       appliesTo(t, creator) &&
       !options.exclude?.has(t.id)
   )

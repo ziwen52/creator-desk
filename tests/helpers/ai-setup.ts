@@ -14,9 +14,8 @@ export function out(o: OutputInput = {}): string {
   const base: AiOutput = {
     reply: 'Thanks for your message! (test reply)',
     reply_language: 'en',
-    intent: '有兴趣',
-    intent_reason: '测试理由',
-    extracted: { tk_account: null, amazon_profile_url: null, interested_product: null, recontact_date: null },
+    intent_note: '测试意向备注',
+    extracted: { tk_account: null, amazon_profile_url: null, recontact_date: null },
     suggested_stage: null,
     product_image_template_id: null,
     involves_money_or_promise: false,

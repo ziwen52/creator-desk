@@ -1,42 +1,9 @@
 import { useState } from 'react'
-import type { ExampleTagName, PurposeName, TemplateInputView, TemplateView } from '../../../../preload/api'
+import type { PurposeName, TemplateInputView, TemplateView } from '../../../../preload/api'
 import { errorText, fileBytes, Modal, MultiPick, TextField, Thumb } from '../../ui'
 
-const PURPOSE_LABELS: Record<PurposeName, string> = { opener: '开场白', product_images: '产品图片', example: '范例' }
-export const TAG_LABELS: Record<ExampleTagName, string> = {
-  reply: '回复',
-  followup: '跟进',
-  nudge: '停留提醒',
-  ask_info: '索取资料',
-  ask_video: '索取验证视频',
-  form_link: '发送填表链接',
-  stage_notice: '阶段通知',
-  recontact: '再次联系'
-}
-const TAGS = Object.keys(TAG_LABELS) as ExampleTagName[]
-
-export const purposeText = (p: PurposeName, tag: ExampleTagName | null, round: number | null): string => {
-  if (p !== 'example') return PURPOSE_LABELS[p]
-  if (!tag) return '范例'
-  return `范例 · ${tag === 'followup' ? `第 ${round ?? 2} 轮跟进` : TAG_LABELS[tag]}`
-}
-
-/** 用途下拉框的选项：opener / product_images / example:标签（跟进带轮次：example:followup:N） */
-export const PURPOSE_OPTIONS: string[] = [
-  'opener',
-  'product_images',
-  ...TAGS.flatMap((t) => (t === 'followup' ? [2, 3, 4, 5, 6].map((r) => `example:followup:${r}`) : [`example:${t}`]))
-]
-export const optionOf = (x: { purpose: PurposeName; tag: ExampleTagName | null; round: number | null }): string =>
-  x.purpose !== 'example' ? x.purpose : x.tag === 'followup' ? `example:followup:${x.round ?? 2}` : `example:${x.tag ?? 'reply'}`
-export const parseUse = (o: string): { purpose: PurposeName; tag: ExampleTagName | null; round: number | null } => {
-  const [p, t, r] = o.split(':')
-  return { purpose: p as PurposeName, tag: (t as ExampleTagName | undefined) ?? null, round: r ? Number(r) : null }
-}
-export const purposeOptionText = (o: string): string => {
-  const u = parseUse(o)
-  return purposeText(u.purpose, u.tag, u.round)
-}
+export const PURPOSE_LABELS: Record<PurposeName, string> = { opener: '开场白', product_images: '产品图片', example: '范例' }
+export const PURPOSE_OPTIONS = Object.keys(PURPOSE_LABELS) as PurposeName[]
 
 const MAX_IMAGES = 5
 
@@ -71,8 +38,6 @@ export function TemplateEditor(props: {
   const [form, setForm] = useState<TemplateInputView>({
     name: t?.name ?? '',
     purpose: t?.purpose ?? 'example',
-    tag: t?.tag ?? (t ? null : 'reply'),
-    round: t?.round ?? null,
     stages: t?.stages ?? [],
     brands: t?.brands ?? [],
     body: t?.body ?? '',
@@ -81,7 +46,6 @@ export function TemplateEditor(props: {
   })
   const [error, setError] = useState<string | null>(null)
   const set = <K extends keyof TemplateInputView>(k: K, v: TemplateInputView[K]): void => setForm((f) => ({ ...f, [k]: v }))
-  const purposeValue = optionOf(form)
 
   const save = (): void => {
     window.api.templates
@@ -96,18 +60,12 @@ export function TemplateEditor(props: {
         <TextField label="名称" value={form.name} onChange={(v) => set('name', v ?? '')} />
         <label className="field">
           <span>用途</span>
-          <select
-            value={purposeValue}
-            onChange={(e) => {
-              const u = parseUse(e.target.value)
-              setForm((f) => ({ ...f, ...u }))
-            }}
-          >
-            {PURPOSE_OPTIONS.map((o) => <option key={o} value={o}>{purposeOptionText(o)}</option>)}
+          <select value={form.purpose} onChange={(e) => set('purpose', e.target.value as PurposeName)}>
+            {PURPOSE_OPTIONS.map((o) => <option key={o} value={o}>{PURPOSE_LABELS[o]}</option>)}
           </select>
         </label>
         <div className="span-2">
-          <MultiPick label="适用阶段" options={props.stages} value={form.stages} onChange={(v) => set('stages', v)} emptyHint="不选 = 全部阶段" />
+          <MultiPick label="适用阶段" options={props.stages} value={form.stages} onChange={(v) => set('stages', v)} emptyHint={form.purpose === 'example' ? '不选 = 通用范例' : '不选 = 全部阶段'} />
         </div>
         <div className="span-2">
           <MultiPick label="适用品牌" options={props.brands} value={form.brands} onChange={(v) => set('brands', v)} emptyHint="不选 = 全部品牌" />
@@ -115,10 +73,10 @@ export function TemplateEditor(props: {
         <div className="span-2">
           <TextField label="文字" multiline value={form.body} onChange={(v) => set('body', v ?? '')} />
           <p className="muted">
-            可用变量：{props.variables.map((v) => `{${v}}`).join(' ')}。不能要求评价 / 好评，不能提退款 / 返现。
+            可用变量：{props.variables.map((v) => `{${v}}`).join(' ')}。
           </p>
           {form.purpose === 'example' && (
-            <p className="muted">范例只给 AI 当参考，AI 不会照抄发出；AI 关闭时，跟进 / 阶段通知 / 再次联系按用途标签把范例按 M3 的方式发出。</p>
+            <p className="muted">范例只给 AI 当参考：按适用阶段挑（当前阶段的优先，再补通用的，最多 5 条），软件永远不会自动发范例。对话页「选素材发送」可以手动发。</p>
           )}
         </div>
         <div className="span-2">

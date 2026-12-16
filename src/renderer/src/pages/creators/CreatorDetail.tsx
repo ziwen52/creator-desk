@@ -4,11 +4,11 @@ import { fmtTime, Modal } from '../../ui'
 import { ChecklistPanel } from './ChecklistPanel'
 import { CreatorEditor } from './CreatorEditor'
 import { phoneText, promptText, useFlowAction } from './flow-ui'
-import { IntentForm } from './IntentForm'
+import { IntentNote } from './IntentNote'
 import { StageActions } from './StageActions'
 import { WhyPanel } from './WhyPanel'
 
-const STAGES_BEFORE_EXPLAIN = ['未联系', '已建联', '已回复', '有意向', '合作准备中']
+const STAGES_BEFORE_EXPLAIN = ['未联系', '已建联', '沟通中', '合作准备中']
 
 /** 产品讲解之前：从「产品图片」素材里选一条，走发件箱发送 */
 export function ProductImagesButton(props: { creator: CreatorView; run: ReturnType<typeof useFlowAction>['run']; busy: boolean }): React.JSX.Element | null {
@@ -74,7 +74,7 @@ export function CreatorDetail(props: { meta: CreatorsMeta; creator: CreatorView;
         <div className="stack">
           <ChecklistPanel key={`check-${c.id}-${c.updatedAt ?? 0}`} creator={c} run={run} busy={busy} onSaved={refresh} />
           <StageActions key={`${c.id}-${c.stage}`} creator={c} run={run} busy={busy} />
-          <IntentForm key={`intent-${c.id}-${c.intentUpdatedAt ?? 0}`} creator={c} run={run} busy={busy} />
+          <IntentNote key={`intent-${c.id}-${c.intentUpdatedAt ?? 0}`} creator={c} run={run} busy={busy} />
           <div className="toolbar wrap">
             <ProductImagesButton creator={c} run={run} busy={busy} />
             <label className="inline">
@@ -82,8 +82,16 @@ export function CreatorDetail(props: { meta: CreatorsMeta; creator: CreatorView;
               <select
                 value={c.stage}
                 onChange={(e) => {
-                  const reason = promptText(`把阶段改为「${e.target.value}」的原因（可不填）`, false)
-                  if (reason !== null) run({ kind: 'setStage', id: c.id, stage: e.target.value, reason })
+                  const stage = e.target.value
+                  const reason = promptText(`把阶段改为「${stage}」的原因（可不填）`, false)
+                  if (reason === null) return
+                  let recontactOn: string | null = null
+                  if (stage === '暂不感兴趣') {
+                    const d = promptText('再联系日期（YYYY-MM-DD，留空 = 按设置的默认天数）', false)
+                    if (d === null) return
+                    recontactOn = d.trim() || null
+                  }
+                  run({ kind: 'setStage', id: c.id, stage, reason, recontactOn })
                 }}
               >
                 {props.meta.stages.map((s) => <option key={s}>{s}</option>)}

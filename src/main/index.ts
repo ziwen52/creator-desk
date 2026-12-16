@@ -59,7 +59,7 @@ function start(): void {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, data)
   }
   // 流程引擎先建好：消息同步和发件箱都要把事件交给它
-  const flowRunner = startFlowRunner({ db, clock: systemClock, push })
+  const flowRunner = startFlowRunner({ db, clock: systemClock, push, show: showWindow })
   flow = flowRunner
   // AI 接在流程引擎上（AiHooks）：新消息先交给流程（建档、推进），再交给 AI
   const ai = startAiRunner({ ctx: flowRunner.ctx, clock: systemClock })

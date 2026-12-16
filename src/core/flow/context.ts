@@ -2,14 +2,16 @@
 import type { Clock } from '../clock'
 import { getCreator, type Creator } from '../creators'
 import type { Db } from '../db'
-import { getOutboxSettings, templatesSentTo } from '../outbox'
-import { getBrandByName, listTemplates, pickTemplate, renderText, variablesFor, type Template, type TemplateUse } from '../templates'
+import { getOutboxSettings } from '../outbox'
+import { getBrandByName, renderText, variablesFor, type Template } from '../templates'
 import { addAlert, type FlowAlert, type NewAlert } from './store'
 import { FlowError } from './stages'
 
 export interface FlowNotice {
   title: string
   body: string
+  /** 点通知打开这位达人的对话 */
+  creatorId: number | null
 }
 
 /** 到时间的跟进 / 停留提醒 / 再次联系（交给 AI 写） */
@@ -33,8 +35,8 @@ export interface StageNotice {
 }
 
 /**
- * AI 接入点：由 ai 模块实现、主进程装配（flow 不引用 ai）。没有装配 = AI 关闭，全部按 M3 的方式处理。
- * scheduled / stageNotice 返回 true 表示 AI 接手（草稿或自动档），flow 不再按范例发送；false（关闭、影子档、不在 AI 可处理的阶段）照 M3。
+ * AI 接入点：由 ai 模块实现、主进程装配（flow 不引用 ai）。没有装配 = AI 关闭。
+ * scheduled / stageNotice 返回 true 表示 AI 接手（草稿或自动档）；false（关闭、影子档、不在 AI 可处理的阶段）时 flow 只通知我，不发任何东西。
  */
 export interface AiHooks {
   scheduled(c: Creator, step: ScheduledStep): boolean
@@ -60,7 +62,7 @@ export const changed = (ctx: FlowContext): void => ctx.onChange?.()
 /** 加一条给我的通知；编号重复时什么也不做 */
 export function alert(ctx: FlowContext, a: NewAlert): FlowAlert | null {
   const created = addAlert(ctx.db, ctx.clock, a)
-  if (created) ctx.notify?.({ title: created.title, body: created.body })
+  if (created) ctx.notify?.({ title: created.title, body: created.body, creatorId: created.creatorId })
   return created
 }
 
@@ -72,15 +74,6 @@ export function mustGetCreator(ctx: FlowContext, id: number): Creator {
 
 /** 达人在通知里的称呼（不用号码） */
 export const who = (c: Creator): string => c.name?.trim() || `达人 #${c.id}`
-
-/** 给这位达人挑一条某用途的素材（AI 关闭时的兜底范例），排除已经发给过 TA 的 */
-export function availableTemplate(ctx: FlowContext, c: Creator, purpose: TemplateUse, round?: number, random?: () => number): Template | null {
-  return pickTemplate(listTemplates(ctx.db), purpose, c, {
-    round: purpose === 'followup' ? round : undefined,
-    exclude: templatesSentTo(ctx.db, c.id),
-    random: random ?? (() => 0)
-  })
-}
 
 /** 替换话术变量 */
 export function renderFor(ctx: FlowContext, c: Creator, t: Template): string {

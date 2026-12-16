@@ -29,7 +29,7 @@ import { COOP_TYPES, getCreator } from '../core/creators'
 import type { Db } from '../core/db'
 import type { FlowContext } from '../core/flow'
 import { startOfLocalDay } from '../core/safety'
-import { getLinkWhitelist, linkWhitelistSchema, saveLinkWhitelist } from '../core/templates'
+import { getLinkWhitelist, linkWhitelistSchema, listBrands, saveLinkWhitelist } from '../core/templates'
 import { IPC, type AiAdoptionView, type AiRunDetailView, type AiRunView, type AiSettingsView, type AiTestView, type KeySlot } from '../preload/api'
 import { encryptionAvailable, hasKey, setKey } from './ai-keys'
 import type { AiRunner } from './ai-runner'
@@ -87,8 +87,7 @@ function runView(db: Db, r: AiRun): AiRunView {
     status: r.status,
     outcome: r.outcome,
     stage: r.stage,
-    intent: str(p.intent),
-    intentReason: str(p.intent_reason),
+    intentNote: str(p.intent_note),
     confidence: typeof p.confidence === 'number' ? p.confidence : null,
     blocked: r.blocked,
     actions: r.actions,
@@ -119,7 +118,8 @@ export function registerAiIpc(deps: AiIpcDeps): void {
       defaultBaseline: DEFAULT_BASELINE,
       techRules: TECH_RULES,
       adapterLabels: { anthropic: ADAPTER_LABELS.anthropic, openai: ADAPTER_LABELS.openai, ollama: ADAPTER_LABELS.ollama, claude_cli: ADAPTER_LABELS.claude_cli, codex_cli: ADAPTER_LABELS.codex_cli },
-      today: { calls, limit: s.dailyCallLimit }
+      today: { calls, limit: s.dailyCallLimit },
+      factsMissing: !listBrands(db).some((b) => !!b.facts?.trim())
     }
   }
 

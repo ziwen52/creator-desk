@@ -10,7 +10,7 @@ import { createFlowEngine, listOpenAlerts, type FlowContext, type FlowEngineOpti
 import { createMessageSync } from '../../src/core/messages'
 import { createOutbox, listTasks, saveOutboxSettings } from '../../src/core/outbox'
 import { saveSafetyConfig } from '../../src/core/safety'
-import { isExampleTag, saveTemplate, type TemplateUse } from '../../src/core/templates'
+import { saveTemplate, type Purpose } from '../../src/core/templates'
 
 export const HOUR = 3_600_000
 export const DAY = 24 * HOUR
@@ -57,17 +57,11 @@ export function setupFlow(options: { templates?: boolean; afterStored?: (m: Inco
   outbox.start()
 
   if (options.templates !== false) {
-    const t = (name: string, use: TemplateUse, round: number | null = null) =>
-      saveTemplate(db, clock, null, { name, purpose: isExampleTag(use) ? 'example' : use, tag: isExampleTag(use) ? use : null, round, body: `测试话术：${name} {客户名}` })
+    const t = (name: string, purpose: Purpose, stages: string[] = []) => saveTemplate(db, clock, null, { name, purpose, stages, body: `测试话术：${name} {客户名}` })
     t('开场', 'opener')
-    t('跟进2', 'followup', 2)
-    t('跟进3', 'followup', 3)
-    for (const p of ['ask_info', 'ask_video', 'form_link', 'nudge'] as const) {
-      t(`${p}-A`, p)
-      t(`${p}-B`, p)
-      t(`${p}-C`, p)
-    }
-    t('再次联系', 'recontact')
+    t('范例-通用', 'example')
+    t('范例-沟通中', 'example', ['沟通中'])
+    t('范例-合作准备中', 'example', ['合作准备中'])
     t('产品图', 'product_images')
   }
 

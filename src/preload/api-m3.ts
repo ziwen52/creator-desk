@@ -2,7 +2,6 @@
  * M3 的通信契约类型：流程引擎（阶段、合作清单、意向、规则、通知、待处理、为什么）。
  * 只放类型（与 core/flow 的结构一致，由主进程的类型检查保证），不 import core 和 electron。
  */
-export type IntentName = '有兴趣' | '犹豫' | '想要其他产品' | '暂不感兴趣' | '明确拒绝' | '无法判断'
 export type TriggerName = 'no_reply' | 'stay' | 'recontact_due' | 'review_due'
 export type RuleActionName = 'send' | 'remind_me'
 /** 合作清单项：亚马逊主页 + TK 账号 / 合作政策 / 验证视频 / 报名填表 */
@@ -37,7 +36,7 @@ export interface WhyViewData {
   stage: string
   stayMs: number
   checklist: ChecklistItemView[]
-  intent: { value: string | null; source: string | null; reason: string | null; updatedAt: number | null; products: string | null; recontactOn: string | null }
+  intent: { note: string | null; source: string | null; updatedAt: number | null; recontactOn: string | null }
   next: { label: string; at: number; queued: boolean; rule: string } | null
   blockers: string[]
   note: string | null
@@ -49,7 +48,9 @@ export interface FlowAlertView {
   id: number
   key: string
   creatorId: number | null
-  kind: 'review' | 'ready' | 'check_form' | 'other_product' | 'video_published' | 'no_template' | 'stay' | 'draft' | 'new_inbound' | 'ai'
+  /** 打开对话用 */
+  phone: string | null
+  kind: 'review' | 'ready' | 'check_form' | 'other_product' | 'video_published' | 'no_template' | 'stay' | 'draft' | 'new_inbound' | 'ai' | 'todo'
   title: string
   body: string
   draft: { taskKey: string; templateId: number; body: string; images: string[]; label: string } | null
@@ -92,7 +93,6 @@ export interface FlowRuleView {
   waitMinutes: number
   round: number
   action: RuleActionName
-  purpose: string | null
   enabled: boolean
 }
 export type FlowRuleInputView = Omit<FlowRuleView, 'id'>
@@ -102,7 +102,6 @@ export interface FlowSettingsData {
   takeoverHours: number
   takeoverForever: boolean
   recontactDays: number
-  intentDescriptions: Record<IntentName, string>
   ownPhones: string[]
 }
 
@@ -113,8 +112,6 @@ export interface FlowSettingsView {
   meta: {
     stages: string[]
     coopTypes: string[]
-    intents: IntentName[]
-    purposes: { value: string; label: string }[]
     triggers: { value: TriggerName; label: string }[]
     actions: { value: RuleActionName; label: string }[]
   }
@@ -128,13 +125,6 @@ export interface EnrollPreviewView {
   next: string | null
   at: number | null
   note: string | null
-}
-
-export interface IntentInputView {
-  intent: IntentName
-  products?: string | null
-  recontactOn?: string | null
-  reason?: string | null
 }
 
 /** 关口和其他流程操作（一个通道，按 kind 区分；入参在主进程用 zod 校验） */
@@ -153,8 +143,8 @@ export type FlowAction =
   | { kind: 'markReceived'; id: number }
   | { kind: 'markVideoPublished'; id: number; url: string }
   | { kind: 'refuse'; id: number; note: string }
-  | { kind: 'setStage'; id: number; stage: string; reason: string }
-  | { kind: 'setIntent'; id: number; input: IntentInputView }
+  | { kind: 'setStage'; id: number; stage: string; reason: string; recontactOn?: string | null }
+  | { kind: 'setIntentNote'; id: number; note: string | null }
   | { kind: 'markScammer'; id: number; reason: string }
   | { kind: 'unmarkScammer'; id: number }
   | { kind: 'ignore'; id: number; note: string | null }

@@ -6,7 +6,7 @@ import { saveTemplate } from './store'
 
 export interface TemplateImportResult {
   imported: number
-  /** 没导入的话术及原因（如违反合规底线、没有正文） */
+  /** 没导入的素材及原因（如没有正文） */
   failed: { name: string; reason: string }[]
 }
 
@@ -19,8 +19,6 @@ export function importTemplates(db: Db, clock: Clock, imagesDir: string, items: 
       saveTemplate(db, clock, null, {
         name: it.name || '导入的话术',
         purpose: it.purpose,
-        tag: it.tag,
-        round: it.round,
         stages: it.stages,
         brands: it.brands,
         body: it.body,

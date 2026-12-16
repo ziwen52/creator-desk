@@ -26,7 +26,7 @@ export {
 export { buildPrompt, CHAT_LIMIT, MAX_EXAMPLES, TECH_RULES, type BuiltPrompt, type PromptTrigger } from './context'
 export { adoption, ADOPTION_MIN, ADOPTION_SAMPLES, discardDraft, DraftError, expireDrafts, FOLLOWUP_DRAFT_TTL_MS, sendDraft, voidDrafts, type Adoption } from './drafts'
 export { intercept, REPEAT_SIMILARITY, type InterceptInput } from './intercept'
-export { applyJudgment, MANUAL_INTENT_HOLD_MS } from './judge'
+export { applyJudgment } from './judge'
 export { previewPrompt, tryRules, type PreviewInput, type TryResult } from './preview'
 export { executeJob, skipReason, type JobInput, type RunEnd } from './runner'
 export { aiOutputSchema, OUTPUT_FORMAT_DOC, parseAiOutput, type AiOutput } from './schema'

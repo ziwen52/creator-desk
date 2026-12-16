@@ -12,18 +12,11 @@ export {
 } from './store'
 export {
   brandInputSchema,
-  EXAMPLE_TAGS,
-  isExampleTag,
-  TAG_LABELS,
-  type ExampleTag,
-  type TemplateUse,
   imageNameSchema,
   MAX_BRAND_IMAGES,
   MAX_IMAGES,
-  MAX_ROUND,
   PURPOSE_LABELS,
   PURPOSES,
-  purposeName,
   templateInputSchema,
   type Brand,
   type BrandInput,
@@ -34,7 +27,6 @@ export {
 export { brandWarnings, hasDisclosure } from './compliance'
 export {
   appliesTo,
-  matchesUse,
   BRAND_VARS,
   CREATOR_VARS,
   pickTemplate,

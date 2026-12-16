@@ -56,7 +56,7 @@ describe('主用 + 备用', () => {
     for (const [i, kind] of kinds.entries()) {
       const s = setupAi({ settings: { tierGlobal: 'draft' } })
       s.primary.push({ error: kind, message: `模拟 ${kind}` })
-      const c = s.creator(`1555500${i}`, { stage: '已回复' })
+      const c = s.creator(`1555500${i}`, { stage: '沟通中' })
       s.conn.simulateReply(c.phone, 'hi')
       await s.advanceAi(2 * MIN)
       const [d] = s.drafts(c.id)
@@ -69,7 +69,7 @@ describe('主用 + 备用', () => {
     const s = setupAi({ settings: { tierGlobal: 'draft' }, backup: true })
     s.primary.push({ error: 'timeout' })
     s.backup.push({ text: out() })
-    const c = s.creator('15555010', { stage: '已回复' })
+    const c = s.creator('15555010', { stage: '沟通中' })
     s.conn.simulateReply(c.phone, 'hi')
     await s.advanceAi(2 * MIN)
     expect(s.called(c.id)[0]).toMatchObject({ adapter: 'fake', model: 'fake-backup', outcome: 'draft' })

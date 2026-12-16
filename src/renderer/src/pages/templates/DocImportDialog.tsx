@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import type { ImportedTemplateView } from '../../../../preload/api'
+import type { ImportedTemplateView, PurposeName } from '../../../../preload/api'
 import { errorText, fileBytes, Modal } from '../../ui'
-import { optionOf, parseUse, PURPOSE_OPTIONS, purposeOptionText } from './TemplateEditor'
+import { PURPOSE_LABELS, PURPOSE_OPTIONS } from './TemplateEditor'
 
 
 /**
@@ -65,12 +65,8 @@ export function DocImportDialog(props: { stages: string[]; onClose: (msg?: strin
                     <td><input type="checkbox" checked={it.pick} onChange={(e) => update(i, { pick: e.target.checked })} aria-label={`导入 ${it.name}`} /></td>
                     <td><input value={it.name} onChange={(e) => update(i, { name: e.target.value })} aria-label="名称" /></td>
                     <td>
-                      <select
-                        value={optionOf(it)}
-                        onChange={(e) => update(i, { ...parseUse(e.target.value), enabled: true })}
-                        aria-label="用途"
-                      >
-                        {PURPOSE_OPTIONS.map((o) => <option key={o} value={o}>{purposeOptionText(o)}</option>)}
+                      <select value={it.purpose} onChange={(e) => update(i, { purpose: e.target.value as PurposeName })} aria-label="用途">
+                        {PURPOSE_OPTIONS.map((o) => <option key={o} value={o}>{PURPOSE_LABELS[o]}</option>)}
                       </select>
                     </td>
                     <td>{it.stages.join('、') || '全部'}</td>

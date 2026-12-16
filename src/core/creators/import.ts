@@ -42,7 +42,7 @@ export const IMPORT_FIELD_LABELS: Record<ImportField, string> = {
   stage: '合作阶段',
   note: '备注',
   historyStatus: '历史状态（飞书「状态」）',
-  historyIntent: '历史意向（飞书「意向」）',
+  historyIntent: '意向（写进意向备注）',
   historyStage: '历史阶段（飞书「阶段」）'
 }
 
@@ -156,6 +156,10 @@ export function previewImport(db: Db, table: Table, mappingInput: Mapping, optio
       stage = r.stage
       unknown = r.unknown
       notes.push(...r.notes)
+      if (r.intentNote) {
+        fields.intentNote = r.intentNote
+        fields.intentSource = '手动'
+      }
       fields.coopType ??= DEFAULT_COOP_TYPE
       fields.fromHistory = true
     }

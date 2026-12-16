@@ -115,6 +115,7 @@ const api: CreatorDeskApi = {
     setEnabled: (on) => ipcRenderer.invoke(IPC.updateSetEnabled, on)
   },
   onNavigate: (cb) => listen<string>(IPC.evtNavigate, cb),
+  onOpenConversation: (cb) => listen<string>(IPC.evtOpenConversation, cb),
   onUpdateState: (cb) => listen<UpdateStateView>(IPC.evtUpdateState, cb)
 }
 

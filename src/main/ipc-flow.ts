@@ -15,7 +15,6 @@ import {
   explain,
   getFlowSettings,
   ignoreCreator,
-  INTENTS,
   listIgnored,
   listOpenAlerts,
   listRules,
@@ -38,7 +37,7 @@ import {
   saveRule,
   sendProductImages,
   sendTemplate,
-  setIntent,
+  setIntentNote,
   setPolicy,
   setStageManually,
   skipItem,
@@ -48,7 +47,6 @@ import {
   unmarkScammer,
   type FlowContext
 } from '../core/flow'
-import { EXAMPLE_TAGS, TAG_LABELS } from '../core/templates'
 import { IPC, type FlowSettingsView, type PendingView } from '../preload/api'
 
 const id = z.number().int().positive()
@@ -71,12 +69,8 @@ const actionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('markReceived'), id }),
   z.object({ kind: z.literal('markVideoPublished'), id, url: text(500) }),
   z.object({ kind: z.literal('refuse'), id, note: text(1000) }),
-  z.object({ kind: z.literal('setStage'), id, stage: text(40), reason: text(500) }),
-  z.object({
-    kind: z.literal('setIntent'),
-    id,
-    input: z.object({ intent: z.enum(INTENTS), products: text(1000).nullable().optional(), recontactOn: date.optional(), reason: text(2000).nullable().optional() }).strict()
-  }),
+  z.object({ kind: z.literal('setStage'), id, stage: text(40), reason: text(500), recontactOn: date.optional() }),
+  z.object({ kind: z.literal('setIntentNote'), id, note: text(1000).nullable() }),
   z.object({ kind: z.literal('markScammer'), id, reason: text(1000) }),
   z.object({ kind: z.literal('unmarkScammer'), id }),
   z.object({ kind: z.literal('ignore'), id, note: text(200).nullable() }),
@@ -95,7 +89,6 @@ const settingsSchema = z
     takeoverHours: z.number(),
     takeoverForever: z.boolean(),
     recontactDays: z.number(),
-    intentDescriptions: z.record(z.enum(INTENTS), z.string().max(500)),
     ownPhones: list
   })
   .partial()
@@ -118,8 +111,8 @@ function run(ctx: FlowContext, a: Action): Creator | null {
     case 'markReceived': return markReceived(ctx, a.id)
     case 'markVideoPublished': return markVideoPublished(ctx, a.id, a.url)
     case 'refuse': return refuseExplicitly(ctx, a.id, a.note)
-    case 'setStage': return setStageManually(ctx, a.id, a.stage, a.reason)
-    case 'setIntent': return setIntent(ctx, a.id, { ...a.input, source: '手动' })
+    case 'setStage': return setStageManually(ctx, a.id, a.stage, a.reason, a.recontactOn ?? null)
+    case 'setIntentNote': return setIntentNote(ctx, a.id, a.note, '手动')
     case 'markScammer': return markScammer(ctx, a.id, a.reason)
     case 'unmarkScammer': return unmarkScammer(ctx, a.id)
     case 'ignore':
@@ -150,8 +143,6 @@ export function registerFlowIpc(ctx: FlowContext): void {
     meta: {
       stages: [...STAGES],
       coopTypes: [...COOP_TYPES],
-      intents: [...INTENTS],
-      purposes: EXAMPLE_TAGS.map((value) => ({ value, label: TAG_LABELS[value] })),
       triggers: Object.entries(TRIGGER_LABELS).map(([value, label]) => ({ value: value as keyof typeof TRIGGER_LABELS, label })),
       actions: Object.entries(ACTION_LABELS).map(([value, label]) => ({ value: value as keyof typeof ACTION_LABELS, label }))
     }
@@ -159,7 +150,7 @@ export function registerFlowIpc(ctx: FlowContext): void {
   const flowChanged = (): void => ctx.onChange?.()
 
   ipcMain.handle(IPC.flowWhy, (_e, creatorId: unknown) => explain(ctx, id.parse(creatorId)))
-  ipcMain.handle(IPC.flowPending, (): PendingView => ({ replies: pendingReplies(ctx), reviews: pendingReviews(ctx), alerts: listOpenAlerts(db) }))
+  ipcMain.handle(IPC.flowPending, (): PendingView => ({ replies: pendingReplies(ctx), reviews: pendingReviews(ctx), alerts: listOpenAlerts(db).map((a) => ({ ...a, phone: a.creatorId === null ? null : (getCreator(db, a.creatorId)?.phone ?? null) })) }))
   ipcMain.handle(IPC.flowAction, (_e, input: unknown) => run(ctx, actionSchema.parse(input)))
   ipcMain.handle(IPC.flowSettingsGet, settingsView)
   ipcMain.handle(IPC.flowSettingsSave, (_e, patch: unknown) => {

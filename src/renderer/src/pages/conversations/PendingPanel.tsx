@@ -17,8 +17,6 @@ export function PendingPanel(props: { onOpen: (phone: string) => void }): React.
     return () => offs.forEach((off) => off())
   }, [reload])
   if (!data) return <div className="pending muted">加载中…</div>
-  const phoneOf = (id: number | null): string | null =>
-    id === null ? null : (data.replies.find((r) => r.creatorId === id)?.phone ?? data.reviews.find((r) => r.creatorId === id)?.phone ?? null)
   return (
     <div className="pending">
       <section>
@@ -70,7 +68,7 @@ export function PendingPanel(props: { onOpen: (phone: string) => void }): React.
           {data.alerts.map((a) => (
             <li key={a.id}>
               <span title={a.body}>{a.title}</span> <span className="muted">{fmtTime(a.createdAt)}</span>{' '}
-              {phoneOf(a.creatorId) && <button type="button" className="link-button" onClick={() => props.onOpen(phoneOf(a.creatorId)!)}>打开对话</button>}{' '}
+              {a.phone && <button type="button" className="link-button" onClick={() => props.onOpen(a.phone!)}>打开对话</button>}{' '}
               <button type="button" className="link-button" onClick={() => void window.api.flow.action({ kind: 'dismissAlert', alertId: a.id }).then(reload)}>知道了</button>
             </li>
           ))}

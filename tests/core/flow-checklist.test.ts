@@ -49,10 +49,10 @@ describe('合作清单：顺序不限，只由我通过', () => {
       const c = s.creator(`1555050${i}`, { stage: '合作准备中' })
       for (const item of order) finish(s, c.id, item)
       const after = s.get(c.id)
-      // AI 关闭、没有「阶段通知」范例：点通过后只提醒我（no_template），不发
+      // AI 关闭：点通过后的阶段通知只提醒我（todo），软件不发范例
       return { stage: after.stage, statuses: statuses(after), alerts: [...new Set(s.alertsFor(c.id).map((a) => a.kind))].sort(), sent: s.sentTo(c.phone).length }
     })
-    expect(results[0]).toEqual({ stage: '合作准备中', statuses: ['通过', '已定', '通过', '通过'], alerts: ['no_template', 'ready'], sent: 0 })
+    expect(results[0]).toEqual({ stage: '合作准备中', statuses: ['通过', '已定', '通过', '通过'], alerts: ['ready', 'todo'], sent: 0 })
     expect(results[1]).toEqual(results[0])
     expect(results[2]).toEqual(results[0])
   })
@@ -154,16 +154,18 @@ describe('等你审核与超时', () => {
     expect(explain(s.ctx, c.id).blockers.join()).toContain('清单没有缺项')
   })
 
-  it('停留超时且有缺项 → 按缺项选话术给达人发提醒，任务里记下缺哪些', async () => {
+  it('停留超时且有缺项、AI 没接手 → 只通知我该提醒了（写明缺哪些），不发范例', async () => {
     const s = setupFlow()
     const c = s.creator('15550523', { stage: '合作准备中' })
     finish(s, c.id, 'profile')
     await s.advance(2 * DAY + 20 * MIN)
-    const sent = s.sentTo(c.phone)
-    expect(sent).toHaveLength(1)
-    expect(sent[0]!.text).toMatch(/^测试话术：ask_video/)
-    const task = s.tasksFor(c.id).find((t) => t.status === 'sent')!
-    expect(task.meta).toEqual({ missing: ['video', 'form'] })
+    expect(s.sentTo(c.phone)).toHaveLength(0)
+    expect(s.tasksFor(c.id)).toHaveLength(0)
+    // 通过亚马逊主页时的阶段通知、停留超时各一条，都只通知我
+    const todo = s.alertsFor(c.id).filter((a) => a.kind === 'todo' && !a.key.startsWith('todo:notice:'))
+    expect(todo).toHaveLength(1)
+    expect(todo[0]!.title).toBe('该提醒 达人23 了')
+    expect(todo[0]!.body).toContain('验证视频')
   })
 
   it('重新计算 100 次不产生重复任务和重复通知', async () => {
@@ -175,7 +177,8 @@ describe('等你审核与超时', () => {
     for (let i = 0; i < 100; i++) s.engine.tick()
     const keys = listTasks(s.db).map((t) => t.key)
     expect(new Set(keys).size).toBe(keys.length)
-    expect(listTasks(s.db).filter((t) => t.creatorId === c.id && t.status === 'pending')).toHaveLength(1)
+    expect(listTasks(s.db).filter((t) => t.creatorId === c.id)).toHaveLength(0)
+    expect(s.alertsFor(c.id).filter((a) => a.kind === 'todo')).toHaveLength(1)
     expect(s.alertsFor(c.id).filter((a) => a.kind === 'review')).toHaveLength(1)
   })
 })

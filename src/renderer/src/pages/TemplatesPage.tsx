@@ -4,7 +4,7 @@ import { errorText } from '../ui'
 import { BrandEditor } from './templates/BrandEditor'
 import { DocImportDialog } from './templates/DocImportDialog'
 import { LinksPanel } from './templates/LinksPanel'
-import { purposeText, TemplateEditor } from './templates/TemplateEditor'
+import { PURPOSE_LABELS, TemplateEditor } from './templates/TemplateEditor'
 
 type Dialog = { kind: 'template'; item: TemplateView | null } | { kind: 'brand'; item: BrandView | null } | { kind: 'import' } | null
 
@@ -64,7 +64,7 @@ export function TemplatesPage(): React.JSX.Element {
           <div className="toolbar wrap">
             <button type="button" className="button" onClick={() => setDialog({ kind: 'template', item: null })}>新增素材</button>
             <button type="button" className="button secondary" onClick={() => setDialog({ kind: 'import' })}>从文档导入（.docx / .md）</button>
-            <span className="muted">开场白固定轮换发给新号码；产品图片由 AI 判断要发时选用；范例只给 AI 参考（AI 关闭时按用途标签兜底发送）。</span>
+            <span className="muted">开场白固定轮换发给新号码；产品图片由 AI 判断要发时选用；范例只给 AI 参考（按适用阶段挑，软件永远不自动发范例）。</span>
             {meta && (
               <span className="muted">
                 {'{客户名}'} 为空时称呼「{meta.defaultName}」（在「设置」页修改）
@@ -82,7 +82,7 @@ export function TemplatesPage(): React.JSX.Element {
                   <tr key={t.id} className={t.enabled ? undefined : 'row-muted'}>
                     <td>{t.code}</td>
                     <td><button type="button" className="link-button" onClick={() => setDialog({ kind: 'template', item: t })}>{t.name}</button></td>
-                    <td>{purposeText(t.purpose, t.tag, t.round)}</td>
+                    <td>{PURPOSE_LABELS[t.purpose]}</td>
                     <td>{t.stages.join('、') || '全部'}</td>
                     <td>{t.brands.join('、') || '全部'}</td>
                     <td className="note-cell" title={t.body}>{t.body}</td>

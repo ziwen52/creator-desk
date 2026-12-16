@@ -5,10 +5,10 @@
 export { createFlowEngine, evaluateCreator, FLOW_TICK_MS, handleSent, TAKEOVER_CHECK_DELAY_MS, tick, type FlowEngine, type FlowEngineOptions, type TickSummary } from './engine'
 export type { AiHooks, FlowContext, FlowNotice, ScheduledStep, StageNotice } from './context'
 export { notifyStage } from './notice'
-export { AI_SUGGESTIONS, applyAiSuggestion, fillAiFields, notifyMe, type AiStageResult, type ExtractedFields } from './ai-actions'
+export { AI_SUGGESTIONS, applyAiSuggestion, fillAiFields, isActiveForAi, notifyMe, type AiStageResult, type ExtractedFields } from './ai-actions'
 export { checkTakeover, creatorKey, handleIncoming, shouldAutoCreate, type IncomingMessage } from './inbound'
 export { resolvePendingPhone } from './resolve'
-export { planFor, visitStart, type NextStep, type Plan } from './plan'
+export { planFor, todoKey, visitStart, type NextStep, type Plan } from './plan'
 export {
   ACTION_LABELS,
   ACTIONS,
@@ -27,7 +27,6 @@ export {
   type Trigger
 } from './rules'
 export { DEFAULT_FLOW_SETTINGS, flowSettingsProblems, getFlowSettings, saveFlowSettings, type FlowSettings } from './settings'
-export { INTENTS, isIntent, type Intent } from './intents'
 export {
   beforeExplain,
   END_STAGES,
@@ -79,10 +78,9 @@ export {
   markScammer,
   sendProductImages,
   sendTemplate,
-  setIntent,
+  setIntentNote,
   undoLog,
   unignorePhone,
-  unmarkScammer,
-  type IntentInput
+  unmarkScammer
 } from './actions'
 export { enroll, explain, pendingReplies, pendingReviews, previewEnroll, type EnrollPreviewRow, type PendingReply, type PendingReview, type WhyView } from './why'

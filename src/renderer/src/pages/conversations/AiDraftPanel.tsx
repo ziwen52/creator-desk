@@ -18,9 +18,8 @@ function Meta(props: { r: AiRunView }): React.JSX.Element {
   return (
     <div className="muted">
       {r.triggerLabel}
-      {r.intent ? ` · 意向 ${r.intent}` : ''}
       {r.confidence !== null ? ` · 把握 ${r.confidence}` : ''}
-      {r.intentReason ? ` · ${r.intentReason}` : ''} · {fmtTime(r.createdAt)}
+      {r.intentNote ? ` · 意向备注：${r.intentNote}` : ''} · {fmtTime(r.createdAt)}
     </div>
   )
 }
@@ -104,7 +103,7 @@ export function AiDraftPanel(props: { creatorId: number }): React.JSX.Element | 
           {runs.map((r) => (
             <li key={r.id}>
               <span className="muted">{fmtTime(r.createdAt)}</span> {r.triggerLabel} · {r.status === 'skipped' ? `没调用：${r.error ?? ''}` : r.status === 'superseded' ? '作废重来' : (OUTCOME_LABELS[r.outcome ?? ''] ?? r.outcome ?? '调用中')}
-              {r.intent ? ` · ${r.intent}` : ''} {r.finalText ?? r.draftText ? <span className="muted" title={r.finalText ?? r.draftText ?? ''}>「{(r.finalText ?? r.draftText ?? '').slice(0, 40)}」</span> : null}
+              {r.intentNote ? ` · ${r.intentNote}` : ''} {r.finalText ?? r.draftText ? <span className="muted" title={r.finalText ?? r.draftText ?? ''}>「{(r.finalText ?? r.draftText ?? '').slice(0, 40)}」</span> : null}
               {r.adapter ? <span className="muted"> · {r.adapter}{r.model ? ` / ${r.model}` : ''}</span> : null}
             </li>
           ))}

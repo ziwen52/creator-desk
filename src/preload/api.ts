@@ -109,6 +109,7 @@ export const IPC = {
   evtFlowChanged: 'evt:flow:changed',
   /** 让界面切到某一页（人工确认发送时切到 WhatsApp 页） */
   evtNavigate: 'evt:navigate',
+  evtOpenConversation: 'evt:open-conversation',
   evtUpdateState: 'evt:update:state'
 } as const
 
@@ -341,6 +342,8 @@ export interface CreatorDeskApi {
     setEnabled(on: boolean): Promise<UpdateStateView>
   }
   onNavigate(cb: (page: string) => void): () => void
+  /** 点桌面通知时让对话页选中这个号码 */
+  onOpenConversation(cb: (phone: string) => void): () => void
   onUpdateState(cb: (s: UpdateStateView) => void): () => void
 }
 

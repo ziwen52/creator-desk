@@ -160,7 +160,7 @@ export function setPolicy(ctx: FlowContext, id: number, policy: string): Creator
  */
 export function enterExplain(ctx: FlowContext, id: number, confirmed: boolean): Creator {
   const c = mustGetCreator(ctx, id)
-  if (!['已回复', '有意向', PREP_STAGE].includes(c.stage)) throw new FlowError(`当前阶段是「${c.stage}」，不能进入产品讲解`)
+  if (!['沟通中', PREP_STAGE].includes(c.stage)) throw new FlowError(`当前阶段是「${c.stage}」，不能进入产品讲解`)
   const left = unfinishedItems(c)
   if (left.length > 0 && !confirmed) throw new FlowError(`清单还有没处理完的项：${left.join('、')}。确认后再进入产品讲解。`)
   resolveAlertsFor(ctx.db, ctx.clock, c.id, ['review', 'ready'])

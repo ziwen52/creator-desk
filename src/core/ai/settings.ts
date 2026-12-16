@@ -81,10 +81,28 @@ const KEY = 'ai.settings'
 /** 以前版本有、现在删掉的字段：读取旧设置时先去掉，不能因为多了旧字段整体回退成默认 */
 const REMOVED_FIELDS = ['optionalChecks', 'maxLength', 'blockWords'] as const
 
+/** 已回复、有意向合并成了沟通中（迁移 009）：旧设置里的阶段名照着改 */
+const RENAMED_STAGES: Record<string, string> = { 已回复: '沟通中', 有意向: '沟通中' }
+function migrateStages(stored: Record<string, unknown>): void {
+  if (Array.isArray(stored.allowedStages)) {
+    stored.allowedStages = [...new Set(stored.allowedStages.map((x) => (typeof x === 'string' ? (RENAMED_STAGES[x] ?? x) : x)))]
+  }
+  const o = stored.tierOverrides
+  if (o && typeof o === 'object' && !Array.isArray(o)) {
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(o as Record<string, unknown>)) {
+      const [trigger, stage = ''] = k.split('|')
+      out[`${trigger}|${RENAMED_STAGES[stage] ?? stage}`] = v
+    }
+    stored.tierOverrides = out
+  }
+}
+
 export function getAiSettings(db: Db): AiSettings {
   const raw = getSetting(db, KEY)
   const stored = raw && typeof raw === 'object' ? { ...(raw as Record<string, unknown>) } : {}
   for (const f of REMOVED_FIELDS) delete stored[f]
+  migrateStages(stored)
   // 只保留现在还认识的字段；单个字段不合法时用默认值，不影响其他字段
   const known = Object.keys(DEFAULT_AI_SETTINGS) as (keyof AiSettings)[]
   const merged: Record<string, unknown> = { ...DEFAULT_AI_SETTINGS }

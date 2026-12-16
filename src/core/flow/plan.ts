@@ -8,14 +8,14 @@
  *   人工接管结束、以及「阶段停留」里达人的最后一条回复都会让计时重新开始（编号随之变化，所以不会和旧任务冲突）。
  * 编号：follow:达人:轮次:起算、remind:达人:阶段:次数:起算、notify:达人:阶段:次数:起算（只提醒我）、recontact:达人:日期、
  * notify:达人:review:清单项:次数:起算（清单项待审核，起算 = 这一项变成待审核的时刻）。
- * 合作准备中的停留提醒只在清单有缺项（未收到 / 未填）时给达人发；规则没指定话术时按缺项选话术。
+ * 合作准备中的停留提醒只在清单有缺项（未收到 / 未填）时给达人发（缺项交给 AI）。
+ * 给达人的消息一律由 AI 写；AI 没有接手时只通知我（通知编号 todo:<任务编号>，算这一次已做过），软件不发范例。
  */
 import type { Creator } from '../creators'
 import { lastIncomingAt } from '../messages'
 import { tasksByKeyPrefix } from '../outbox'
 import { isStopped } from '../safety'
-import { purposeName, type ExampleTag } from '../templates'
-import { availableTemplate, type FlowContext } from './context'
+import type { FlowContext } from './context'
 import { rulesFor, type FlowRule, type Trigger } from './rules'
 import { isAwaitingReview, ITEM_LABELS, itemState, missingFromCreator, RECEIVED_ITEMS, type ReceivedItem } from './checklist'
 import { isEndStage, isManualStage, localDateStart, PREP_STAGE, stamp } from './stages'
@@ -29,10 +29,8 @@ export interface NextStep {
   label: string
   /** 已在发件箱里等待发送 */
   queued: boolean
-  /** 合作准备中的停留提醒：还缺哪几项（任务里记下，留给 M4 传给 AI） */
+  /** 合作准备中的停留提醒：还缺哪几项（传给 AI） */
   missing?: ReceivedItem[]
-  /** 实际要用的话术用途（规则没指定时按缺项选出） */
-  purpose?: ExampleTag
 }
 
 export interface PlanStep {
@@ -61,10 +59,13 @@ const hours = (m: number): string => `${Math.round((m / 60) * 10) / 10} 小时`
 export function stepLabel(r: FlowRule, stage: string, item?: ReceivedItem): string {
   if (r.trigger === 'review_due' && item) return `提醒我：${ITEM_LABELS[item]}待审核超过 ${hours(r.waitMinutes)}`
   if (r.action === 'remind_me') return `提醒我：「${stage}」停留超过 ${hours(r.waitMinutes)}`
-  if (!r.purpose) return `合作准备提醒（第 ${r.round} 次，按缺项选话术）`
-  const name = purposeName(r.purpose, r.round)
-  return r.purpose === 'followup' ? name : `${name}（第 ${r.round} 次）`
+  if (r.trigger === 'no_reply') return `第 ${r.round} 轮跟进`
+  if (r.trigger === 'recontact_due') return r.round > 1 ? `再次联系（第 ${r.round} 次）` : '再次联系'
+  return `「${stage}」停留提醒（第 ${r.round} 次）`
 }
+
+/** AI 没有接手、只通知我的那条通知的编号 */
+export const todoKey = (taskKey: string): string => `todo:${taskKey}`
 
 function keyPrefix(r: FlowRule, c: Creator, item?: ReceivedItem): string {
   if (r.trigger === 'review_due') return `notify:${c.id}:review:${item}:${r.round}:`
@@ -77,13 +78,6 @@ function keyPrefix(r: FlowRule, c: Creator, item?: ReceivedItem): string {
 export const visitStart = (c: Creator): number => Math.max(c.stageUpdatedAt ?? c.createdAt, c.enrolledAt ?? 0)
 
 type ChainResult = { next: NextStep; blockers: string[] } | { note: string }
-
-/** 缺项 → 话术用途（按清单顺序，挑第一个有可用话术的） */
-const ITEM_PURPOSE: Record<ReceivedItem, ExampleTag> = { profile: 'ask_info', video: 'ask_video', form: 'form_link' }
-function prepPurpose(ctx: FlowContext, c: Creator, missing: ReceivedItem[]): ExampleTag | null {
-  for (const i of missing) if (availableTemplate(ctx, c, ITEM_PURPOSE[i])) return ITEM_PURPOSE[i]
-  return null
-}
 
 function chain(ctx: FlowContext, c: Creator, trigger: Trigger, rules: FlowRule[], now: number, item?: ReceivedItem): ChainResult {
   const start = item ? Math.max(itemState(c, item).at ?? visitStart(c), visitStart(c)) : visitStart(c)
@@ -101,6 +95,12 @@ function chain(ctx: FlowContext, c: Creator, trigger: Trigger, rules: FlowRule[]
       }
       const queued = tasks.find((t) => t.status === 'pending' || t.status === 'sending')
       if (queued) return { next: { rule: r, key: queued.key, at: queued.scheduledAt, label: stepLabel(r, c.stage, item), queued: true }, blockers: [] }
+      // AI 没接手、已经通知过我：这一次算做过
+      const told = alertsByPrefix(ctx.db, todoKey(prefix)).find((a) => (exact ? a.key === todoKey(prefix) : a.createdAt >= start))
+      if (told) {
+        prevDone = told.createdAt
+        continue
+      }
     } else {
       const done = alertsByPrefix(ctx.db, prefix).find((a) => a.createdAt >= start)
       if (done) {
@@ -143,10 +143,6 @@ function chain(ctx: FlowContext, c: Creator, trigger: Trigger, rules: FlowRule[]
         next.missing = missingFromCreator(c)
         if (next.missing.length === 0) blockers.push('清单没有缺项：不给达人发提醒')
       }
-      const purpose = r.purpose ?? (next.missing?.length ? prepPurpose(ctx, c, next.missing) : null)
-      if (purpose) next.purpose = purpose
-      if (r.purpose && !availableTemplate(ctx, c, r.purpose, r.round)) blockers.push(`没有可用的「${purposeName(r.purpose, r.round)}」话术`)
-      else if (!r.purpose && next.missing?.length && !purpose) blockers.push('没有可用的「索取资料 / 索取验证视频 / 发送填表链接」话术')
     }
     return { next, blockers }
   }

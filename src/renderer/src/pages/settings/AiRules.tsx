@@ -109,7 +109,7 @@ export function AiRules(props: { view: AiSettingsView; form: AiSettingsData; set
               <>
                 <p><b>回复：</b>{tried.output.reply ?? '（不需要回复）'}</p>
                 <p className="muted">
-                  意向 {tried.output.intent}（{tried.output.intent_reason}）· 把握 {tried.output.confidence} · 阶段建议 {JSON.stringify(tried.output.suggested_stage)}
+                  意向备注 {tried.output.intent_note ?? '无'} · 把握 {tried.output.confidence} · 阶段建议 {JSON.stringify(tried.output.suggested_stage)}
                   {tried.output.needs_human ? ` · 需要人工：${tried.output.needs_human_reason ?? ''}` : ''}
                 </p>
                 {tried.blocked.length > 0 && <p className="warn">会被拦下：{tried.blocked.join('；')}</p>}

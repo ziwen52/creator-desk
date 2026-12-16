@@ -4,7 +4,7 @@ import { errorText } from '../../ui'
 
 type Meta = FlowSettingsView['meta']
 
-const EMPTY: FlowRuleInputView = { coopType: null, stage: '已收货', trigger: 'stay', waitMinutes: 60, round: 1, action: 'remind_me', purpose: null, enabled: true }
+const EMPTY: FlowRuleInputView = { coopType: null, stage: '已收货', trigger: 'stay', waitMinutes: 60, round: 1, action: 'remind_me', enabled: true }
 
 /** 等待时间：分钟 ↔「数值 + 单位」 */
 function WaitInput(props: { minutes: number; onChange: (m: number) => void }): React.JSX.Element {
@@ -28,7 +28,7 @@ function RuleRow(props: { rule: FlowRuleView | null; meta: Meta; onSaved: () => 
   const set = <K extends keyof FlowRuleInputView>(k: K, v: FlowRuleInputView[K]): void => setR((x) => ({ ...x, [k]: v }))
   const save = (): void => {
     window.api.flow
-      .saveRule(props.rule?.id ?? null, { ...r, purpose: r.action === 'send' ? r.purpose : null })
+      .saveRule(props.rule?.id ?? null, r)
       .then(() => {
         setError(null)
         props.onSaved()
@@ -58,14 +58,6 @@ function RuleRow(props: { rule: FlowRuleView | null; meta: Meta; onSaved: () => 
         </select>
       </td>
       <td>
-        {r.action === 'send' && (
-          <select value={r.purpose ?? ''} onChange={(e) => set('purpose', e.target.value || null)} aria-label="范例用途">
-            <option value="">{r.stage === '合作准备中' ? '按缺项选范例' : '选择'}</option>
-            {props.meta.purposes.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
-          </select>
-        )}
-      </td>
-      <td>
         {dirty && <button type="button" className="link-button" onClick={save}>保存</button>}{' '}
         {props.rule ? (
           <button type="button" className="link-button danger" onClick={() => window.confirm('删除这条规则？') && void window.api.flow.removeRule(props.rule!.id).then(props.onSaved)}>删除</button>
@@ -88,11 +80,12 @@ export function RulesEditor(props: { view: FlowSettingsView; onChanged: () => vo
     <div className="stack">
       <p className="muted">
         第 1 次从触发时刻（进入阶段 / 开场白发出 / 再联系日期当天 0 点）算等待时间，之后每次从上一次发出时算；达人回复、人工接管结束都会重新计时。关口和人工阶段只能「只提醒我」。
+        规则只决定什么时候、给谁、触发哪种 AI 消息（对方没回复 → 跟进；阶段停留 → 停留提醒；到了再联系日期 → 再次联系），写什么由 AI 决定。AI 关闭、影子档或没有接手时只通知你，软件不会自动发范例。
       </p>
       <div className="table-wrap preview">
         <table className="grid">
           <thead>
-            <tr><th>启用</th><th>合作类型</th><th>阶段</th><th>触发条件</th><th>等待时间</th><th>第几次</th><th>动作</th><th>范例用途</th><th /></tr>
+            <tr><th>启用</th><th>合作类型</th><th>阶段</th><th>触发条件</th><th>等待时间</th><th>第几次</th><th>动作</th><th /></tr>
           </thead>
           <tbody>
             {props.view.rules.map((r) => <RuleRow key={`${r.id}-${JSON.stringify(r)}`} rule={r} meta={props.view.meta} onSaved={props.onChanged} />)}

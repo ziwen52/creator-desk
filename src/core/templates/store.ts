@@ -6,7 +6,6 @@ import {
   templateInputSchema,
   type Brand,
   type BrandInput,
-  type ExampleTag,
   type Purpose,
   type Template,
   type TemplateInput
@@ -95,8 +94,6 @@ interface TemplateRow {
   code: string
   name: string
   purpose: Purpose
-  tag: ExampleTag | null
-  round: number | null
   stages: string
   brands: string
   body: string
@@ -111,9 +108,7 @@ const toTemplate = (r: TemplateRow): Template => ({
   code: r.code,
   name: r.name,
   purpose: r.purpose,
-  tag: r.tag,
-  round: r.round,
-  stages: json(r.stages),
+  stages: [...new Set(json(r.stages))],
   brands: json(r.brands),
   body: r.body,
   images: json(r.images),
@@ -136,7 +131,7 @@ function nextCode(db: Db, clock: Clock): string {
 }
 
 export function listTemplates(db: Db): Template[] {
-  return (db.prepare('SELECT * FROM templates ORDER BY purpose, tag, round, id').all() as TemplateRow[]).map(toTemplate)
+  return (db.prepare('SELECT * FROM templates ORDER BY purpose, id').all() as TemplateRow[]).map(toTemplate)
 }
 
 export function getTemplate(db: Db, id: number): Template | null {
@@ -148,20 +143,20 @@ export function getTemplate(db: Db, id: number): Template | null {
 export function saveTemplate(db: Db, clock: Clock, id: number | null, input: TemplateInput): Template {
   const t = templateInputSchema.parse(input)
   const now = clock.now()
-  const values = [t.name, t.purpose, t.tag, t.round, JSON.stringify(t.stages), JSON.stringify(t.brands), t.body, JSON.stringify(t.images), t.enabled ? 1 : 0]
+  const values = [t.name, t.purpose, JSON.stringify(t.stages), JSON.stringify(t.brands), t.body, JSON.stringify(t.images), t.enabled ? 1 : 0]
   return db.transaction((): Template => {
     if (id === null) {
       const res = db
         .prepare(
-          `INSERT INTO templates (code, name, purpose, tag, round, stages, brands, body, images, enabled, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO templates (code, name, purpose, stages, brands, body, images, enabled, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(nextCode(db, clock), ...values, now, now)
       return getTemplate(db, Number(res.lastInsertRowid))!
     }
     const res = db
       .prepare(
-        `UPDATE templates SET name = ?, purpose = ?, tag = ?, round = ?, stages = ?, brands = ?, body = ?, images = ?, enabled = ?, updated_at = ?
+        `UPDATE templates SET name = ?, purpose = ?, stages = ?, brands = ?, body = ?, images = ?, enabled = ?, updated_at = ?
          WHERE id = ?`
       )
       .run(...values, now, id)
