@@ -1,5 +1,5 @@
 import type { Clock } from '../clock'
-import { diffSettings, getSetting, logSettingChanges, setSetting, SettingsInvalidError, type Db, type SettingChange } from '../db'
+import { defineSettings, getSetting, readSettings, saveSettings, setSetting, withUnit, type Db, type SettingChange } from '../db'
 import { localDate, startOfLocalDay } from './days'
 import { MIN_FLOOR, safetyConfigFields, safetyConfigSchema, type SafetyConfig } from './model'
 
@@ -33,12 +33,6 @@ export interface SaveOptions {
 const CONFIG_KEY = 'safety.config'
 const STATE_KEY = 'safety.state'
 
-export function getSafetyConfig(db: Db): SafetyConfig {
-  const stored = getSetting(db, CONFIG_KEY)
-  const merged = { ...DEFAULT_SAFETY_CONFIG, ...(stored && typeof stored === 'object' ? stored : {}) }
-  const parsed = safetyConfigSchema.safeParse(merged)
-  return parsed.success ? parsed.data : DEFAULT_SAFETY_CONFIG
-}
 
 const intIn = (problems: string[], label: string, v: unknown, min: number, max: number, unit = ''): void => {
   if (typeof v !== 'number' || !Number.isInteger(v)) problems.push(`${label}必须是整数`)
@@ -81,27 +75,55 @@ export function safetyConfigProblems(cfg: Record<keyof SafetyConfig, unknown>, n
 }
 
 const pct = (v: unknown): string => (typeof v === 'number' ? `${Math.round(v * 100)}%` : String(v))
-export const SAFETY_LABELS: Partial<Record<keyof SafetyConfig, string>> = {
-  minIntervalSec: '随机间隔最小值',
-  maxIntervalSec: '随机间隔最大值',
-  dailyLimit: '每日上限',
-  windowStart: '允许发送开始时间',
-  windowEnd: '允许发送结束时间',
-  windowAllDay: '全天可发送',
-  warmupEnabled: '新号预热',
-  warmupStartedAt: '预热开始日期',
-  perCreatorDailyAuto: '每个达人每天最多自动消息数',
-  healthSampleSize: '失败率样本数',
-  healthMinSamples: '最少样本数',
-  maxFailureRate: '失败率阈值',
-  maxRefusalRate: '拒绝率阈值'
-}
-const formatSafety = (field: keyof SafetyConfig, v: unknown): string => {
-  if (field === 'warmupEnabled' || field === 'windowAllDay') return v ? '开' : '关'
-  if (field === 'warmupStartedAt') return typeof v === 'number' ? localDate(v) : '无'
-  if (field === 'maxFailureRate' || field === 'maxRefusalRate') return pct(v)
-  if (field === 'minIntervalSec' || field === 'maxIntervalSec') return `${String(v)} 秒`
-  return String(v)
+const seconds = withUnit('秒')
+const onOff = (v: unknown): string => (v ? '开' : '关')
+
+/** 安全阀设置在注册表里的登记 */
+export const SAFETY_SETTINGS = defineSettings<SafetyConfig>({
+  keys: [CONFIG_KEY],
+  scope: '发送节奏与安全',
+  page: 'send',
+  defaults: DEFAULT_SAFETY_CONFIG,
+  fields: {
+    minIntervalSec: { label: '随机间隔最小值', unit: '秒', format: seconds },
+    maxIntervalSec: { label: '随机间隔最大值', unit: '秒', format: seconds },
+    dailyLimit: { label: '每日上限', unit: '条', format: String },
+    windowStart: { label: '允许发送开始时间', format: String },
+    windowEnd: { label: '允许发送结束时间', format: String },
+    windowAllDay: { label: '全天可发送', format: onOff },
+    warmupEnabled: { label: '新号预热', format: onOff },
+    warmupStartedAt: { label: '预热开始日期', format: (v) => (typeof v === 'number' ? localDate(v) : '无') },
+    perCreatorDailyAuto: { label: '每个达人每天最多自动消息数', unit: '条', format: String },
+    healthSampleSize: { label: '失败率样本数', advanced: true, format: String },
+    healthMinSamples: { label: '最少样本数', advanced: true, format: String },
+    maxFailureRate: { label: '失败率阈值', advanced: true, format: pct },
+    maxRefusalRate: { label: '拒绝率阈值', advanced: true, format: pct }
+  },
+  read: (get) => {
+    const stored = get(CONFIG_KEY)
+    const merged = { ...DEFAULT_SAFETY_CONFIG, ...(stored && typeof stored === 'object' ? stored : {}) }
+    const parsed = safetyConfigSchema.safeParse(merged)
+    return parsed.success ? parsed.data : DEFAULT_SAFETY_CONFIG
+  },
+  // 开启预热没给开始日期时用今天；关闭预热时清掉开始日期
+  normalize: (merged, { now }) => {
+    const m = { ...merged }
+    if (m.warmupEnabled && m.warmupStartedAt === null) m.warmupStartedAt = startOfLocalDay(now)
+    if (m.warmupStartedAt !== null && typeof m.warmupStartedAt === 'number') m.warmupStartedAt = startOfLocalDay(m.warmupStartedAt)
+    if (!m.warmupEnabled) m.warmupStartedAt = null
+    return m
+  },
+  problems: (cfg, { now, dev }) => safetyConfigProblems(cfg, now, { dev }),
+  finalize: (cfg) => safetyConfigSchema.parse(cfg)
+})
+
+/** 修改记录里用的中文名称（从注册表来） */
+export const SAFETY_LABELS: Partial<Record<keyof SafetyConfig, string>> = Object.fromEntries(
+  Object.entries(SAFETY_SETTINGS.fields).map(([k, f]) => [k, f!.label])
+)
+
+export function getSafetyConfig(db: Db): SafetyConfig {
+  return readSettings(db, SAFETY_SETTINGS)
 }
 
 export interface SaveResult<T> {
@@ -117,17 +139,7 @@ export interface SaveResult<T> {
  */
 export function saveSafetyConfig(db: Db, clock: Clock, patch: Partial<SafetyConfig>, opts: SaveOptions = {}): SaveResult<SafetyConfig> {
   const now = clock.now()
-  const current = getSafetyConfig(db)
-  const merged: SafetyConfig = { ...current, ...patch }
-  if (merged.warmupEnabled && merged.warmupStartedAt === null) merged.warmupStartedAt = startOfLocalDay(now)
-  if (merged.warmupStartedAt !== null && typeof merged.warmupStartedAt === 'number') merged.warmupStartedAt = startOfLocalDay(merged.warmupStartedAt)
-  if (!merged.warmupEnabled) merged.warmupStartedAt = null
-  const problems = safetyConfigProblems(merged, now, opts)
-  if (problems.length > 0) throw new SettingsInvalidError(problems)
-  const next = safetyConfigSchema.parse(merged)
-  setSetting(db, clock, CONFIG_KEY, next)
-  const changes = diffSettings('发送节奏与安全', current, next, SAFETY_LABELS, formatSafety)
-  logSettingChanges(db, clock, changes)
+  const { previous: current, config: next, changes } = saveSettings(db, clock, SAFETY_SETTINGS, patch, { dev: opts.dev ?? false })
   const state = getSafetyState(db)
   if (next.maxIntervalSec < current.maxIntervalSec && state.nextAllowedAt !== null && state.nextAllowedAt > now) {
     const last = (db.prepare('SELECT MAX(at) AS at FROM safety_log').get() as { at: number | null }).at

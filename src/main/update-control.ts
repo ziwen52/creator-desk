@@ -3,11 +3,21 @@
  * 启动后和每 6 小时检查一次（设置里可以关）；有新版本后台下载；下载完提示我「重启安装」，由我点；
  * 我点了但正在发送消息时，等这条发完再重启（不会自动重启）。
  */
+import { z } from 'zod'
+import { defineSetting } from '../core/db'
 
 export const CHECK_EVERY_MS = 6 * 60 * 60 * 1000
 export const WAIT_SENDING_MS = 5_000
 /** 设置项：自动检查更新（没有设置过 = 开） */
-export const UPDATES_ENABLED_KEY = 'updates.enabled'
+export const UPDATES_ENABLED_SETTING = defineSetting<boolean>({
+  key: 'updates.enabled',
+  page: 'app',
+  label: '自动检查更新',
+  description: '启动后和每 6 小时检查一次；下载完由我点「重启安装」',
+  schema: z.boolean(),
+  defaultValue: true
+})
+export const UPDATES_ENABLED_KEY = UPDATES_ENABLED_SETTING.key
 
 export type UpdatePhase = 'idle' | 'checking' | 'downloading' | 'ready' | 'waiting_send' | 'error' | 'disabled'
 

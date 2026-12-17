@@ -1,10 +1,10 @@
 /**
- * AI 设置：存在 settings 表的 ai.settings（通过 db 的 getSetting / setSetting）。每次用时重新读取，保存后立即生效。
+ * AI 设置：存在 settings 表的 ai.settings，登记在设置注册表里（AI_SETTINGS）。每次用时重新读取，保存后立即生效。
  * API Key 不在这里：由主进程用 safeStorage 加密保存。
  */
 import type { Clock } from '../clock'
 import { LEGACY_STAGE_NAMES, STAGES, stageIs, stagesWhere } from '../stages'
-import { diffSettings, getSetting, logSettingChanges, setSetting, SettingsInvalidError, type Db, type SettingChange } from '../db'
+import { defineSettings, readSettings, saveSettings, type Db, type SettingChange } from '../db'
 import { type AdapterConfig, type AiSettings, aiSettingsSchema, type AiTrigger, type Tier, TIERS } from './model'
 
 /** 产品讲解、待下单由我人工处理，任何设置都不能让 AI 处理 */
@@ -63,8 +63,7 @@ function migrateStages(stored: Record<string, unknown>): void {
   }
 }
 
-export function getAiSettings(db: Db): AiSettings {
-  const raw = getSetting(db, KEY)
+function readAiSettings(raw: unknown): AiSettings {
   const stored = raw && typeof raw === 'object' ? { ...(raw as Record<string, unknown>) } : {}
   for (const f of REMOVED_FIELDS) delete stored[f]
   migrateStages(stored)
@@ -101,46 +100,49 @@ export function aiSettingsProblems(s: AiSettings): string[] {
   return p
 }
 
-const LABELS: Partial<Record<keyof AiSettings, string>> = {
-  enabled: 'AI 总开关',
-  primary: '主用适配器',
-  backup: '备用适配器',
-  rules: '回复规则',
-  baselineEnabled: '内容底线',
-  baselineText: '内容底线文字',
-  allowedStages: 'AI 可处理的阶段',
-  tierGlobal: '全局档位',
-  tierOverrides: '按触发类型和阶段的档位',
-  confidenceThreshold: '置信度阈值',
-  mergeWaitSec: '合并等待时间',
-  dailyCallLimit: '每天最多调用',
-  perCreatorDaily: '每位达人每天最多 AI 消息',
-  retentionDays: '记录保留天数',
-  timeoutSec: '调用超时'
+const adapterText = (v: unknown): string => {
+  const a = v as AdapterConfig | null
+  return a ? `${a.kind}${a.model ? ` / ${a.model}` : ''}` : '无'
 }
+const charCount = (v: unknown): string => `${JSON.stringify(v).length} 字`
 
-function format(field: keyof AiSettings, v: unknown): string {
-  if (typeof v === 'boolean') return v ? '开' : '关'
-  if (field === 'rules' || field === 'baselineText') return `${JSON.stringify(v).length} 字`
-  if (field === 'primary' || field === 'backup') {
-    const a = v as AdapterConfig | null
-    return a ? `${a.kind}${a.model ? ` / ${a.model}` : ''}` : '无'
-  }
-  if (Array.isArray(v)) return v.join('、')
-  if (v && typeof v === 'object') return JSON.stringify(v)
-  return String(v)
+/** AI 设置在注册表里的登记（回复规则、内容底线在修改记录里只记字数） */
+export const AI_SETTINGS = defineSettings<AiSettings>({
+  keys: [KEY],
+  scope: 'AI',
+  page: 'ai',
+  defaults: DEFAULT_AI_SETTINGS,
+  fields: {
+    enabled: { label: 'AI 总开关' },
+    primary: { label: '主用适配器', format: adapterText },
+    backup: { label: '备用适配器', format: adapterText, advanced: true },
+    rules: { label: '回复规则', format: charCount },
+    baselineEnabled: { label: '内容底线' },
+    baselineText: { label: '内容底线文字', format: charCount },
+    allowedStages: { label: 'AI 可处理的阶段' },
+    tierGlobal: { label: '全局档位' },
+    tierOverrides: { label: '按触发类型和阶段的档位', advanced: true },
+    confidenceThreshold: { label: '置信度阈值', advanced: true },
+    mergeWaitSec: { label: '合并等待时间', unit: '秒', advanced: true },
+    dailyCallLimit: { label: '每天最多调用', unit: '次', advanced: true },
+    perCreatorDaily: { label: '每位达人每天最多 AI 消息', unit: '条', advanced: true },
+    retentionDays: { label: '记录保留天数', unit: '天', advanced: true },
+    timeoutSec: { label: '调用超时', unit: '秒', advanced: true }
+  },
+  read: (get) => readAiSettings(get(KEY)),
+  // 先按 schema 检查类型（不合法时抛 zod 的错），再检查是否合理
+  normalize: (merged) => aiSettingsSchema.parse(merged),
+  problems: (s) => aiSettingsProblems(s)
+})
+
+export function getAiSettings(db: Db): AiSettings {
+  return readSettings(db, AI_SETTINGS)
 }
 
 /** 保存（部分字段）。不合理时抛 SettingsInvalidError；每项修改写进设置修改记录（回复规则只记字数）。 */
 export function saveAiSettings(db: Db, clock: Clock, patch: Partial<AiSettings>): { settings: AiSettings; changes: SettingChange[] } {
-  const current = getAiSettings(db)
-  const merged = aiSettingsSchema.parse({ ...current, ...patch })
-  const problems = aiSettingsProblems(merged)
-  if (problems.length > 0) throw new SettingsInvalidError(problems)
-  setSetting(db, clock, KEY, merged)
-  const changes = diffSettings('AI', current, merged, LABELS, format)
-  logSettingChanges(db, clock, changes)
-  return { settings: merged, changes }
+  const { config, changes } = saveSettings(db, clock, AI_SETTINGS, patch)
+  return { settings: config, changes }
 }
 
 /** 档位：触发 + 阶段 > 触发 + 全部 > 全部 + 阶段 > 全局 */

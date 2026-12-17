@@ -27,7 +27,7 @@ export {
   type RuleInput,
   type Trigger
 } from './rules'
-export { DEFAULT_FLOW_SETTINGS, flowSettingsProblems, getFlowSettings, saveFlowSettings, type FlowSettings } from './settings'
+export { DEFAULT_FLOW_SETTINGS, FLOW_SETTINGS, flowSettingsProblems, getFlowSettings, saveFlowSettings, type FlowSettings } from './settings'
 export {
   beforeExplain,
   END_STAGES,

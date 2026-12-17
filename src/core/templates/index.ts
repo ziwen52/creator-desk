@@ -46,4 +46,4 @@ export { imageDataUri, imagePath, MAX_IMAGE_BYTES, saveDataUri, saveImage, sniff
 export { blocksFromHtml, blocksFromMarkdown, parseHtml, type Block, type Cell } from './blocks'
 export { parseBlocks, parsePurpose, readDocument, type ImportedTemplate } from './docimport'
 export { importTemplates, type TemplateImportResult } from './importer'
-export { getLinkWhitelist, linkWhitelistSchema, saveLinkWhitelist, type LinkEntry } from './links'
+export { getLinkWhitelist, LINK_WHITELIST_SETTING, linkWhitelistSchema, saveLinkWhitelist, type LinkEntry } from './links'

@@ -4,6 +4,7 @@ export {
   intervalFloor,
   MIN_INTERVAL_FLOOR,
   SAFETY_LABELS,
+  SAFETY_SETTINGS,
   safetyConfigProblems,
   type SaveOptions,
   type SaveResult,

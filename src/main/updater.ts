@@ -1,7 +1,7 @@
 import { app, Notification } from 'electron'
 import electronUpdater from 'electron-updater'
-import { getSetting, type Db } from '../core/db'
-import { createUpdateControl, UPDATES_ENABLED_KEY, type UpdateControl, type UpdateState } from './update-control'
+import { readValue, type Db } from '../core/db'
+import { createUpdateControl, UPDATES_ENABLED_KEY, UPDATES_ENABLED_SETTING, type UpdateControl, type UpdateState } from './update-control'
 
 export { UPDATES_ENABLED_KEY }
 
@@ -21,7 +21,7 @@ export function initUpdater(opts: {
   return createUpdateControl({
     updater: autoUpdater,
     now: () => Date.now(),
-    enabled: () => getSetting(opts.db, UPDATES_ENABLED_KEY) !== false,
+    enabled: () => readValue(opts.db, UPDATES_ENABLED_SETTING),
     isSending: opts.isSending,
     onState: (s) => {
       if (s.phase === 'error') console.error('[updater] 检查更新失败：', s.error)

@@ -35,6 +35,7 @@ export { aiOutputSchema, OUTPUT_FORMAT_DOC, parseAiOutput, type AiOutput } from 
 export { CATCHUP_REPLY_WINDOW_MS, createAiService, type AiService, type AiServiceOptions } from './service'
 export {
   AI_STAGE_CHOICES,
+  AI_SETTINGS,
   aiSettingsProblems,
   aiSettingsSchema,
   DEFAULT_AI_SETTINGS,

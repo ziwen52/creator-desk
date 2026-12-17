@@ -1,9 +1,9 @@
 /**
  * 发件箱的设置：发送模式默认值、过期任务不补发的时限、默认称呼（{客户名} 为空时用）。
- * 存在 settings 表（通过 db 的 getSetting / setSetting）；改完立即生效，发件箱每次 tick 都重新读取。
+ * 登记在设置注册表里（OUTBOX_SETTINGS）；改完立即生效，发件箱每次 tick 都重新读取。
  */
 import type { Clock } from '../clock'
-import { diffSettings, getSetting, logSettingChanges, setSetting, SettingsInvalidError, type Db, type SettingChange } from '../db'
+import { defineSettings, readSettings, saveSettings, withUnit, type Db, type SettingChange } from '../db'
 import { MAX_EXPIRE_HOURS, type OutboxSettings, type SendMode } from './model'
 
 export { MAX_EXPIRE_HOURS, type OutboxSettings }
@@ -16,17 +16,6 @@ export const DEFAULT_OUTBOX_SETTINGS: OutboxSettings = { defaultMode: 'manual', 
 const isMode = (v: unknown): v is SendMode => v === 'manual' || v === 'auto'
 const validHours = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_EXPIRE_HOURS
 
-export function getOutboxSettings(db: Db): OutboxSettings {
-  const stored = getSetting(db, SETTINGS_KEY)
-  const s = stored && typeof stored === 'object' ? (stored as Record<string, unknown>) : {}
-  const name = getSetting(db, DEFAULT_NAME_KEY)
-  return {
-    defaultMode: isMode(s.defaultMode) ? s.defaultMode : DEFAULT_OUTBOX_SETTINGS.defaultMode,
-    expireHours: validHours(s.expireHours) ? s.expireHours : DEFAULT_OUTBOX_SETTINGS.expireHours,
-    defaultName: typeof name === 'string' && name.trim() !== '' ? name : DEFAULT_OUTBOX_SETTINGS.defaultName
-  }
-}
-
 export function outboxSettingsProblems(s: Record<keyof OutboxSettings, unknown>): string[] {
   const p: string[] = []
   if (!isMode(s.defaultMode)) p.push('发送模式默认值只能是「人工确认」或「全自动」')
@@ -37,27 +26,38 @@ export function outboxSettingsProblems(s: Record<keyof OutboxSettings, unknown>)
   return p
 }
 
-const LABELS: Record<keyof OutboxSettings, string> = {
-  defaultMode: '发送模式默认值',
-  expireHours: '过期任务不补发的时限',
-  defaultName: '默认称呼'
-}
-const format = (field: keyof OutboxSettings, v: unknown): string => {
-  if (field === 'defaultMode') return v === 'auto' ? '全自动' : '人工确认'
-  if (field === 'expireHours') return `${String(v)} 小时`
-  return String(v)
+/** 发件箱设置在注册表里的登记。默认称呼存在旧键 templates.defaultName（v0.3 起一直用这个键，不改）。 */
+export const OUTBOX_SETTINGS = defineSettings<OutboxSettings>({
+  keys: [SETTINGS_KEY, DEFAULT_NAME_KEY],
+  scope: '发送节奏与安全',
+  page: 'send',
+  defaults: DEFAULT_OUTBOX_SETTINGS,
+  fields: {
+    defaultMode: { label: '发送模式默认值', format: (v) => (v === 'auto' ? '全自动' : '人工确认') },
+    expireHours: { label: '过期任务不补发的时限', unit: '小时', format: withUnit('小时'), advanced: true },
+    defaultName: { label: '默认称呼', description: '{客户名} 为空时用' }
+  },
+  read: (get) => {
+    const stored = get(SETTINGS_KEY)
+    const s = stored && typeof stored === 'object' ? (stored as Record<string, unknown>) : {}
+    const name = get(DEFAULT_NAME_KEY)
+    return {
+      defaultMode: isMode(s.defaultMode) ? s.defaultMode : DEFAULT_OUTBOX_SETTINGS.defaultMode,
+      expireHours: validHours(s.expireHours) ? s.expireHours : DEFAULT_OUTBOX_SETTINGS.expireHours,
+      defaultName: typeof name === 'string' && name.trim() !== '' ? name : DEFAULT_OUTBOX_SETTINGS.defaultName
+    }
+  },
+  normalize: (merged) => (typeof merged.defaultName === 'string' ? { ...merged, defaultName: merged.defaultName.trim() } : merged),
+  problems: (s) => outboxSettingsProblems(s),
+  store: (s) => ({ [SETTINGS_KEY]: { defaultMode: s.defaultMode, expireHours: s.expireHours }, [DEFAULT_NAME_KEY]: s.defaultName })
+})
+
+export function getOutboxSettings(db: Db): OutboxSettings {
+  return readSettings(db, OUTBOX_SETTINGS)
 }
 
 /** 保存（部分字段）。不合理时抛 SettingsInvalidError，不保存；每项修改都写进设置修改记录。 */
 export function saveOutboxSettings(db: Db, clock: Clock, patch: Partial<OutboxSettings>): { config: OutboxSettings; changes: SettingChange[] } {
-  const current = getOutboxSettings(db)
-  const merged = { ...current, ...patch }
-  if (typeof merged.defaultName === 'string') merged.defaultName = merged.defaultName.trim()
-  const problems = outboxSettingsProblems(merged)
-  if (problems.length > 0) throw new SettingsInvalidError(problems)
-  setSetting(db, clock, SETTINGS_KEY, { defaultMode: merged.defaultMode, expireHours: merged.expireHours })
-  setSetting(db, clock, DEFAULT_NAME_KEY, merged.defaultName)
-  const changes = diffSettings('发送节奏与安全', current, merged, LABELS, format)
-  logSettingChanges(db, clock, changes)
-  return { config: merged, changes }
+  const { config, changes } = saveSettings(db, clock, OUTBOX_SETTINGS, patch)
+  return { config, changes }
 }

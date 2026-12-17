@@ -1,9 +1,9 @@
 /**
- * 流程设置：存在 settings 表的 flow.settings（通过 db 的 getSetting / setSetting）。每次用时重新读取，保存后立即生效。
+ * 流程设置：存在 settings 表的 flow.settings，登记在设置注册表里（FLOW_SETTINGS）。每次用时重新读取，保存后立即生效。
  * 程序不用关键词判断对方回复的意思：收货、拒绝都由我在详情页点按钮。
  */
 import type { Clock } from '../clock'
-import { diffSettings, getSetting, logSettingChanges, setSetting, SettingsInvalidError, type Db, type SettingChange } from '../db'
+import { defineSettings, readSettings, saveSettings, withUnit, type Db, type SettingChange } from '../db'
 import { type FlowSettings } from './model'
 
 export { type FlowSettings }
@@ -22,8 +22,7 @@ const MAX_LIST = 100
 const strList = (v: unknown): string[] | null =>
   Array.isArray(v) && v.every((x) => typeof x === 'string') ? v.map((x) => x.trim()).filter((x) => x !== '') : null
 
-export function getFlowSettings(db: Db): FlowSettings {
-  const raw = getSetting(db, KEY)
+function readFlowSettings(raw: unknown): FlowSettings {
   const s = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
   const d = DEFAULT_FLOW_SETTINGS
   return {
@@ -52,33 +51,34 @@ export function flowSettingsProblems(s: FlowSettings): string[] {
   return p
 }
 
-const LABELS: Partial<Record<keyof FlowSettings, string>> = {
-  autoCreateInbound: '自动给主动联系的号码建档',
-  takeoverHours: '人工参与时长',
-  takeoverForever: '人工参与直到我点恢复自动',
-  attentionSound: '「需要你处理」提示音',
-  recontactDays: '默认再联系天数',
-  ownPhones: '我的号码'
-}
-function format(field: keyof FlowSettings, v: unknown): string {
-  if (typeof v === 'boolean') return v ? '开' : '关'
-  if (field === 'takeoverHours') return `${String(v)} 小时`
-  if (field === 'recontactDays') return `${String(v)} 天`
-  if (Array.isArray(v)) return v.join('、')
-  if (v && typeof v === 'object') return JSON.stringify(v)
-  return String(v)
+/** 流程设置在注册表里的登记：中文名称、单位、旧数据兼容、校验 */
+export const FLOW_SETTINGS = defineSettings<FlowSettings>({
+  keys: [KEY],
+  scope: '流程',
+  page: 'flow',
+  defaults: DEFAULT_FLOW_SETTINGS,
+  fields: {
+    autoCreateInbound: { label: '自动给主动联系的号码建档' },
+    takeoverHours: { label: '人工参与时长', unit: '小时', format: withUnit('小时') },
+    takeoverForever: { label: '人工参与直到我点恢复自动' },
+    attentionSound: { label: '「需要你处理」提示音' },
+    recontactDays: { label: '默认再联系天数', unit: '天', format: withUnit('天') },
+    ownPhones: { label: '我的号码', advanced: true }
+  },
+  read: (get) => readFlowSettings(get(KEY)),
+  normalize: (merged) => ({ ...merged, ownPhones: (strList(merged.ownPhones) ?? []).map((x) => x.replace(/\D/g, '')).filter((x) => x !== '') }),
+  problems: (s) => flowSettingsProblems(s),
+  store: ({ autoCreateInbound, takeoverHours, takeoverForever, attentionSound, recontactDays, ownPhones }) => ({
+    [KEY]: { autoCreateInbound, takeoverHours, takeoverForever, attentionSound, recontactDays, ownPhones }
+  })
+})
+
+export function getFlowSettings(db: Db): FlowSettings {
+  return readSettings(db, FLOW_SETTINGS)
 }
 
 /** 保存（部分字段）。不合理时抛 SettingsInvalidError；每项修改写进设置修改记录。 */
 export function saveFlowSettings(db: Db, clock: Clock, patch: Partial<FlowSettings>): { config: FlowSettings; changes: SettingChange[] } {
-  const current = getFlowSettings(db)
-  const merged: FlowSettings = { ...current, ...patch }
-  merged.ownPhones = (strList(merged.ownPhones) ?? []).map((x) => x.replace(/\D/g, '')).filter((x) => x !== '')
-  const problems = flowSettingsProblems(merged)
-  if (problems.length > 0) throw new SettingsInvalidError(problems)
-  const { autoCreateInbound, takeoverHours, takeoverForever, attentionSound, recontactDays, ownPhones } = merged
-  setSetting(db, clock, KEY, { autoCreateInbound, takeoverHours, takeoverForever, attentionSound, recontactDays, ownPhones })
-  const changes = diffSettings('流程', current, merged, LABELS, format)
-  logSettingChanges(db, clock, changes)
-  return { config: merged, changes }
+  const { config, changes } = saveSettings(db, clock, FLOW_SETTINGS, patch)
+  return { config, changes }
 }

@@ -10,23 +10,23 @@ import {
   creatorsToCsv,
   detectMapping,
   getCreator,
+  getDefaultCountryCode,
   IMPORT_FIELD_LABELS,
   IMPORT_FIELDS,
   listCreators,
   parsePasted,
   parseSpreadsheet,
   previewImport,
+  saveDefaultCountryCode,
   STAGES,
   updateCreators
 } from '../../core/creators'
-import { getSetting, setSetting, type Db } from '../../core/db'
+import type { Db } from '../../core/db'
 import { forgetCreators, setStageManually, type FlowContext } from '../../core/flow'
 import { enqueueOpeners } from '../../core/outbox'
 import { listBrands } from '../../core/templates'
 import { contract } from '../../contract'
 import { handle } from './handle'
-
-const COUNTRY_KEY = 'creators.defaultCountryCode'
 
 export function registerCreatorsIpc(deps: {
   db: Db
@@ -41,14 +41,13 @@ export function registerCreatorsIpc(deps: {
   const { db, clock, changed } = deps
 
   handle(contract.creators.meta, () => {
-    const code = getSetting(db, COUNTRY_KEY)
     const brands = new Set([...listBrands(db).map((b) => b.name), ...creatorBrands(db)])
     return {
       stages: [...STAGES],
       coopTypes: [...COOP_TYPES],
       brands: [...brands].sort(),
       importFields: IMPORT_FIELDS.map((value) => ({ value, label: IMPORT_FIELD_LABELS[value] })),
-      defaultCountryCode: typeof code === 'string' ? code : ''
+      defaultCountryCode: getDefaultCountryCode(db)
     }
   })
 
@@ -82,7 +81,7 @@ export function registerCreatorsIpc(deps: {
   })
 
   handle(contract.creators.importPreview, (table, mapping, defaultCountryCode) => {
-    setSetting(db, clock, COUNTRY_KEY, defaultCountryCode)
+    saveDefaultCountryCode(db, clock, defaultCountryCode)
     return previewImport(db, table, mapping, { defaultCountryCode })
   })
 

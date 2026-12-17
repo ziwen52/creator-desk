@@ -33,6 +33,7 @@ export {
   DEFAULT_OUTBOX_SETTINGS,
   getOutboxSettings,
   MAX_EXPIRE_HOURS,
+  OUTBOX_SETTINGS,
   outboxSettingsProblems,
   saveOutboxSettings,
   type OutboxSettings

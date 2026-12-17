@@ -3,20 +3,25 @@
  * AI 写的文字里出现白名单以外的链接时不自动发（见 ai 的拦截）。
  */
 import type { Clock } from '../clock'
-import { getSetting, setSetting, type Db } from '../db'
+import { defineSetting, readValue, writeValue, type Db } from '../db'
 import { linkWhitelistSchema, type LinkEntry } from './model'
 
 export { linkWhitelistSchema, type LinkEntry }
 
-const KEY = 'templates.linkWhitelist'
+/** 链接白名单在注册表里的登记 */
+export const LINK_WHITELIST_SETTING = defineSetting<LinkEntry[]>({
+  key: 'templates.linkWhitelist',
+  page: 'templates',
+  label: '链接白名单',
+  description: 'AI 写的文字里出现白名单以外的链接时不自动发',
+  schema: linkWhitelistSchema,
+  defaultValue: []
+})
 
 export function getLinkWhitelist(db: Db): LinkEntry[] {
-  const parsed = linkWhitelistSchema.safeParse(getSetting(db, KEY) ?? [])
-  return parsed.success ? parsed.data : []
+  return readValue(db, LINK_WHITELIST_SETTING)
 }
 
 export function saveLinkWhitelist(db: Db, clock: Clock, list: LinkEntry[]): LinkEntry[] {
-  const v = linkWhitelistSchema.parse(list)
-  setSetting(db, clock, KEY, v)
-  return v
+  return writeValue(db, clock, LINK_WHITELIST_SETTING, list)
 }
