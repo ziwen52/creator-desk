@@ -30,8 +30,10 @@ export function startOutboxRunner(opts: {
   push: (channel: string, data: unknown) => void
   /** 急停状态变化（托盘菜单刷新用） */
   onStopChange: () => void
-  /** 任务发出后（交给流程引擎） */
+  /** 任务发出后（交给流程引擎和 AI） */
   onSent?: (task: OutboxTask) => void
+  /** 发送前的额外检查（AI 总开关、暂停 AI、人工参与） */
+  preSendCheck?: (task: OutboxTask) => string | null
 }): OutboxRunner {
   const { db, clock, push } = opts
   let last: OutboxStatusView['lastTick'] = null
@@ -57,6 +59,7 @@ export function startOutboxRunner(opts: {
     },
     onChange: changed,
     onSent: opts.onSent,
+    preSendCheck: opts.preSendCheck,
     presentManual: async (task) => {
       await presentInWhatsApp(task, () => push(IPC.evtNavigate, 'whatsapp'))
       notify({

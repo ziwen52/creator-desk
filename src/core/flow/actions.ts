@@ -1,5 +1,5 @@
 /**
- * 我在界面上的其他操作：写意向备注、标记骗子、忽略号码、发产品图、选素材发送、撤销自动推进、结束接管。
+ * 我在界面上的其他操作：写意向备注、标记骗子、忽略号码、发产品图、选素材发送、撤销自动推进、恢复自动 / 暂停 AI。
  * 意向备注只是一句话的记录（AI 写或我手改），不触发任何动作；阶段变化只来自 AI 的阶段建议或我的按钮。
  */
 import { deleteCreators, getCreator, updateCreators, type Creator } from '../creators'
@@ -80,7 +80,7 @@ export function unignorePhone(ctx: FlowContext, phone: string): boolean {
 
 /**
  * 发产品图：从「产品图片」素材里选一条（文字 + 图片），走发件箱。同一条素材不重复发给同一位达人。
- * source = 'AI'：AI 判断要发图（编号不是「我明确点了发送」，人工接管、历史数据照常拦住）。
+ * source = 'AI'：AI 判断要发图（编号不是「我明确点了发送」，人工参与、历史数据照常拦住）。
  */
 export function sendProductImages(ctx: FlowContext, id: number, templateId: number, source: '手动' | 'AI' = '手动'): { queued: boolean } {
   const c = mustGetCreator(ctx, id)
@@ -150,10 +150,19 @@ export function undoLog(ctx: FlowContext, logId: number): Creator {
   return getCreator(ctx.db, c.id)!
 }
 
-/** 结束人工接管 */
+/** 恢复自动：结束人工参与、取消暂停 AI，回到全局档位 */
 export function endTakeover(ctx: FlowContext, id: number): Creator {
   const c = mustGetCreator(ctx, id)
-  if (c.takeoverUntil === null || c.takeoverUntil <= ctx.clock.now()) return c
-  return patchWithLog(ctx, c, { takeoverUntil: ctx.clock.now() }, { kind: 'takeover', from: '接管中', to: '结束', reason: '我结束了人工接管', auto: false })
+  const now = ctx.clock.now()
+  const engaged = c.takeoverUntil !== null && c.takeoverUntil > now
+  if (!engaged && !c.aiPaused) return c
+  const from = [c.aiPaused && '暂停 AI', engaged && '人工参与'].filter(Boolean).join('、')
+  return patchWithLog(ctx, c, { ...(engaged ? { takeoverUntil: now } : {}), aiPaused: false }, { kind: 'takeover', from, to: '自动', reason: '我点了「恢复自动」', auto: false })
 }
 
+/** 暂停 AI（只能我点）：这位达人完全不调用 AI，直到我点恢复；消息照常收、照常进「达人有新回复」 */
+export function pauseAi(ctx: FlowContext, id: number): Creator {
+  const c = mustGetCreator(ctx, id)
+  if (c.aiPaused) return c
+  return patchWithLog(ctx, c, { aiPaused: true }, { kind: 'takeover', from: null, to: '暂停 AI', reason: '我暂停了这位达人的 AI', auto: false })
+}

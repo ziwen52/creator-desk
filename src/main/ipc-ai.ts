@@ -5,6 +5,7 @@ import type { Clock } from '../core/clock'
 import {
   ADAPTER_LABELS,
   adoption,
+  applyDraftOnly,
   AI_STAGE_CHOICES,
   AI_TRIGGER_LABELS,
   AI_TRIGGERS,
@@ -91,6 +92,8 @@ function runView(db: Db, r: AiRun): AiRunView {
     confidence: typeof p.confidence === 'number' ? p.confidence : null,
     blocked: r.blocked,
     actions: r.actions,
+    suggestions: r.suggestions,
+    needsHumanReason: str(p.needs_human_reason),
     error: r.error,
     draftText: r.draftText,
     finalText: r.finalText,
@@ -165,7 +168,11 @@ export function registerAiIpc(deps: AiIpcDeps): void {
     const r = getRun(db, idSchema.parse(id))
     return r ? { ...runView(db, r), prompt: r.prompt, rawOutput: r.rawOutput } : null
   })
-  ipcMain.handle(IPC.aiDraftSend, (_e, id: unknown, text: unknown) => sendDraft(ctx, idSchema.parse(id), z.string().max(5000).parse(text)))
+  const selectedSchema = z.array(z.string().max(80)).max(30)
+  ipcMain.handle(IPC.aiDraftSend, (_e, id: unknown, text: unknown, selected: unknown) =>
+    sendDraft(ctx, idSchema.parse(id), z.string().max(5000).parse(text), selected === undefined ? null : selectedSchema.parse(selected))
+  )
+  ipcMain.handle(IPC.aiDraftApply, (_e, id: unknown, selected: unknown) => applyDraftOnly(ctx, idSchema.parse(id), selectedSchema.parse(selected)))
   ipcMain.handle(IPC.aiDraftDiscard, (_e, id: unknown) => discardDraft(ctx, idSchema.parse(id)))
   ipcMain.handle(IPC.aiAdoption, (_e, trigger: unknown, stage: unknown): AiAdoptionView =>
     adoption(ctx, triggerSchema.nullable().parse(trigger), z.string().max(40).nullable().parse(stage))

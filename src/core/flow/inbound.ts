@@ -5,9 +5,11 @@
  * 合作清单各项「到了」、收货、视频发布、拒绝都由我在详情页点按钮（M4 起清单项由 AI 判断）。
  * 陌生号码主动发来消息 → 自动建档（来源：主动联系，只用于统计和筛选；阶段：沟通中），之后和表里的号码完全一样。
  * 只显示为 LID、还换算不出手机号的，先用 LID 建档并标「号码待解析」，换算出手机号后合并（见 resolve.ts）。
- * 我在手机 / WhatsApp 页面上手动发的消息 → 人工接管。
+ * 我在手机 / WhatsApp 页面上手动发的消息 → 人工参与（AI 只写草稿）。
  */
-import { getCreatorByPhone, insertCreator, insertPendingCreator, type Creator } from '../creators'
+import { getCreatorByPhone, insertCreator, insertPendingCreator, updateCreators, type Creator } from '../creators'
+import { cancelPendingFor } from '../outbox'
+import { clearAttention } from './attention'
 import { getMessageByWaId } from '../messages'
 import { alert, changed, who, type FlowContext } from './context'
 import { getFlowSettings } from './settings'
@@ -77,12 +79,15 @@ export function handleIncoming(ctx: FlowContext, msg: IncomingMessage, capturedB
   if (c.stage === '已建联') changeStage(ctx, c, '沟通中', { reason: '达人回复了', auto: true })
 }
 
-/** 手动发的消息超过这么久才拿到（补抓到的旧消息）不算人工接管 */
+/** 手动发的消息超过这么久才拿到（补抓到的旧消息）不算人工参与 */
 const TAKEOVER_RECENT_MS = 10 * 60_000
+/** 我手动发消息时一起作废的在途 AI 任务（AI 自动回复、AI 发的产品图） */
+const AI_TASK_PREFIXES = ['ai:', 'aiimg:'] as const
 
 /**
- * 一条自己发出的消息入库一会儿之后调用：如果它仍是「手动」（不是发件箱发的），这位达人进入人工接管。
- * 返回是否开始了接管。
+ * 一条自己发出的消息入库一会儿之后调用：如果它仍是「手动」（不是发件箱发的），这位达人进入人工参与：
+ * AI 照常工作，但只写草稿、不自动发、不自动应用建议；未发送的 AI 草稿和在途的 AI 任务作废；跟进从这条消息重新计时；
+ * 这位达人的「需要你处理」消失（我已经回复了）。返回是否进入（或延长）了人工参与。
  */
 export function checkTakeover(ctx: FlowContext, waId: string): boolean {
   const m = getMessageByWaId(ctx.db, waId)
@@ -95,13 +100,21 @@ export function checkTakeover(ctx: FlowContext, waId: string): boolean {
   const s = getFlowSettings(ctx.db)
   const until = s.takeoverForever ? TAKEOVER_FOREVER : now + Math.round(s.takeoverHours * 3_600_000)
   const active = c.takeoverUntil !== null && c.takeoverUntil > now
-  cancelFlowTasks(ctx, c.id, '人工接管')
-  if (active && (c.takeoverUntil ?? 0) >= until) return true
-  patchWithLog(ctx, c, { takeoverUntil: until }, {
+  cancelFlowTasks(ctx, c.id, '我手动回复了（人工参与）')
+  cancelPendingFor(ctx.db, ctx.clock, c.id, '我手动回复了（人工参与），在途的 AI 任务作废', AI_TASK_PREFIXES)
+  ctx.ai?.onManualSend?.(c.id)
+  clearAttention(ctx, c.id)
+  const engagedAt = Math.max(c.engagedAt ?? 0, m.sentAt)
+  if (active && (c.takeoverUntil ?? 0) >= until) {
+    updateCreators(ctx.db, ctx.clock, [c.id], { engagedAt })
+    changed(ctx)
+    return true
+  }
+  patchWithLog(ctx, c, { takeoverUntil: until, engagedAt }, {
     kind: 'takeover',
     from: null,
-    to: s.takeoverForever ? '永久' : `${s.takeoverHours} 小时`,
-    reason: active ? '我又手动发了消息，接管时间顺延' : '我手动发了消息，进入人工接管',
+    to: s.takeoverForever ? '直到我点恢复自动' : `${s.takeoverHours} 小时`,
+    reason: active ? '我又手动发了消息，人工参与顺延' : '我手动发了消息，进入人工参与（AI 只写草稿）',
     auto: true,
     undoable: false
   })

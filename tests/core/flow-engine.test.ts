@@ -140,23 +140,24 @@ describe('不用关键词判断回复', () => {
   })
 })
 
-describe('人工接管', () => {
-  it('我手动发消息 → 接管 24 小时，取消待发任务，期间不生成自动任务；发件箱发的不算', async () => {
+describe('人工参与', () => {
+  it('我手动发消息 → 人工参与 24 小时，跟进从这条消息重新计时（不再停住流程）；发件箱发的不算', async () => {
     const s = setupFlow()
     const c = await opened(s)
-    s.runDelayed() // 开场白是应用发的：不接管
+    s.runDelayed() // 开场白是应用发的：不算
     expect(s.get(c.id).takeoverUntil).toBeNull()
     await s.advance(40 * HOUR, HOUR)
     s.conn.simulateManualSend(c.phone, 'hey, quick question')
+    const sentAt = s.clock.now()
     s.runDelayed()
     const until = s.get(c.id).takeoverUntil!
     expect(until - s.clock.now()).toBe(24 * HOUR)
+    expect(s.get(c.id).engagedAt).toBe(sentAt)
     const why = explain(s.ctx, c.id)
-    expect(why.blockers.join()).toContain('人工接管中')
-    await s.advance(20 * HOUR, HOUR)
-    expect(todos(s, c.id)).toHaveLength(0)
-    // 接管结束后重新计时：48 小时后才到第 2 轮（AI 关闭：只通知我）
-    await s.advance(4 * HOUR + 47 * HOUR, HOUR)
+    expect(why.takeoverUntil).toBe(until)
+    expect(why.blockers.join()).not.toContain('人工')
+    // 从我这条消息重新计时：48 小时后才到第 1 轮（AI 关闭：只通知我）
+    await s.advance(47 * HOUR, HOUR)
     expect(todos(s, c.id)).toHaveLength(0)
     await s.advance(2 * HOUR, HOUR)
     expect(todos(s, c.id)).toHaveLength(1)

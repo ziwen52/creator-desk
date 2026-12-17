@@ -9,7 +9,7 @@
  */
 import type { Creator } from '../creators'
 import { alert, changed, mustGetCreator, who, type FlowContext } from './context'
-import { ITEM_LABELS, markArrived, type ReceivedItem } from './checklist'
+import { ITEM_LABELS, itemState, markArrived, type ReceivedItem } from './checklist'
 import { getFlowSettings } from './settings'
 import { addLocalDays, isEndStage, isManualStage, isTkVideo, PREP_STAGE, stamp } from './stages'
 import type { NewAlert } from './store'
@@ -42,6 +42,24 @@ function allowedTarget(c: Creator, to: string): boolean {
   }
 }
 
+/**
+ * 这条建议现在能不能执行：能执行返回 null，否则返回原因。生成建议时查一次（明显不行的不给我勾选），
+ * 我确认后应用前再查一次（阶段可能已经变了）。
+ */
+export function aiSuggestionProblem(c: Creator, suggestion: string): string | null {
+  if (!(AI_SUGGESTIONS as readonly string[]).includes(suggestion)) return `「${suggestion.slice(0, 40)}」不在 AI 可以建议的范围`
+  const item = ITEM_OF[suggestion]
+  if (item) {
+    if (c.stage !== PREP_STAGE) return `当前阶段是「${c.stage}」，清单项只在「${PREP_STAGE}」`
+    const st = itemState(c, item).status
+    if (st !== '未收到' && st !== '未填') return `${ITEM_LABELS[item]}现在是「${st}」`
+    return null
+  }
+  if (suggestion === c.stage) return '已经是这个阶段'
+  if (!allowedTarget(c, suggestion)) return `「${c.stage} → ${suggestion}」不在 AI 可执行的范围`
+  return null
+}
+
 export interface AiStageResult {
   applied: boolean
   note: string
@@ -50,9 +68,10 @@ export interface AiStageResult {
 /** 执行一条 AI 的阶段建议；不在白名单里的只返回说明（由 ai 记进 ai_runs）。recontactOn：暂不感兴趣时 AI 给的再联系日期 */
 export function applyAiSuggestion(ctx: FlowContext, id: number, suggestion: string, reason: string, opts: { recontactOn?: string | null } = {}): AiStageResult {
   const c = mustGetCreator(ctx, id)
+  const problem = aiSuggestionProblem(c, suggestion)
+  if (problem) return { applied: false, note: `建议「${suggestion.slice(0, 40)}」没有执行：${problem}` }
   const item = ITEM_OF[suggestion]
   if (item) {
-    if (c.stage !== PREP_STAGE) return { applied: false, note: `建议「${suggestion}」：当前阶段是「${c.stage}」，只记录` }
     try {
       markArrived(ctx, c.id, item, 'AI')
       return { applied: true, note: `${ITEM_LABELS[item]} → 待审核（AI 判断到了，可撤销）` }
@@ -60,8 +79,6 @@ export function applyAiSuggestion(ctx: FlowContext, id: number, suggestion: stri
       return { applied: false, note: `建议「${suggestion}」没有执行：${error instanceof Error ? error.message : String(error)}` }
     }
   }
-  if (suggestion === c.stage) return { applied: false, note: `建议「${suggestion}」：已经是这个阶段` }
-  if (!allowedTarget(c, suggestion)) return { applied: false, note: `建议「${c.stage} → ${suggestion}」不在 AI 可执行的范围，只记录` }
   const why = `AI 判断：${reason}`.slice(0, 500)
   if (suggestion === '暂不感兴趣') {
     const date = opts.recontactOn && /^\d{4}-\d{2}-\d{2}$/.test(opts.recontactOn) ? opts.recontactOn : addLocalDays(ctx.clock.now(), getFlowSettings(ctx.db).recontactDays)

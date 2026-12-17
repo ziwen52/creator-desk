@@ -5,7 +5,8 @@
  * - 已经做过的一次：本次进入阶段之后，编号前缀对得上、已发出（或已提醒）的任务；
  * - 待发 / 发送中：等发件箱；已取消 / 失败（同一编号）：跳过这一次；
  * - 下一次的计划时间 = 起算时刻 + 等待时间。起算时刻：第 1 次从进入阶段（或纳入流程）算，之后从上一次发出时算；
- *   人工接管结束、以及「阶段停留」里达人的最后一条回复都会让计时重新开始（编号随之变化，所以不会和旧任务冲突）。
+ *   我手动发消息（人工参与）、以及「阶段停留」里达人的最后一条回复都会让计时重新开始（编号随之变化，所以不会和旧任务冲突）。
+ *   人工参与期间照常计时，交给 AI 时只写草稿；暂停 AI 时 AI 不接手，只通知我。
  * 编号：follow:达人:轮次:起算、remind:达人:阶段:次数:起算、notify:达人:阶段:次数:起算（只提醒我）、recontact:达人:日期、
  * notify:达人:review:清单项:次数:起算（清单项待审核，起算 = 这一项变成待审核的时刻）。
  * 合作准备中的停留提醒只在清单有缺项（未收到 / 未填）时给达人发（缺项交给 AI）。
@@ -49,11 +50,6 @@ export interface Plan {
   note: string | null
 }
 
-const fmtUntil = (ms: number): string => {
-  const d = new Date(ms)
-  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
-
 const hours = (m: number): string => `${Math.round((m / 60) * 10) / 10} 小时`
 
 export function stepLabel(r: FlowRule, stage: string, item?: ReceivedItem): string {
@@ -81,7 +77,8 @@ type ChainResult = { next: NextStep; blockers: string[] } | { note: string }
 
 function chain(ctx: FlowContext, c: Creator, trigger: Trigger, rules: FlowRule[], now: number, item?: ReceivedItem): ChainResult {
   const start = item ? Math.max(itemState(c, item).at ?? visitStart(c), visitStart(c)) : visitStart(c)
-  const takeoverEnd = c.takeoverUntil !== null && c.takeoverUntil <= now ? c.takeoverUntil : 0
+  // 我手动发过消息：从那条消息重新计时
+  const engagedAt = c.engagedAt ?? 0
   let prevDone: number | null = null
   for (const r of rules) {
     const prefix = keyPrefix(r, c, item)
@@ -114,7 +111,7 @@ function chain(ctx: FlowContext, c: Creator, trigger: Trigger, rules: FlowRule[]
       if (day === null) return { note: '没有填再联系日期' }
       base = prevDone ?? day
     } else base = prevDone ?? start
-    base = Math.max(base, takeoverEnd)
+    base = Math.max(base, engagedAt)
     if (r.action === 'send' && trigger === 'stay') base = Math.max(base, lastIncomingAt(ctx.db, c.phone) ?? 0)
     const key = exact ? prefix : `${prefix}${stamp(base)}`
     if (r.action === 'send') {
@@ -136,7 +133,6 @@ function chain(ctx: FlowContext, c: Creator, trigger: Trigger, rules: FlowRule[]
     const next: NextStep = { rule: r, key, at: base + r.waitMinutes * 60_000, label: stepLabel(r, c.stage, item), queued: false }
     const blockers: string[] = []
     if (r.action === 'send') {
-      if (c.takeoverUntil !== null && c.takeoverUntil > now) blockers.push(`人工接管中（到 ${fmtUntil(c.takeoverUntil)}）`)
       if (isStopped(ctx.db)) blockers.push('安全阀急停中')
       if (c.phonePending) blockers.push('号码待解析：换算出手机号后才能发送')
       if (c.stage === PREP_STAGE) {

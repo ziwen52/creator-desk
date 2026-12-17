@@ -18,7 +18,12 @@ export interface CreatorView {
   orderNo: string | null
   eta: string | null
   videoUrl: string | null
+  /** 人工参与到期：在此之前 AI 只写草稿 */
   takeoverUntil: number | null
+  /** 我最近一次手动发消息的时刻 */
+  engagedAt: number | null
+  /** 暂停 AI（只能我点恢复） */
+  aiPaused: boolean
   note: string | null
   blacklisted: boolean
   fromHistory: boolean

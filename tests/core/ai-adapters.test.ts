@@ -99,10 +99,11 @@ describe('并发', () => {
 })
 
 describe('输出解析', () => {
-  it('允许外面包代码块；回复以外的触发必须有 reply', () => {
+  it('允许外面包代码块；任何触发都可以不回复（reply = null）', () => {
     expect(parseAiOutput('```json\n' + out() + '\n```', 'reply').ok).toBe(true)
     expect(parseAiOutput(out({ reply: null }), 'reply').ok).toBe(true)
-    expect(parseAiOutput(out({ reply: null }), 'followup').ok).toBe(false)
+    expect(parseAiOutput(out({ reply: null }), 'followup').ok).toBe(true)
+    expect(parseAiOutput(out({ reply: null }), 'stage_notice').ok).toBe(true)
     expect(parseAiOutput(out({ confidence: 3 }), 'reply').ok).toBe(false)
     expect(parseAiOutput('no json here', 'reply').ok).toBe(false)
   })

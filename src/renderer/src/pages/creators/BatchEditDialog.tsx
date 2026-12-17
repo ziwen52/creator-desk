@@ -9,7 +9,7 @@ const FIELDS: { value: Field; label: string }[] = [
   { value: 'stage', label: '合作阶段' },
   { value: 'country', label: '国家' },
   { value: 'fromHistory', label: '来自历史数据' },
-  { value: 'takeover', label: '人工接管' }
+  { value: 'takeover', label: '人工参与' }
 ]
 const HOURS = [1, 4, 24, 72, 168]
 
@@ -78,10 +78,10 @@ export function BatchEditDialog(props: { meta: CreatorsMeta; ids: number[]; onCl
             </select>
           )}
           {field === 'takeover' && (
-            <select value={value} onChange={(e) => setValue(e.target.value)} aria-label="接管时长">
+            <select value={value} onChange={(e) => setValue(e.target.value)} aria-label="人工参与时长">
               <option value="">请选择</option>
               {HOURS.map((h) => <option key={h} value={h}>{h < 24 ? `${h} 小时` : `${h / 24} 天`}</option>)}
-              <option value="0">取消人工接管</option>
+              <option value="0">取消人工参与</option>
             </select>
           )}
         </div>

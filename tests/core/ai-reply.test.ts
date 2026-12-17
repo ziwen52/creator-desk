@@ -106,10 +106,10 @@ describe('回复：新消息 → 合并等待 → 调用 → 按档位处理', (
     expect(s.runs(c.id)[0]).toMatchObject({ status: 'skipped' })
   })
 
-  it('人工接管、黑名单、骗子、产品讲解：不调用', async () => {
+  it('暂停 AI、黑名单、骗子、产品讲解：不调用', async () => {
     const s = setupAi({ settings: { tierGlobal: 'auto' } })
     s.primary.push({ text: out() })
-    const a = s.creator('15550011', { stage: '沟通中', takeoverUntil: s.clock.now() + 5 * HOUR })
+    const a = s.creator('15550011', { stage: '沟通中', aiPaused: true })
     const b = s.creator('15550012', { stage: '沟通中' })
     updateCreators(s.db, s.clock, [b.id], { blacklisted: true })
     const sc = s.creator('15550013', { stage: '沟通中' })

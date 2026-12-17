@@ -7,10 +7,12 @@ import { diffSettings, getSetting, logSettingChanges, setSetting, SettingsInvali
 export interface FlowSettings {
   /** 自动给主动联系的号码建档 */
   autoCreateInbound: boolean
-  /** 人工接管时长（小时） */
+  /** 人工参与时长（小时）：我手动发消息后，AI 只写草稿的时长，到期回到全局档位 */
   takeoverHours: number
-  /** 人工接管改为永久（直到我点「结束接管」） */
+  /** 人工参与直到我点「恢复自动」 */
   takeoverForever: boolean
+  /** 「需要你处理」的桌面通知带提示音 */
+  attentionSound: boolean
   /** 暂不感兴趣时默认多少天后再联系 */
   recontactDays: number
   /** 我自己的号码（这些号码发来的消息不建档） */
@@ -21,6 +23,7 @@ export const DEFAULT_FLOW_SETTINGS: FlowSettings = {
   autoCreateInbound: true,
   takeoverHours: 24,
   takeoverForever: false,
+  attentionSound: true,
   recontactDays: 60,
   ownPhones: []
 }
@@ -39,6 +42,7 @@ export function getFlowSettings(db: Db): FlowSettings {
     autoCreateInbound: typeof s.autoCreateInbound === 'boolean' ? s.autoCreateInbound : d.autoCreateInbound,
     takeoverHours: validHours(s.takeoverHours) ? s.takeoverHours : d.takeoverHours,
     takeoverForever: typeof s.takeoverForever === 'boolean' ? s.takeoverForever : d.takeoverForever,
+    attentionSound: typeof s.attentionSound === 'boolean' ? s.attentionSound : d.attentionSound,
     recontactDays: validDays(s.recontactDays) ? s.recontactDays : d.recontactDays,
     ownPhones: (strList(s.ownPhones) ?? d.ownPhones).map((p) => p.replace(/\D/g, '')).filter((p) => p !== '')
   }
@@ -53,7 +57,7 @@ function validDays(v: unknown): v is number {
 
 export function flowSettingsProblems(s: FlowSettings): string[] {
   const p: string[] = []
-  if (!validHours(s.takeoverHours)) p.push('人工接管时长应在 0.05–8760 小时之间')
+  if (!validHours(s.takeoverHours)) p.push('人工参与时长应在 0.05–8760 小时之间')
   if (!validDays(s.recontactDays)) p.push('默认再联系天数应是 1–3650 的整数')
   if (s.ownPhones.length > MAX_LIST) p.push(`我的号码最多 ${MAX_LIST} 条`)
   if (s.ownPhones.some((x) => x.length > 20)) p.push('我的号码每条不能超过 20 位')
@@ -62,8 +66,9 @@ export function flowSettingsProblems(s: FlowSettings): string[] {
 
 const LABELS: Partial<Record<keyof FlowSettings, string>> = {
   autoCreateInbound: '自动给主动联系的号码建档',
-  takeoverHours: '人工接管时长',
-  takeoverForever: '人工接管永久',
+  takeoverHours: '人工参与时长',
+  takeoverForever: '人工参与直到我点恢复自动',
+  attentionSound: '「需要你处理」提示音',
   recontactDays: '默认再联系天数',
   ownPhones: '我的号码'
 }
@@ -83,8 +88,8 @@ export function saveFlowSettings(db: Db, clock: Clock, patch: Partial<FlowSettin
   merged.ownPhones = (strList(merged.ownPhones) ?? []).map((x) => x.replace(/\D/g, '')).filter((x) => x !== '')
   const problems = flowSettingsProblems(merged)
   if (problems.length > 0) throw new SettingsInvalidError(problems)
-  const { autoCreateInbound, takeoverHours, takeoverForever, recontactDays, ownPhones } = merged
-  setSetting(db, clock, KEY, { autoCreateInbound, takeoverHours, takeoverForever, recontactDays, ownPhones })
+  const { autoCreateInbound, takeoverHours, takeoverForever, attentionSound, recontactDays, ownPhones } = merged
+  setSetting(db, clock, KEY, { autoCreateInbound, takeoverHours, takeoverForever, attentionSound, recontactDays, ownPhones })
   const changes = diffSettings('流程', current, merged, LABELS, format)
   logSettingChanges(db, clock, changes)
   return { config: merged, changes }

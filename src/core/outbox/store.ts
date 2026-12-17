@@ -233,7 +233,7 @@ export function cancelPendingFor(db: Db, clock: Clock, creatorId: number, reason
   return n
 }
 
-/** 我在界面上明确点了发送的任务（「发产品图」「选话术发送」）：人工接管期间、历史达人也照常发 */
+/** 我在界面上明确点了发送的任务（「发产品图」「选话术发送」）：人工参与期间、历史达人也照常发 */
 export const isExplicitKey = (key: string): boolean => key.startsWith('product:') || key.startsWith('manual:')
 
 /** 取消还没发的任务（待发 / 发送中），返回是否取消了。 */

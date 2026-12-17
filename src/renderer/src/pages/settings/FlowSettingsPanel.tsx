@@ -6,7 +6,7 @@ import { RulesEditor } from './RulesEditor'
 const lines = (v: string[]): string => v.join('\n')
 const parseLines = (s: string): string[] => s.split('\n').map((x) => x.trim()).filter((x) => x !== '')
 
-/** 设置页「流程」：自动建档、人工接管、默认再联系天数、我的号码、流程规则、忽略名单。 */
+/** 设置页「流程」：自动建档、人工参与、提示音、默认再联系天数、我的号码、流程规则、忽略名单。 */
 export function FlowSettingsPanel(): React.JSX.Element {
   const [view, setView] = useState<FlowSettingsView | null>(null)
   const [form, setForm] = useState<FlowSettingsData | null>(null)
@@ -45,12 +45,16 @@ export function FlowSettingsPanel(): React.JSX.Element {
           自动给主动联系的号码建档（群聊、广播、频道、我的号码、忽略名单除外）
         </label>
         <label className="field">
-          <span>人工接管时长（小时，可填小数，如 0.1 = 6 分钟）</span>
+          <span>人工参与时长（小时，可填小数，如 0.1 = 6 分钟）：我手动发消息后 AI 只写草稿，到期回到全局档位</span>
           <input type="number" min={0.05} step={0.05} value={form.takeoverHours} disabled={form.takeoverForever} onChange={(e) => set('takeoverHours', Number(e.target.value))} />
         </label>
         <label className="check">
           <input type="checkbox" checked={form.takeoverForever} onChange={(e) => set('takeoverForever', e.target.checked)} />
-          人工接管改为永久（直到我点「结束接管」）
+          人工参与直到我点「恢复自动」
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={form.attentionSound} onChange={(e) => set('attentionSound', e.target.checked)} />
+          「需要你处理」的桌面通知带提示音
         </label>
         <label className="field">
           <span>暂不感兴趣：默认多少天后再联系</span>

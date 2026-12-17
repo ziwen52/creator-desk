@@ -1,10 +1,12 @@
 /** ai 自己的表：ai_runs（每次调用的记录、草稿）、ai_triggers（已经调用过的触发，保证同一条只调用一次）。 */
 import type { Clock } from '../clock'
 import type { Db } from '../db'
+import type { Suggestion } from './suggestion-types'
 import type { AiTrigger, Tier } from './types'
 
 export type RunStatus = 'running' | 'done' | 'superseded' | 'skipped'
-export type RunOutcome = 'logged' | 'queued' | 'draft' | 'sent' | 'edited' | 'discarded' | 'void' | 'failed'
+/** applied：草稿只应用了建议、没有回复 */
+export type RunOutcome = 'logged' | 'queued' | 'draft' | 'sent' | 'edited' | 'discarded' | 'void' | 'failed' | 'applied'
 
 export interface AiRun {
   id: number
@@ -27,6 +29,8 @@ export interface AiRun {
   error: string | null
   blocked: string[]
   actions: string[]
+  /** AI 的建议（我确认前不写入资料） */
+  suggestions: Suggestion[]
   outcome: RunOutcome | null
   draftText: string | null
   finalText: string | null
@@ -59,6 +63,7 @@ interface RunRow {
   error: string | null
   blocked: string
   actions: string
+  suggestions: string
   outcome: RunOutcome | null
   draft_text: string | null
   final_text: string | null
@@ -94,6 +99,7 @@ const toRun = (r: RunRow): AiRun => ({
   error: r.error,
   blocked: arr(r.blocked),
   actions: arr(r.actions),
+  suggestions: JSON.parse(r.suggestions) as Suggestion[],
   outcome: r.outcome,
   draftText: r.draft_text,
   finalText: r.final_text,
@@ -150,6 +156,7 @@ export type RunPatch = Partial<{
   error: string | null
   blocked: string[]
   actions: string[]
+  suggestions: Suggestion[]
   outcome: RunOutcome | null
   draftText: string | null
   finalText: string | null
@@ -173,6 +180,7 @@ const COLS: Record<keyof RunPatch, string> = {
   error: 'error',
   blocked: 'blocked',
   actions: 'actions',
+  suggestions: 'suggestions',
   outcome: 'outcome',
   draftText: 'draft_text',
   finalText: 'final_text',
@@ -186,7 +194,7 @@ export function updateRun(db: Db, clock: Clock, id: number, patch: RunPatch): vo
   if (keys.length === 0) return
   const val = (k: keyof RunPatch): unknown => {
     const v = patch[k]
-    if (k === 'blocked' || k === 'actions' || k === 'parsed' || k === 'info') return v === null || v === undefined ? (k === 'parsed' || k === 'info' ? null : '[]') : JSON.stringify(v)
+    if (k === 'blocked' || k === 'actions' || k === 'suggestions' || k === 'parsed' || k === 'info') return v === null || v === undefined ? (k === 'parsed' || k === 'info' ? null : '[]') : JSON.stringify(v)
     return v ?? null
   }
   db.prepare(`UPDATE ai_runs SET ${keys.map((k) => `${COLS[k]} = ?`).join(', ')}, updated_at = ? WHERE id = ?`).run(...keys.map(val), clock.now(), id)
@@ -233,6 +241,13 @@ export function openDrafts(db: Db, creatorId?: number): AiRun[] {
       ? db.prepare(`SELECT * FROM ai_runs WHERE outcome = 'draft' ORDER BY created_at, id`).all()
       : db.prepare(`SELECT * FROM ai_runs WHERE outcome = 'draft' AND creator_id = ? ORDER BY created_at, id`).all(creatorId)
   return (rows as RunRow[]).map(toRun)
+}
+
+/** 这位达人还有「等消息发出后应用」的建议的调用 */
+export function runsWithQueued(db: Db, creatorId?: number): AiRun[] {
+  const q = `SELECT * FROM ai_runs WHERE ${creatorId === undefined ? '' : 'creator_id = ? AND '}suggestions LIKE '%"status":"queued"%' ORDER BY id`
+  const rows = (creatorId === undefined ? db.prepare(q).all() : db.prepare(q).all(creatorId)) as RunRow[]
+  return rows.map(toRun)
 }
 
 /** 从 since 起实际调用模型的次数（没调用的 skipped 不算） */

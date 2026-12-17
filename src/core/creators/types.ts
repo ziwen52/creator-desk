@@ -54,8 +54,12 @@ export interface Creator {
   /** 预计送达日期 YYYY-MM-DD */
   eta: string | null
   videoUrl: string | null
-  /** 人工接管到期时间；在此之前不自动发消息 */
+  /** 人工参与到期时间：在此之前 AI 只写草稿、不自动发、不自动应用建议 */
   takeoverUntil: number | null
+  /** 我最近一次手动发消息的时刻（跟进从这里重新计时） */
+  engagedAt: number | null
+  /** 暂停 AI（只能我点，直到我点恢复）：这位达人完全不调用 AI */
+  aiPaused: boolean
   note: string | null
   blacklisted: boolean
   /** 从飞书表格导入的历史达人 */
@@ -118,6 +122,8 @@ export interface CreatorRow {
   eta: string | null
   video_url: string | null
   takeover_until: number | null
+  engaged_at: number | null
+  ai_paused: number
   note: string | null
   blacklisted: number
   from_history: number
@@ -166,6 +172,8 @@ export const toCreator = (r: CreatorRow): Creator => ({
   eta: r.eta,
   videoUrl: r.video_url,
   takeoverUntil: r.takeover_until,
+  engagedAt: r.engaged_at,
+  aiPaused: r.ai_paused === 1,
   note: r.note,
   blacklisted: r.blacklisted === 1,
   fromHistory: r.from_history === 1,
@@ -217,6 +225,8 @@ export const creatorPatchSchema = z
     eta: date,
     videoUrl: text(1000),
     takeoverUntil: ms,
+    engagedAt: ms,
+    aiPaused: z.boolean(),
     note: text(5000),
     blacklisted: z.boolean(),
     fromHistory: z.boolean(),
@@ -271,6 +281,8 @@ export const PATCH_COLUMNS: Record<keyof CreatorPatch, string> = {
   eta: 'eta',
   videoUrl: 'video_url',
   takeoverUntil: 'takeover_until',
+  engagedAt: 'engaged_at',
+  aiPaused: 'ai_paused',
   note: 'note',
   blacklisted: 'blacklisted',
   fromHistory: 'from_history',
@@ -300,7 +312,7 @@ export const PATCH_COLUMNS: Record<keyof CreatorPatch, string> = {
 }
 
 /** 存成 0 / 1 的字段 */
-export const BOOLEAN_FIELDS: ReadonlySet<keyof CreatorPatch> = new Set(['blacklisted', 'fromHistory', 'scammer', 'tkAccountAi', 'amazonUrlAi'])
+export const BOOLEAN_FIELDS: ReadonlySet<keyof CreatorPatch> = new Set(['blacklisted', 'fromHistory', 'scammer', 'tkAccountAi', 'amazonUrlAi', 'aiPaused'])
 
 export const creatorFilterSchema = z
   .object({

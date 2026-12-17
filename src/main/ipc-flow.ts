@@ -10,6 +10,7 @@ import {
   deleteRule,
   dismissAlert,
   endTakeover,
+  pauseAi,
   enroll,
   enterExplain,
   explain,
@@ -45,6 +46,7 @@ import {
   undoLog,
   unignorePhone,
   unmarkScammer,
+  type FlowAlert,
   type FlowContext
 } from '../core/flow'
 import { IPC, type FlowSettingsView, type PendingView } from '../preload/api'
@@ -75,6 +77,7 @@ const actionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('unmarkScammer'), id }),
   z.object({ kind: z.literal('ignore'), id, note: text(200).nullable() }),
   z.object({ kind: z.literal('endTakeover'), id }),
+  z.object({ kind: z.literal('pauseAi'), id }),
   z.object({ kind: z.literal('undo'), logId: id }),
   z.object({ kind: z.literal('productImages'), id, templateId: id }),
   z.object({ kind: z.literal('sendTemplate'), id, templateId: id }),
@@ -88,6 +91,7 @@ const settingsSchema = z
     autoCreateInbound: z.boolean(),
     takeoverHours: z.number(),
     takeoverForever: z.boolean(),
+    attentionSound: z.boolean(),
     recontactDays: z.number(),
     ownPhones: list
   })
@@ -119,6 +123,7 @@ function run(ctx: FlowContext, a: Action): Creator | null {
       ignoreCreator(ctx, a.id, a.note)
       return null
     case 'endTakeover': return endTakeover(ctx, a.id)
+    case 'pauseAi': return pauseAi(ctx, a.id)
     case 'undo': return undoLog(ctx, a.logId)
     case 'productImages':
       sendProductImages(ctx, a.id, a.templateId)
@@ -150,7 +155,16 @@ export function registerFlowIpc(ctx: FlowContext): void {
   const flowChanged = (): void => ctx.onChange?.()
 
   ipcMain.handle(IPC.flowWhy, (_e, creatorId: unknown) => explain(ctx, id.parse(creatorId)))
-  ipcMain.handle(IPC.flowPending, (): PendingView => ({ replies: pendingReplies(ctx), reviews: pendingReviews(ctx), alerts: listOpenAlerts(db).map((a) => ({ ...a, phone: a.creatorId === null ? null : (getCreator(db, a.creatorId)?.phone ?? null) })) }))
+  ipcMain.handle(IPC.flowPending, (): PendingView => {
+    const withPhone = (a: FlowAlert) => ({ ...a, phone: a.creatorId === null ? null : (getCreator(db, a.creatorId)?.phone ?? null) })
+    const open = listOpenAlerts(db)
+    return {
+      attention: open.filter((a) => a.kind === 'attention').map(withPhone),
+      replies: pendingReplies(ctx),
+      reviews: pendingReviews(ctx),
+      alerts: open.filter((a) => a.kind !== 'attention').map(withPhone)
+    }
+  })
   ipcMain.handle(IPC.flowAction, (_e, input: unknown) => run(ctx, actionSchema.parse(input)))
   ipcMain.handle(IPC.flowSettingsGet, settingsView)
   ipcMain.handle(IPC.flowSettingsSave, (_e, patch: unknown) => {

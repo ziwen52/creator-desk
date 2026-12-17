@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { applyDraftOnly } from '../../src/core/ai'
 import { updateCreators } from '../../src/core/creators'
+import { listAttention } from '../../src/core/flow'
 import { enqueue, listTasks } from '../../src/core/outbox'
 import { saveTemplate } from '../../src/core/templates'
 import { out, setupAi } from '../helpers/ai-setup'
@@ -8,7 +10,7 @@ import { HOUR, MIN } from '../helpers/flow-setup'
 describe('AI 的判断', () => {
   it('已寄样 + 任何「收到了」的说法 → 已收货', async () => {
     for (const [i, text] of ['got it today!', 'the package arrived', '收到啦，谢谢'].entries()) {
-      const s = setupAi({ settings: { tierGlobal: 'draft' } })
+      const s = setupAi({ settings: { tierGlobal: 'auto' } })
       s.primary.push({ text: out({ suggested_stage: '已收货', reply: 'Great, enjoy!' }) })
       const c = s.creator(`1555400${i}`, { stage: '已寄样' })
       s.conn.simulateReply(c.phone, text)
@@ -17,24 +19,29 @@ describe('AI 的判断', () => {
     }
   })
 
-  it('「别再联系我」→ 明确拒绝：取消待发任务、通知我、不进黑名单；不会自动回复', async () => {
+  it('「别再联系我」→ 自动档也不自动发、不自动改阶段；我确认后才明确拒绝：取消待发任务、通知我、不进黑名单', async () => {
     const s = setupAi({ settings: { tierGlobal: 'auto' } })
     s.primary.push({ text: out({ suggested_stage: '明确拒绝', intent_note: '对方说不要再联系', reply: 'Understood, sorry for bothering you.' }) })
     const c = s.creator('15554010', { stage: '沟通中' })
     enqueue(s.db, s.clock, { key: `follow:${c.id}:9:test`, creatorId: c.id, phone: c.phone, scheduledAt: s.clock.now() + 5 * HOUR, body: 'test', source: '测试' })
     s.conn.simulateReply(c.phone, "don't contact me again")
     await s.advanceAi(2 * MIN)
+    expect(s.get(c.id).stage).toBe('沟通中')
+    expect(s.sentTo(c.phone)).toHaveLength(0)
+    const draft = s.drafts(c.id)[0]!
+    expect(draft.blocked.join()).toContain('明确拒绝')
+    expect(listAttention(s.db).some((a) => a.creatorId === c.id)).toBe(true)
+    applyDraftOnly(s.flowCtx, draft.id)
     const after = s.get(c.id)
     expect(after.stage).toBe('明确拒绝')
     expect(after.blacklisted).toBe(false)
     expect(listTasks(s.db).filter((t) => t.creatorId === c.id && t.status === 'pending')).toHaveLength(0)
     expect(s.alerts(c.id).some((a) => a.title.includes('明确拒绝'))).toBe(true)
     expect(s.sentTo(c.phone)).toHaveLength(0)
-    expect(s.drafts(c.id)[0]!.blocked.join()).toContain('明确拒绝')
   })
 
   it('意向备注：AI 写一句话，只记录、不改阶段；影子档只写「会怎么做」', async () => {
-    const s = setupAi({ settings: { tierGlobal: 'draft' } })
+    const s = setupAi({ settings: { tierGlobal: 'auto' } })
     s.primary.push({ text: out({ intent_note: '愿意合作，想要蓝色款' }) })
     const c = s.creator('15554011', { stage: '沟通中' })
     s.conn.simulateReply(c.phone, 'sounds good, do you have blue?')
@@ -52,7 +59,7 @@ describe('AI 的判断', () => {
   })
 
   it('暂不感兴趣：AI 建议 + 再联系日期；没给日期默认 60 天后；取消待发任务', async () => {
-    const s = setupAi({ settings: { tierGlobal: 'draft' } })
+    const s = setupAi({ settings: { tierGlobal: 'auto' } })
     s.primary.push(
       { text: out({ suggested_stage: '暂不感兴趣', extracted: { recontact_date: '2027-03-01' } }) },
       { text: out({ suggested_stage: '暂不感兴趣' }) }
@@ -68,8 +75,8 @@ describe('AI 的判断', () => {
     expect(s.get(b.id).recontactOn).toMatch(/^2027-0[12]-\d{2}$/)
   })
 
-  it('提取的 TK 账号 / 亚马逊主页：格式对才写，标「AI 提取，待确认」；已有值不覆盖，只通知', async () => {
-    const s = setupAi({ settings: { tierGlobal: 'draft' } })
+  it('提取的 TK 账号 / 亚马逊主页：格式对才写，标「AI 提取，待确认」；已有值不覆盖，只记录', async () => {
+    const s = setupAi({ settings: { tierGlobal: 'auto' } })
     s.primary.push(
       { text: out({ extracted: { tk_account: '@test.creator_01', amazon_profile_url: 'https://www.amazon.com/shop/testcreator' } }) },
       { text: out({ extracted: { tk_account: 'not a valid account!!' } }) },
@@ -89,7 +96,7 @@ describe('AI 的判断', () => {
     s.conn.simulateReply(c.phone, 'new account')
     await s.advanceAi(2 * MIN)
     expect(s.get(c.id).tkAccount).toBe('@original')
-    expect(s.alerts(c.id).some((x) => x.kind === 'ai')).toBe(true)
+    expect(s.called(c.id)[0]!.actions.join()).toContain('不覆盖')
     // 我手动改过就算确认了
     updateCreators(s.db, s.clock, [a.id], { tkAccount: '@test.creator_02' })
     expect(s.get(a.id).tkAccountAi).toBe(false)

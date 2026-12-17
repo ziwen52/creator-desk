@@ -80,6 +80,17 @@ export interface AiTryView {
   durationMs: number
 }
 
+export interface SuggestionView {
+  id: string
+  kind: 'intent' | 'tk' | 'amazon' | 'stage'
+  label: string
+  value: string
+  recontactOn: string | null
+  /** pending 等我勾选 / queued 等发出后应用 / applied / skipped / discarded / void / shadow */
+  status: 'pending' | 'queued' | 'applied' | 'skipped' | 'discarded' | 'void' | 'shadow'
+  note: string | null
+}
+
 export interface AiRunView {
   id: number
   creatorId: number
@@ -96,6 +107,10 @@ export interface AiRunView {
   confidence: number | null
   blocked: string[]
   actions: string[]
+  /** AI 的建议（我确认前不写入资料） */
+  suggestions: SuggestionView[]
+  /** AI 写的「需要你处理」原因 */
+  needsHumanReason: string | null
   error: string | null
   draftText: string | null
   finalText: string | null

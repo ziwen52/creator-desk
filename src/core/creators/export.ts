@@ -18,7 +18,7 @@ const COLUMNS: [string, (c: Creator, fmt: (ms: number) => string) => string][] =
   ['我方订单号', (c) => c.orderNo ?? ''],
   ['预计送达', (c) => c.eta ?? ''],
   ['视频链接', (c) => c.videoUrl ?? ''],
-  ['人工接管到期', (c, fmt) => (c.takeoverUntil === null ? '' : fmt(c.takeoverUntil))],
+  ['人工参与到期', (c, fmt) => (c.takeoverUntil === null ? '' : fmt(c.takeoverUntil))],
   ['黑名单', (c) => (c.blacklisted ? '是' : '')],
   ['来自历史数据', (c) => (c.fromHistory ? '是' : '')],
   ['备注', (c) => c.note ?? '']
