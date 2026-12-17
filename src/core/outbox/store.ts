@@ -1,46 +1,9 @@
 import { z } from 'zod'
 import type { Clock } from '../clock'
 import type { Db } from '../db'
+import { TASK_STATUSES, TASK_STATUS_LABELS, type OutboxTask, type SendMode, type TaskKind, type TaskStatus } from './model'
 
-export const TASK_STATUSES = ['pending', 'sending', 'sent', 'failed', 'cancelled'] as const
-export type TaskStatus = (typeof TASK_STATUSES)[number]
-export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
-  pending: '待发',
-  sending: '发送中',
-  sent: '已发',
-  failed: '失败',
-  cancelled: '已取消'
-}
-export type TaskKind = 'open' | 'follow' | 'other'
-export type SendMode = 'auto' | 'manual'
-
-export interface OutboxTask {
-  id: number
-  /** 唯一编号，如 open:12、follow:12:2 */
-  key: string
-  kind: TaskKind
-  creatorId: number | null
-  phone: string
-  scheduledAt: number
-  body: string
-  /** 图片文件名（数据目录 images/ 下） */
-  images: string[]
-  templateId: number | null
-  /** 来源，如「开场白」「手动」 */
-  source: string
-  mode: SendMode
-  status: TaskStatus
-  attempts: number
-  partsSent: number
-  reason: string | null
-  nextTryAt: number | null
-  sendingAt: number | null
-  sentAt: number | null
-  createdAt: number
-  updatedAt: number
-  /** 附加信息（如合作准备中停留提醒的 missing：还缺哪几项，留给 M4 传给 AI） */
-  meta: Record<string, unknown> | null
-}
+export { TASK_STATUSES, TASK_STATUS_LABELS, type OutboxTask, type SendMode, type TaskKind, type TaskStatus }
 
 interface TaskRow {
   id: number

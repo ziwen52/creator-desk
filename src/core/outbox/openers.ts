@@ -9,14 +9,10 @@ import type { Db } from '../db'
 import { getBrandByName, listTemplates, pickTemplate, renderText, variablesFor } from '../templates'
 import { getOutboxSettings } from './settings'
 import { NEVER_SEND_STAGES } from './sender'
-import { enqueue, type SendMode } from './store'
+import { enqueue } from './store'
+import type { OpenerResult, SendMode } from './model'
 
-export interface OpenerResult {
-  added: number
-  /** 已经在发件箱里的（编号重复，忽略） */
-  existing: number
-  skipped: { creatorId: number; phone: string | null; reason: string }[]
-}
+export type { OpenerResult }
 
 export function enqueueOpeners(
   db: Db,

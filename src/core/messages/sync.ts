@@ -15,14 +15,9 @@ import { isPersonalChat, isSystemMessageType, type InboundMessage, type MessageF
 export const CATCH_UP_INTERVAL_MS = 30 * 60_000
 export const CATCH_UP_LIMIT = 50
 
-export interface CatchUpResult {
-  skipped: boolean
-  phones: number
-  inserted: number
-  errors: { phone: string; message: string }[]
-  phonesResolved: number
-  phonesUnresolved: number
-}
+import type { CatchUpResult } from './model'
+
+export type { CatchUpResult }
 
 export interface MessageSync {
   /** 订阅实时消息与连接状态（连上时自动补抓一次）。 */

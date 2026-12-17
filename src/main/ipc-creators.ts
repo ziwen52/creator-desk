@@ -20,33 +20,23 @@ import {
   previewImport,
   getCreator,
   STAGES,
-  updateCreators
+  updateCreators,
+  creatorIdsSchema as idsSchema,
+  importTableSchema as tableSchema,
+  importSourceSchema as sourceSchema,
+  countryCodeSchema as countrySchema,
+  stageChoicesSchema as choicesSchema,
+  type CreatorsMeta,
+  type ImportTable
 } from '../core/creators'
 import { getSetting, setSetting, type Db } from '../core/db'
 import { deleteRunsFor } from '../core/ai'
 import { forgetCreators, setStageManually, type FlowContext } from '../core/flow'
 import { enqueueOpeners } from '../core/outbox'
 import { listBrands } from '../core/templates'
-import { IPC, type CreatorsMeta, type ImportTable } from '../preload/api'
+import { IPC } from '../preload/api'
 
 const COUNTRY_KEY = 'creators.defaultCountryCode'
-const MAX_FILE_BYTES = 20 * 1024 * 1024
-
-const idsSchema = z.array(z.number().int().positive()).min(1).max(100_000)
-const tableSchema = z.array(z.array(z.string().max(10_000)).max(300)).max(100_000)
-const countrySchema = z.string().regex(/^\d{0,4}$/, '国家区号只能是 1~4 位数字')
-const sourceSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('paste'), text: z.string().max(10 * 1024 * 1024) }),
-  z.object({
-    kind: z.literal('file'),
-    name: z.string().min(1).max(255),
-    bytes: z.instanceof(Uint8Array).refine((b) => b.length <= MAX_FILE_BYTES, '文件超过 20MB')
-  })
-])
-const choicesSchema = z.record(z.string().regex(/^\d+$/), z.string().max(40)).transform((r) =>
-  Object.fromEntries(Object.entries(r).map(([k, v]) => [Number(k), v]))
-)
-
 export function registerCreatorsIpc(deps: {
   db: Db
   clock: Clock

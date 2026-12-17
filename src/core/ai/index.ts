@@ -27,7 +27,7 @@ export { buildPrompt, CHAT_LIMIT, MAX_EXAMPLES, TECH_RULES, type BuiltPrompt, ty
 export { maskPrivate } from './mask'
 export { adoption, ADOPTION_MIN, ADOPTION_SAMPLES, applyDraftOnly, discardDraft, DraftError, expireDrafts, FOLLOWUP_DRAFT_TTL_MS, sendDraft, voidDrafts, type Adoption } from './drafts'
 export { intercept, REPEAT_SIMILARITY, type InterceptInput } from './intercept'
-export type { Suggestion, SuggestionKind, SuggestionStatus } from './suggestion-types'
+export type { Suggestion, SuggestionKind, SuggestionStatus } from './model'
 export { suggestionsFrom } from './suggestions'
 export { previewPrompt, tryRules, type PreviewInput, type TryResult } from './preview'
 export { executeJob, isEngaged, skipReason, type Current, type JobInput, type RunEnd } from './runner'
@@ -64,5 +64,15 @@ export {
   type AdapterResult,
   type AiTrigger,
   type ModelAdapter,
-  type Tier
-} from './types'
+  type Tier,
+  UI_ADAPTER_KINDS,
+  type AiAdoptionView,
+  type AiRunDetailView,
+  type AiRunView,
+  type AiSettingsData,
+  type AiSettingsView,
+  type AiTestView,
+  type KeySlot,
+  type UiAdapterConfig,
+  type UiAdapterKind
+} from './model'

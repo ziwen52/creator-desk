@@ -85,4 +85,12 @@ export {
   unignorePhone,
   unmarkScammer
 } from './actions'
+export {
+  flowActionSchema,
+  flowRuleSchema,
+  type FlowAction,
+  type FlowAlertWithPhone,
+  type FlowSettingsView,
+  type PendingView
+} from './model'
 export { enroll, explain, pendingReplies, pendingReviews, previewEnroll, type EnrollPreviewRow, type PendingReply, type PendingReview, type WhyView } from './why'

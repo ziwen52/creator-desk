@@ -9,7 +9,7 @@ import {
   type SendResult,
   type StatusInfo,
   type WaMessage
-} from './types'
+} from './model'
 
 interface FakeContact {
   /** 设了 LID 就模拟「只拿到 LID」：消息的 chatId 用 LID，phone 为 null */

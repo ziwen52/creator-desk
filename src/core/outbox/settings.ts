@@ -4,22 +4,14 @@
  */
 import type { Clock } from '../clock'
 import { diffSettings, getSetting, logSettingChanges, setSetting, SettingsInvalidError, type Db, type SettingChange } from '../db'
-import type { SendMode } from './store'
+import { MAX_EXPIRE_HOURS, type OutboxSettings, type SendMode } from './model'
+
+export { MAX_EXPIRE_HOURS, type OutboxSettings }
 
 export const DEFAULT_NAME_KEY = 'templates.defaultName'
 const SETTINGS_KEY = 'outbox.settings'
 
-export interface OutboxSettings {
-  /** 「发送开场白」默认选中的模式 */
-  defaultMode: SendMode
-  /** 计划时间超过这么多小时还没发的任务改为已取消，不补发 */
-  expireHours: number
-  /** {客户名} 为空时使用的称呼 */
-  defaultName: string
-}
-
 export const DEFAULT_OUTBOX_SETTINGS: OutboxSettings = { defaultMode: 'manual', expireHours: 72, defaultName: 'there' }
-export const MAX_EXPIRE_HOURS = 720
 
 const isMode = (v: unknown): v is SendMode => v === 'manual' || v === 'auto'
 const validHours = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_EXPIRE_HOURS

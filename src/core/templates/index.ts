@@ -22,8 +22,13 @@ export {
   type BrandInput,
   type Purpose,
   type Template,
-  type TemplateInput
-} from './types'
+  type TemplateInput,
+  brandSchema,
+  templateSchema,
+  type BrandFields,
+  type TemplateFields,
+  type TemplatesMeta
+} from './model'
 export { brandWarnings, hasDisclosure } from './compliance'
 export {
   appliesTo,

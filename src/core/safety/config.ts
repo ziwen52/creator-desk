@@ -1,41 +1,9 @@
-import { z } from 'zod'
 import type { Clock } from '../clock'
 import { diffSettings, getSetting, logSettingChanges, setSetting, SettingsInvalidError, type Db, type SettingChange } from '../db'
 import { localDate, startOfLocalDay } from './days'
+import { MIN_FLOOR, safetyConfigFields, safetyConfigSchema, type SafetyConfig } from './model'
 
-/** 字段的绝对下限（开发模式）；正式模式更严，见 safetyConfigProblems */
-const MIN_FLOOR = 5
-const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, '时间格式应为 HH:MM')
-
-/** 不带交叉校验的字段定义（部分更新时用 .partial()） */
-export const safetyConfigFields = z
-  .object({
-    /** 两条消息之间的随机间隔（秒） */
-    minIntervalSec: z.number().int().min(MIN_FLOOR).max(3600),
-    maxIntervalSec: z.number().int().min(MIN_FLOOR).max(7200),
-    /** 每日上限（条） */
-    dailyLimit: z.number().int().min(1).max(1000),
-    /** 允许发送的时间段（本地时间）；end 小于 start 表示跨午夜 */
-    windowStart: hhmm,
-    windowEnd: hhmm,
-    /** 全天可发送：打开后不按时间段拦截；开始 / 结束时间保留，关闭后恢复 */
-    windowAllDay: z.boolean(),
-    /** 新号预热：开启后前 14 天的每日上限从 10 逐步升到 dailyLimit */
-    warmupEnabled: z.boolean(),
-    /** 预热开始日期（本地 0 点）；开启时没填就用今天 */
-    warmupStartedAt: z.number().int().nullable(),
-    /** 每个达人每天最多几条自动消息 */
-    perCreatorDailyAuto: z.number().int().min(1).max(50),
-    /** 近 N 条新建联用于计算失败率 / 拒绝率 */
-    healthSampleSize: z.number().int().min(10).max(500),
-    /** 样本数达到这么多才判断 */
-    healthMinSamples: z.number().int().min(5).max(500),
-    maxFailureRate: z.number().min(0).max(1),
-    maxRefusalRate: z.number().min(0).max(1)
-  })
-  .strict()
-export const safetyConfigSchema = safetyConfigFields.refine((c) => c.maxIntervalSec >= c.minIntervalSec, { message: '最大间隔不能小于最小间隔' })
-export type SafetyConfig = z.infer<typeof safetyConfigSchema>
+export { safetyConfigFields, safetyConfigSchema, type SafetyConfig }
 
 export const DEFAULT_SAFETY_CONFIG: SafetyConfig = {
   minIntervalSec: 45,

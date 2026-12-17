@@ -32,7 +32,7 @@ describe('core 架构约束（见 CLAUDE.md）', () => {
     expect(offenders.map((f) => relative(ROOT, f))).toEqual([])
   })
 
-  it('模块之间只能通过对方的 index.ts 引用', () => {
+  it('模块之间只能通过对方的 index.ts（或纯类型定义 model.ts）引用', () => {
     const offenders: string[] = []
     for (const file of files) {
       const ownModule = relative(CORE, file).split(/[\\/]/)[0]
@@ -40,7 +40,7 @@ describe('core 架构约束（见 CLAUDE.md）', () => {
         if (!spec || !spec.startsWith('.')) continue
         const target = relative(CORE, resolve(file, '..', spec)).split(/[\\/]/)
         if (target[0] === '..' || target[0] === ownModule) continue
-        if (target.length > 1 && !(target.length === 2 && target[1] === 'index')) {
+        if (target.length > 1 && !(target.length === 2 && (target[1] === 'index' || target[1] === 'model'))) {
           offenders.push(`${relative(ROOT, file)} -> ${spec}`)
         }
       }
@@ -65,6 +65,17 @@ describe('core 架构约束（见 CLAUDE.md）', () => {
       return /\.(sendText|sendImage)\s*\(/.test(readFileSync(f, 'utf8'))
     })
     expect(offenders.map((f) => relative(ROOT, f))).toEqual([])
+  })
+
+  it('model.ts 只依赖 zod、阶段配置表和别的 model.ts（界面和 preload 用 import type 引用它们）', () => {
+    const offenders: string[] = []
+    for (const file of files.filter((f) => /[\\/]model\.ts$/.test(f))) {
+      for (const [, spec] of readFileSync(file, 'utf8').matchAll(IMPORT_RE)) {
+        if (!spec || spec === 'zod' || spec === '../stages' || /^\.\.\/[a-z]+\/model$/.test(spec)) continue
+        offenders.push(`${relative(ROOT, file)} -> ${spec}`)
+      }
+    }
+    expect(offenders).toEqual([])
   })
 
   it('阶段配置表（core/stages）不 import 任何东西（界面也直接用它）', () => {

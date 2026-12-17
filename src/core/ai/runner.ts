@@ -15,9 +15,9 @@ import { intercept } from './intercept'
 import { parseAiOutput, type AiOutput } from './schema'
 import { getAiSettings, stageAllowed, stricterTier, tierFor, type AiSettings } from './settings'
 import { callsSince, claimRefs, insertRun, messagesSince, releaseRefs, updateRun, type AiRun } from './store'
-import type { Suggestion } from './suggestion-types'
+import type { Suggestion } from './model'
 import { applySuggestions, markSuggestions, suggestionsFrom } from './suggestions'
-import { AI_TRIGGER_LABELS, type AiTrigger, type Tier } from './types'
+import { AI_TRIGGER_LABELS, type AiTrigger, type Tier } from './model'
 
 export interface RunnerDeps {
   ctx: FlowContext

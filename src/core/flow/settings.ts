@@ -4,21 +4,9 @@
  */
 import type { Clock } from '../clock'
 import { diffSettings, getSetting, logSettingChanges, setSetting, SettingsInvalidError, type Db, type SettingChange } from '../db'
-export interface FlowSettings {
-  /** 自动给主动联系的号码建档 */
-  autoCreateInbound: boolean
-  /** 人工参与时长（小时）：我手动发消息后，AI 只写草稿的时长，到期回到全局档位 */
-  takeoverHours: number
-  /** 人工参与直到我点「恢复自动」 */
-  takeoverForever: boolean
-  /** 「需要你处理」的桌面通知带提示音 */
-  attentionSound: boolean
-  /** 暂不感兴趣时默认多少天后再联系 */
-  recontactDays: number
-  /** 我自己的号码（这些号码发来的消息不建档） */
-  ownPhones: string[]
-}
+import { type FlowSettings } from './model'
 
+export { type FlowSettings }
 export const DEFAULT_FLOW_SETTINGS: FlowSettings = {
   autoCreateInbound: true,
   takeoverHours: 24,

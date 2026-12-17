@@ -38,6 +38,14 @@ export {
   type OutboxSettings
 } from './settings'
 export { estimateNextSend, type NextSend } from './estimate'
+export {
+  outboxSettingsSchema,
+  outboxTaskSchema,
+  SEND_MODES,
+  type OutboxStatusView,
+  type SendSettingsPatch,
+  type SendSettingsView
+} from './model'
 
 export interface Outbox extends Sender {
   /** 订阅连接事件：自己发出的消息（完成人工确认）、被封禁（急停）、连上后核对发送中的任务。 */

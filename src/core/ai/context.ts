@@ -14,7 +14,7 @@ import { listMessages, type StoredMessage } from '../messages'
 import { appliesTo, getBrandByName, getLinkWhitelist, listBrands, listTemplates, type Brand, type Template } from '../templates'
 import { OUTPUT_FORMAT_DOC } from './schema'
 import { rulesFor, type AiSettings } from './settings'
-import { AI_TRIGGER_LABELS, type AiTrigger } from './types'
+import { AI_TRIGGER_LABELS, type AiTrigger } from './model'
 import { maskPrivate } from './mask'
 
 export const MAX_EXAMPLES = 5

@@ -2,24 +2,11 @@
 import type { Clock } from '../clock'
 import type { CreatorPatch } from '../creators'
 import type { Db } from '../db'
+import { type AlertKind, type DraftPayload, type FlowAlert, type FlowLogEntry, type IgnoredPhone, type LogKind } from './model'
+
+export { type AlertKind, type DraftPayload, type FlowAlert, type FlowLogEntry, type IgnoredPhone, type LogKind }
 
 // ---------- 变化记录 ----------
-
-export type LogKind = 'stage' | 'intent' | 'review' | 'checklist' | 'takeover' | 'scammer' | 'enroll' | 'undo' | 'merge'
-
-export interface FlowLogEntry {
-  id: number
-  creatorId: number
-  at: number
-  kind: LogKind
-  from: string | null
-  to: string | null
-  reason: string
-  auto: boolean
-  /** 能否一键撤销（自动推进、还没撤销过） */
-  undoable: boolean
-  undoneAt: number | null
-}
 
 interface LogRow {
   id: number
@@ -81,32 +68,6 @@ export function markUndone(db: Db, clock: Clock, id: number): void {
 }
 
 // ---------- 通知和草稿 ----------
-
-/** check_form / draft / video_published 只剩旧数据（M3.1 起不再产生） */
-export type AlertKind = 'review' | 'ready' | 'check_form' | 'other_product' | 'video_published' | 'no_template' | 'stay' | 'draft' | 'new_inbound' | 'ai' | 'todo' | 'attention'
-
-export interface DraftPayload {
-  taskKey: string
-  templateId: number
-  body: string
-  images: string[]
-  label: string
-}
-
-export interface FlowAlert {
-  id: number
-  key: string
-  creatorId: number | null
-  kind: AlertKind
-  title: string
-  body: string
-  draft: DraftPayload | null
-  createdAt: number
-  doneAt: number | null
-  /** 「需要你处理」：已经再提醒了几次、上次提醒的时间 */
-  reminders: number
-  notifiedAt: number | null
-}
 
 interface AlertRow {
   id: number
@@ -220,12 +181,6 @@ export function deleteFlowDataFor(db: Db, creatorId: number): void {
 }
 
 // ---------- 忽略名单 ----------
-
-export interface IgnoredPhone {
-  phone: string
-  note: string | null
-  createdAt: number
-}
 
 export function addIgnored(db: Db, clock: Clock, phone: string, note: string | null): void {
   db.prepare('INSERT INTO flow_ignored (phone, note, created_at) VALUES (?, ?, ?) ON CONFLICT(phone) DO UPDATE SET note = excluded.note').run(

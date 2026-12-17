@@ -11,43 +11,10 @@ import { STAGES } from '../creators'
 import { getSetting, setSetting, type Db } from '../db'
 import { FlowError, isManualStage, PREP_STAGE } from './stages'
 import { STAGE } from '../stages'
+import { ACTION_LABELS, ACTIONS, ruleInputSchema, TRIGGER_LABELS, TRIGGERS, type FlowRule, type RuleAction, type RuleInput, type Trigger } from './model'
 
-export const TRIGGERS = ['no_reply', 'stay', 'recontact_due', 'review_due'] as const
-export type Trigger = (typeof TRIGGERS)[number]
-export const TRIGGER_LABELS: Record<Trigger, string> = {
-  no_reply: '对方没回复',
-  stay: '阶段停留',
-  recontact_due: '到了再联系日期',
-  review_due: '清单项待审核'
-}
-export const ACTIONS = ['send', 'remind_me'] as const
-export type RuleAction = (typeof ACTIONS)[number]
-export const ACTION_LABELS: Record<RuleAction, string> = { send: '让 AI 给达人写消息', remind_me: '只提醒我' }
+export { ACTION_LABELS, ACTIONS, ruleInputSchema, TRIGGER_LABELS, TRIGGERS, type FlowRule, type RuleAction, type RuleInput, type Trigger }
 
-export interface FlowRule {
-  id: number
-  /** 为空 = 全部合作类型 */
-  coopType: string | null
-  stage: string
-  trigger: Trigger
-  waitMinutes: number
-  round: number
-  action: RuleAction
-  enabled: boolean
-}
-
-export const ruleInputSchema = z
-  .object({
-    coopType: z.string().trim().max(40).nullable(),
-    stage: z.enum(STAGES),
-    trigger: z.enum(TRIGGERS),
-    waitMinutes: z.number().int().min(0).max(60 * 24 * 365),
-    round: z.number().int().min(1).max(20),
-    action: z.enum(ACTIONS),
-    enabled: z.boolean()
-  })
-  .strict()
-export type RuleInput = z.infer<typeof ruleInputSchema>
 
 const H = 60
 const D = 24 * H

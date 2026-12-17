@@ -8,7 +8,7 @@ import { buildPrompt, type BuiltPrompt } from './context'
 import { intercept } from './intercept'
 import { parseAiOutput, type AiOutput } from './schema'
 import { getAiSettings, type AiSettings } from './settings'
-import type { AiTrigger } from './types'
+import { type AiTrigger, type TryResult } from './model'
 
 export interface PreviewInput {
   creatorId: number
@@ -29,16 +29,7 @@ export function previewPrompt(db: Db, p: PreviewInput, nonce = 'preview'): Built
   return { ...built, full: `${built.system}\n\n========== 用户内容 ==========\n\n${built.user}` }
 }
 
-export interface TryResult {
-  ok: boolean
-  error: string | null
-  output: AiOutput | null
-  raw: string
-  blocked: string[]
-  adapter: string | null
-  model: string | null
-  durationMs: number
-}
+export type { TryResult }
 
 export async function tryRules(db: Db, router: AdapterRouter, p: PreviewInput): Promise<TryResult> {
   const s = withRules(getAiSettings(db), p.rules)

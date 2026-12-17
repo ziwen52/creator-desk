@@ -1,4 +1,4 @@
-import { ConnectionError } from './types'
+import { ConnectionError } from './model'
 
 /** 把用户输入的号码整理成纯数字（去掉 +、空格、短横线、括号）；长度不合法时抛 INVALID_PHONE。 */
 export function normalizePhone(input: string): string {

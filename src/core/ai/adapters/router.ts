@@ -4,7 +4,7 @@
  * - 并发：CLI 一次只跑一个（其他排队），API 最多同时 3 个。
  */
 import type { Clock } from '../../clock'
-import { isCliKind, type AdapterRequest, type AdapterResult, type ModelAdapter } from '../types'
+import { isCliKind, type AdapterRequest, type AdapterResult, type ModelAdapter } from '../model'
 
 export const BACKUP_RETRY_MS = 30 * 60_000
 export const CLI_CONCURRENCY = 1

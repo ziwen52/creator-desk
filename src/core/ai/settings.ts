@@ -2,11 +2,10 @@
  * AI 设置：存在 settings 表的 ai.settings（通过 db 的 getSetting / setSetting）。每次用时重新读取，保存后立即生效。
  * API Key 不在这里：由主进程用 safeStorage 加密保存。
  */
-import { z } from 'zod'
 import type { Clock } from '../clock'
 import { LEGACY_STAGE_NAMES, STAGES, stageIs, stagesWhere } from '../stages'
 import { diffSettings, getSetting, logSettingChanges, setSetting, SettingsInvalidError, type Db, type SettingChange } from '../db'
-import { ADAPTER_KINDS, TIERS, type AdapterConfig, type AiTrigger, type Tier } from './types'
+import { type AdapterConfig, type AiSettings, aiSettingsSchema, type AiTrigger, type Tier, TIERS } from './model'
 
 /** 产品讲解、待下单由我人工处理，任何设置都不能让 AI 处理 */
 export const NEVER_AI_STAGES: readonly string[] = stagesWhere('manual')
@@ -21,39 +20,7 @@ export const DEFAULT_BASELINE = [
   '拿不准就把 needs_human 设为 true。'
 ].join('\n')
 
-const adapterSchema = z
-  .object({
-    kind: z.enum(ADAPTER_KINDS),
-    model: z.string().trim().max(200),
-    baseUrl: z.string().trim().max(500).nullable(),
-    command: z.string().trim().max(500).nullable()
-  })
-  .strict()
-
-const tierKey = z.string().regex(/^(\*|reply|followup|stage_notice|recontact)\|.{1,40}$/)
-
-export const aiSettingsSchema = z
-  .object({
-    enabled: z.boolean(),
-    primary: adapterSchema.nullable(),
-    backup: adapterSchema.nullable(),
-    /** 回复规则：默认一份，可以按合作类型分开写（为空的类型用默认） */
-    rules: z.object({ default: z.string().max(20_000), byCoopType: z.record(z.string().max(40), z.string().max(20_000)) }).strict(),
-    baselineEnabled: z.boolean(),
-    baselineText: z.string().max(5000),
-    allowedStages: z.array(z.string().max(40)).max(STAGES.length),
-    tierGlobal: z.enum(TIERS),
-    /** 按触发类型和阶段单独设置：键为「触发|阶段」，* 表示全部 */
-    tierOverrides: z.record(tierKey, z.enum(TIERS)),
-    confidenceThreshold: z.number().min(0).max(1),
-    mergeWaitSec: z.number().int().min(0).max(3600),
-    dailyCallLimit: z.number().int().min(1).max(100_000),
-    perCreatorDaily: z.number().int().min(1).max(100),
-    retentionDays: z.number().int().min(1).max(3650),
-    timeoutSec: z.number().int().min(5).max(900)
-  })
-  .strict()
-export type AiSettings = z.infer<typeof aiSettingsSchema>
+export { aiSettingsSchema, type AiSettings }
 
 export const DEFAULT_AI_SETTINGS: AiSettings = {
   enabled: false,

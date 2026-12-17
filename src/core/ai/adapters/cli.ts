@@ -7,7 +7,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
-import type { AdapterErrorKind, AdapterRequest, AdapterResult, ModelAdapter } from '../types'
+import type { AdapterErrorKind, AdapterRequest, AdapterResult, ModelAdapter } from '../model'
 import { failure, sinceStart } from './common'
 import { helpText, looksRateLimited, looksUnauthenticated, resolveCommand, runCli, type ResolvedCommand } from './cli-runner'
 

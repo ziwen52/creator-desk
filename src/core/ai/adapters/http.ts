@@ -1,6 +1,6 @@
 /** OpenAI 兼容 API 和 Ollama 适配器（直接用 fetch）。 */
 import { z } from 'zod'
-import type { AdapterRequest, AdapterResult, ModelAdapter } from '../types'
+import type { AdapterRequest, AdapterResult, ModelAdapter } from '../model'
 import { failure, fetchJson, sinceStart } from './common'
 
 const openAiResponse = z.object({

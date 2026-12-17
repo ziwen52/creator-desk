@@ -9,7 +9,7 @@ import { getCreator, type Creator } from '../creators'
 import { STAGE } from '../stages'
 import { aiSuggestionProblem, applyAiSuggestion, fillAiFields, setIntentNote, type FlowContext } from '../flow'
 import { suggestionsOf, type AiOutput } from './schema'
-import type { Suggestion, SuggestionStatus } from './suggestion-types'
+import type { Suggestion, SuggestionStatus } from './model'
 import { validAmazonUrl, validDate, validTkAccount } from './text'
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e))

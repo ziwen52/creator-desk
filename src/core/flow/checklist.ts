@@ -12,25 +12,12 @@ import { resolveAlertsFor } from './store'
 import { notifyStage } from './notice'
 import { changeStage, patchWithLog } from './transitions'
 import { STAGE } from '../stages'
+import { CHECK_ITEMS, ITEM_LABELS, RECEIVED_ITEMS, type CheckItem, type ItemState, type ReceivedItem } from './model'
 
-export const CHECK_ITEMS = ['profile', 'policy', 'video', 'form'] as const
-export type CheckItem = (typeof CHECK_ITEMS)[number]
-/** 需要达人提供、由我审核的三项（合作政策是我定的） */
-export const RECEIVED_ITEMS = ['profile', 'video', 'form'] as const
-export type ReceivedItem = (typeof RECEIVED_ITEMS)[number]
-
-export const ITEM_LABELS: Record<CheckItem, string> = { profile: '亚马逊主页', policy: '合作政策', video: '验证视频', form: '报名填表' }
+export { CHECK_ITEMS, ITEM_LABELS, RECEIVED_ITEMS, type CheckItem, type ItemState, type ReceivedItem }
 
 const EMPTY: Record<ReceivedItem, string> = { profile: '未收到', video: '未收到', form: '未填' }
 const ARRIVED: Record<ReceivedItem, string> = { profile: '待审核', video: '待审核', form: '待核对' }
-
-export interface ItemState {
-  item: CheckItem
-  label: string
-  status: string
-  note: string | null
-  at: number | null
-}
 
 const fields = (item: ReceivedItem) =>
   (({

@@ -13,22 +13,9 @@
 import mammoth from 'mammoth'
 import { blocksFromHtml, blocksFromMarkdown, type Block } from './blocks'
 import { LEGACY_STAGE_NAMES } from '../stages'
-import { MAX_IMAGES, type Purpose } from './types'
+import { MAX_IMAGES, type ImportedTemplate, type Purpose } from './model'
+export type { ImportedTemplate } from './model'
 
-export interface ImportedTemplate {
-  category: string
-  name: string
-  purpose: Purpose
-  /** 适用阶段（范例按这个挑给 AI 参考） */
-  stages: string[]
-  brands: string[]
-  body: string
-  note: string
-  /** data URI，确认导入时才存成文件 */
-  images: string[]
-  enabled: boolean
-  warnings: string[]
-}
 
 /** 读取文档 → 块 */
 export async function readDocument(fileName: string, bytes: Uint8Array): Promise<{ blocks: Block[]; messages: string[] }> {

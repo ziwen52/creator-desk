@@ -8,7 +8,7 @@
  * - 其他对不上的值：unknown，预览里标黄，由用户选。
  * - 「意向」列写进意向备注（只记录，不触发任何动作）。
  */
-import type { Stage } from './types'
+import type { Stage } from './model'
 import { STAGE } from '../stages'
 
 export interface HistoryInput {

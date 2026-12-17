@@ -29,8 +29,17 @@ export {
   type CreatorFilter,
   type CreatorPatch,
   type FormStatus,
-  type ReceiveStatus
-} from './types'
+  type ReceiveStatus,
+  countryCodeSchema,
+  creatorIdsSchema,
+  creatorSchema,
+  importSourceSchema,
+  importTableSchema,
+  stageChoicesSchema,
+  type CreatorsMeta,
+  type ImportSource,
+  type ImportTable
+} from './model'
 /** 阶段配置在 stages 模块；这里保留以前就有的导出 */
 export { FIRST_STAGE, STAGES, type Stage } from '../stages'
 export { cleanPhone, validatePhone, PHONE_MAX_DIGITS, PHONE_MIN_DIGITS, type CleanedPhone, type CleanPhoneOptions } from './phone'

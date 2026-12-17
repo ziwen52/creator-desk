@@ -11,7 +11,7 @@ import {
   type CreatorFilter,
   type CreatorPatch,
   type CreatorRow
-} from './types'
+} from './model'
 
 /** 新增达人；号码已存在时只在传了名字时更新名字。号码须已整理成纯数字。 */
 export function upsertCreator(db: Db, clock: Clock, phone: string, name: string | null = null): Creator {

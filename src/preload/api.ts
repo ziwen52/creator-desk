@@ -1,6 +1,6 @@
 /**
  * 主进程 <-> 界面通信契约。只放类型和通道名常量（不 import electron），
- * preload、main、renderer 共用，保证三方类型一致。
+ * preload、main、renderer 共用。数据结构从 core 的 model.ts 用 import type 引用，不在这里手写。
  */
 import type {
   BrandInputView,
@@ -27,6 +27,8 @@ import type {
 } from './api-m2'
 import type { EnrollPreviewView, FlowAction, FlowRuleInputView, FlowRuleView, FlowSettingsData, FlowSettingsView, PendingView, WhyViewData } from './api-m3'
 export type * from './api-m2'
+import type { ConnectionStatus, ConnectionStatusView } from '../core/connection/model'
+import type { CatchUpResult, Conversation, MessageSource, StoredMessage } from '../core/messages/model'
 import type { AiAdoptionView, AiRunDetailView, AiRunView, AiSettingsData, AiSettingsView, AiTestView, AiTryView, AdapterConfigView, AiTriggerName, KeySlot, LinkEntryView } from './api-m4'
 export type * from './api-m3'
 export type * from './api-m4'
@@ -131,14 +133,9 @@ export interface ViewBounds {
   height: number
 }
 
-/** 与 core/connection 的 ConnectionStatus 一致 */
-export type ConnectionStatusName = 'logged_out' | 'logging_in' | 'connected' | 'disconnected' | 'banned' | 'unavailable'
-
-export interface ConnectionStatusView {
-  status: ConnectionStatusName
-  label: string
-  detail: string | null
-}
+/** 连接、消息的类型在 core/connection/model.ts、core/messages/model.ts 定义，这里只是别名 */
+export type ConnectionStatusName = ConnectionStatus
+export type { ConnectionStatusView }
 
 export interface EventStat {
   name: string
@@ -178,43 +175,10 @@ export interface ConnectionSelfCheck {
   probeError: string | null
 }
 
-export type MessageSourceName = 'incoming' | 'app' | 'manual'
-
-export interface ConversationView {
-  key: string
-  phone: string | null
-  chatId: string
-  name: string | null
-  lastAt: number
-  lastBody: string
-  lastDirection: 'in' | 'out'
-  count: number
-}
-
-export interface MessageView {
-  id: number
-  waId: string
-  chatId: string
-  phone: string | null
-  direction: 'in' | 'out'
-  sentAt: number
-  type: string
-  body: string
-  mediaFileName: string | null
-  source: MessageSourceName
-  templateId: number | null
-  outboxTaskId: number | null
-  capturedBy: 'live' | 'catchup' | 'send'
-}
-
-export interface CatchUpView {
-  skipped: boolean
-  phones: number
-  inserted: number
-  errors: { phone: string; message: string }[]
-  phonesResolved: number
-  phonesUnresolved: number
-}
+export type MessageSourceName = MessageSource
+export type ConversationView = Conversation
+export type MessageView = StoredMessage
+export type CatchUpView = CatchUpResult
 
 export interface CreatorDeskApi {
   app: {

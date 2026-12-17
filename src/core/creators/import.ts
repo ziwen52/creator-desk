@@ -4,48 +4,16 @@
  * 映射了飞书表格的「状态 / 意向 / 阶段」任何一列时为「历史数据」导入：按 historyStage 规则得出合作阶段，
  * 标记「来自历史数据」，合作类型默认「TK 视频」，品牌留空。
  */
-import { z } from 'zod'
 import type { Clock } from '../clock'
 import type { Db } from '../db'
 import { historyStage } from './history'
 import { cleanPhone } from './phone'
 import { existingPhones, insertCreator } from './store'
 import type { Table } from './table'
-import { DEFAULT_COOP_TYPE, STAGES, type CreatorPatch, type Stage } from './types'
+import { DEFAULT_COOP_TYPE, STAGES, type CreatorPatch, type ImportField, type ImportPreview, type Mapping, type PreviewRow, type RowStatus, type Stage } from './model'
+export { IMPORT_FIELD_LABELS, IMPORT_FIELDS, mappingSchema, type ImportField, type ImportPreview, type Mapping, type PreviewRow, type RowStatus } from './model'
 import { STAGE } from '../stages'
 
-export const IMPORT_FIELDS = [
-  'ignore',
-  'phone',
-  'name',
-  'tkAccount',
-  'followers',
-  'country',
-  'brand',
-  'coopType',
-  'stage',
-  'note',
-  'historyStatus',
-  'historyIntent',
-  'historyStage'
-] as const
-export type ImportField = (typeof IMPORT_FIELDS)[number]
-
-export const IMPORT_FIELD_LABELS: Record<ImportField, string> = {
-  ignore: '不导入',
-  phone: '手机号',
-  name: '名字',
-  tkAccount: 'TK 账号',
-  followers: '粉丝数',
-  country: '国家',
-  brand: '品牌',
-  coopType: '合作类型',
-  stage: '合作阶段',
-  note: '备注',
-  historyStatus: '历史状态（飞书「状态」）',
-  historyIntent: '意向（写进意向备注）',
-  historyStage: '历史阶段（飞书「阶段」）'
-}
 
 const ADDRESS_HEADER = /地址|address|收件|收货|邮编|zip|postcode|postal/i
 const DETECT: [ImportField, RegExp][] = [
@@ -63,8 +31,6 @@ const DETECT: [ImportField, RegExp][] = [
   ['historyStage', /^(阶段|stage)$/i]
 ]
 
-export const mappingSchema = z.array(z.enum(IMPORT_FIELDS)).max(200)
-export type Mapping = ImportField[]
 
 export const isAddressHeader = (h: string): boolean => ADDRESS_HEADER.test(h)
 
@@ -89,30 +55,6 @@ export function parseFollowers(v: string): number | null {
   if (!Number.isFinite(n)) return null
   const unit = { k: 1e3, K: 1e3, m: 1e6, M: 1e6, w: 1e4, W: 1e4, 万: 1e4, 亿: 1e8 }[m[2] ?? ''] ?? 1
   return Math.round(n * unit)
-}
-
-export type RowStatus = 'new' | 'invalid' | 'duplicate' | 'exists'
-
-export interface PreviewRow {
-  /** 文件里的行号（表头是第 1 行） */
-  line: number
-  rawPhone: string
-  phone: string
-  status: RowStatus
-  reason: string
-  fields: CreatorPatch
-  /** 得出的合作阶段；需要用户选时为 null */
-  stage: Stage | null
-  /** 对不上的历史值（标黄） */
-  unknown: string | null
-}
-
-export interface ImportPreview {
-  history: boolean
-  rows: PreviewRow[]
-  counts: Record<RowStatus, number> & { needsStage: number }
-  /** 被识别为收件地址、不会导入的列 */
-  addressColumns: string[]
 }
 
 export interface ImportOptions {

@@ -24,14 +24,20 @@ import {
   TIERS,
   tryRules,
   type AiRun,
-  type AiSettings
+  type AiSettings,
+  type AiAdoptionView,
+  type AiRunDetailView,
+  type AiRunView,
+  type AiSettingsView,
+  type AiTestView,
+  type KeySlot
 } from '../core/ai'
 import { COOP_TYPES, getCreator } from '../core/creators'
 import type { Db } from '../core/db'
 import type { FlowContext } from '../core/flow'
 import { startOfLocalDay } from '../core/safety'
 import { getLinkWhitelist, linkWhitelistSchema, listBrands, saveLinkWhitelist } from '../core/templates'
-import { IPC, type AiAdoptionView, type AiRunDetailView, type AiRunView, type AiSettingsView, type AiTestView, type KeySlot } from '../preload/api'
+import { IPC } from '../preload/api'
 import { encryptionAvailable, hasKey, setKey } from './ai-keys'
 import type { AiRunner } from './ai-runner'
 

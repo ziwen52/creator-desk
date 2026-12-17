@@ -1,4 +1,4 @@
-import type { StatusInfo } from './types'
+import type { StatusInfo } from './model'
 
 /**
  * 页面和 wa-js 的原始状态快照。streamMode / streamInfo 的取值已对照 wa-js 4.8.6 核对：

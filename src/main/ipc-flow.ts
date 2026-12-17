@@ -46,44 +46,18 @@ import {
   undoLog,
   unignorePhone,
   unmarkScammer,
+  flowActionSchema,
+  type FlowAction,
   type FlowAlert,
-  type FlowContext
+  type FlowContext,
+  type FlowSettingsView,
+  type PendingView
 } from '../core/flow'
-import { IPC, type FlowSettingsView, type PendingView } from '../preload/api'
+import { IPC } from '../preload/api'
 
 const id = z.number().int().positive()
-const text = (max: number) => z.string().max(max)
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable()
-const item = z.enum(RECEIVED_ITEMS)
-
-const actionSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('itemArrived'), id, item }),
-  z.object({ kind: z.literal('itemApprove'), id, item }),
-  z.object({ kind: z.literal('itemReject'), id, item, reason: text(2000) }),
-  z.object({ kind: z.literal('itemSkip'), id, item, reason: text(2000) }),
-  z.object({ kind: z.literal('setPolicy'), id, policy: text(5000) }),
-  z.object({ kind: z.literal('enterExplain'), id, confirmed: z.boolean() }),
-  z.object({ kind: z.literal('rejectUnqualified'), id, note: text(2000) }),
-  z.object({ kind: z.literal('advance'), id }),
-  z.object({ kind: z.literal('orderPlaced'), id, orderNo: text(100), eta: date }),
-  z.object({ kind: z.literal('markFeedback'), id, note: text(2000) }),
-  z.object({ kind: z.literal('complete'), id }),
-  z.object({ kind: z.literal('markReceived'), id }),
-  z.object({ kind: z.literal('markVideoPublished'), id, url: text(500) }),
-  z.object({ kind: z.literal('refuse'), id, note: text(1000) }),
-  z.object({ kind: z.literal('setStage'), id, stage: text(40), reason: text(500), recontactOn: date.optional() }),
-  z.object({ kind: z.literal('setIntentNote'), id, note: text(1000).nullable() }),
-  z.object({ kind: z.literal('markScammer'), id, reason: text(1000) }),
-  z.object({ kind: z.literal('unmarkScammer'), id }),
-  z.object({ kind: z.literal('ignore'), id, note: text(200).nullable() }),
-  z.object({ kind: z.literal('endTakeover'), id }),
-  z.object({ kind: z.literal('pauseAi'), id }),
-  z.object({ kind: z.literal('undo'), logId: id }),
-  z.object({ kind: z.literal('productImages'), id, templateId: id }),
-  z.object({ kind: z.literal('sendTemplate'), id, templateId: id }),
-  z.object({ kind: z.literal('dismissAlert'), alertId: id })
-])
-type Action = z.infer<typeof actionSchema>
+const actionSchema = flowActionSchema
+type Action = FlowAction
 
 const list = z.array(z.string().max(100)).max(100)
 const settingsSchema = z

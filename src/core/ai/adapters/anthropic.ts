@@ -3,7 +3,7 @@
  * 支持的模型默认打开服务端兜底（server-side fallbacks）：被安全分类器拒绝时由服务端换模型重试。
  */
 import Anthropic from '@anthropic-ai/sdk'
-import type { AdapterRequest, AdapterResult, ModelAdapter } from '../types'
+import type { AdapterRequest, AdapterResult, ModelAdapter } from '../model'
 import { failure, sinceStart } from './common'
 
 export const ANTHROPIC_DEFAULT_MODEL = 'claude-opus-5-5'

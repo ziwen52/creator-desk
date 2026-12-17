@@ -1,5 +1,5 @@
 /** 按设置创建适配器。密钥由主进程从 safeStorage 解密后传进来，不落盘、不写日志。 */
-import type { AdapterConfig, ModelAdapter } from '../types'
+import type { AdapterConfig, ModelAdapter } from '../model'
 import { createAnthropicAdapter } from './anthropic'
 import { createClaudeCliAdapter, createCodexCliAdapter } from './cli'
 import { createOllamaAdapter, createOpenAiAdapter } from './http'
