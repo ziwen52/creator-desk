@@ -229,3 +229,22 @@ export const flowActionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('dismissAlert'), alertId: positiveId })
 ])
 export type FlowAction = z.infer<typeof flowActionSchema>
+
+// ---------- 界面提交的入参 ----------
+
+const phoneList = z.array(z.string().max(100)).max(100)
+/** 「流程设置」保存时提交的部分修改：只校验类型，数值是否合理由 core 检查 */
+export const flowSettingsPatchSchema = z
+  .object({
+    autoCreateInbound: z.boolean(),
+    takeoverHours: z.number(),
+    takeoverForever: z.boolean(),
+    attentionSound: z.boolean(),
+    recontactDays: z.number(),
+    ownPhones: phoneList
+  })
+  .partial()
+  .strict()
+
+/** 一批达人编号（纳入流程） */
+export const enrollIdsSchema = z.array(z.number().int().positive()).min(1).max(10_000)

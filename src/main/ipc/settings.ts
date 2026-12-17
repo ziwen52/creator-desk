@@ -1,9 +1,8 @@
-/** 「设置」页「发送节奏与安全」的 IPC：读取（含当前状态）、保存（立即生效，记修改日志）、急停 / 恢复。 */
-import { app, ipcMain } from 'electron'
-import { z } from 'zod'
-import type { Clock } from '../core/clock'
-import { listSettingChanges, type Db, type SettingChange } from '../core/db'
-import { estimateNextSend, getOutboxSettings, saveOutboxSettings } from '../core/outbox'
+/** 设置：通用的设置读写；「发送节奏与安全」读取（含当前状态）、保存（立即生效，记修改日志）、急停 / 恢复。入参已按契约校验。 */
+import { app } from 'electron'
+import type { Clock } from '../../core/clock'
+import { getSetting, listSettingChanges, setSetting, type Db, type SettingChange } from '../../core/db'
+import { estimateNextSend, getOutboxSettings, saveOutboxSettings } from '../../core/outbox'
 import {
   dailyLimit,
   getSafetyConfig,
@@ -16,43 +15,18 @@ import {
   WARMUP_DAYS,
   warmupDay,
   windowCheck
-} from '../core/safety'
-import { IPC, type SendSettingsView } from '../preload/api'
-import type { OutboxRunner } from './outbox-runner'
-
-// 只校验类型；数值是否合理由 core 检查，给出中文提示
-const patchSchema = z
-  .object({
-    safety: z
-      .object({
-        minIntervalSec: z.number(),
-        maxIntervalSec: z.number(),
-        dailyLimit: z.number(),
-        windowStart: z.string().max(10),
-        windowEnd: z.string().max(10),
-        windowAllDay: z.boolean(),
-        warmupEnabled: z.boolean(),
-        warmupStartedAt: z.number().nullable(),
-        perCreatorDailyAuto: z.number(),
-        healthSampleSize: z.number(),
-        healthMinSamples: z.number(),
-        maxFailureRate: z.number(),
-        maxRefusalRate: z.number()
-      })
-      .partial()
-      .strict()
-      .optional(),
-    outbox: z
-      .object({ defaultMode: z.enum(['manual', 'auto']), expireHours: z.number(), defaultName: z.string().max(200) })
-      .partial()
-      .strict()
-      .optional()
-  })
-  .strict()
+} from '../../core/safety'
+import type { SendSettingsView } from '../../core/outbox'
+import { contract } from '../../contract'
+import type { OutboxRunner } from '../outbox-runner'
+import { handle } from './handle'
 
 export function registerSettingsIpc(deps: { db: Db; clock: Clock; runner: OutboxRunner; changed: () => void }): void {
   const { db, clock, runner } = deps
   const dev = !app.isPackaged
+
+  handle(contract.settings.get, (key) => getSetting(db, key))
+  handle(contract.settings.set, (key, value) => setSetting(db, clock, key, value))
 
   const view = (): SendSettingsView => {
     const now = clock.now()
@@ -84,9 +58,8 @@ export function registerSettingsIpc(deps: { db: Db; clock: Clock; runner: Outbox
     }
   }
 
-  ipcMain.handle(IPC.safetyGet, view)
-  ipcMain.handle(IPC.safetySave, (_e, input: unknown) => {
-    const patch = patchSchema.parse(input)
+  handle(contract.safety.get, view)
+  handle(contract.safety.save, (patch) => {
     // 放在一个事务里：任何一部分不合理都整体不保存
     const changes = db.transaction((): SettingChange[] => [
       ...(patch.safety ? saveSafetyConfig(db, clock, patch.safety, { dev }).changes : []),
@@ -96,6 +69,6 @@ export function registerSettingsIpc(deps: { db: Db; clock: Clock; runner: Outbox
     deps.changed()
     return view()
   })
-  ipcMain.handle(IPC.safetyStop, () => runner.stop('手动急停'))
-  ipcMain.handle(IPC.safetyResume, () => runner.resume())
+  handle(contract.safety.stop, () => runner.stop('手动急停'))
+  handle(contract.safety.resume, () => runner.resume())
 }

@@ -1,7 +1,5 @@
-/** 流程引擎的 IPC：为什么、待处理、关口与流程操作、流程设置与规则、忽略名单、历史达人纳入。入参一律用 zod 校验。 */
-import { ipcMain } from 'electron'
-import { z } from 'zod'
-import { COOP_TYPES, getCreator, STAGES, type Creator } from '../core/creators'
+/** 流程引擎：为什么、待处理、关口与流程操作、流程设置与规则、忽略名单、历史达人纳入。入参已按契约校验。 */
+import { COOP_TYPES, getCreator, STAGES, type Creator } from '../../core/creators'
 import {
   ACTION_LABELS,
   advance,
@@ -33,7 +31,6 @@ import {
   rejectItem,
   rejectUnqualified,
   resetRules,
-  ruleInputSchema,
   saveFlowSettings,
   saveRule,
   sendProductImages,
@@ -46,32 +43,16 @@ import {
   undoLog,
   unignorePhone,
   unmarkScammer,
-  flowActionSchema,
   type FlowAction,
   type FlowAlert,
   type FlowContext,
   type FlowSettingsView,
   type PendingView
-} from '../core/flow'
-import { IPC } from '../preload/api'
+} from '../../core/flow'
+import { contract } from '../../contract'
+import { handle } from './handle'
 
-const id = z.number().int().positive()
-const actionSchema = flowActionSchema
 type Action = FlowAction
-
-const list = z.array(z.string().max(100)).max(100)
-const settingsSchema = z
-  .object({
-    autoCreateInbound: z.boolean(),
-    takeoverHours: z.number(),
-    takeoverForever: z.boolean(),
-    attentionSound: z.boolean(),
-    recontactDays: z.number(),
-    ownPhones: list
-  })
-  .partial()
-  .strict()
-const idsSchema = z.array(id).min(1).max(10_000)
 
 function run(ctx: FlowContext, a: Action): Creator | null {
   switch (a.kind) {
@@ -128,8 +109,8 @@ export function registerFlowIpc(ctx: FlowContext): void {
   })
   const flowChanged = (): void => ctx.onChange?.()
 
-  ipcMain.handle(IPC.flowWhy, (_e, creatorId: unknown) => explain(ctx, id.parse(creatorId)))
-  ipcMain.handle(IPC.flowPending, (): PendingView => {
+  handle(contract.flow.why, (creatorId) => explain(ctx, creatorId))
+  handle(contract.flow.pending, (): PendingView => {
     const withPhone = (a: FlowAlert) => ({ ...a, phone: a.creatorId === null ? null : (getCreator(db, a.creatorId)?.phone ?? null) })
     const open = listOpenAlerts(db)
     return {
@@ -139,28 +120,28 @@ export function registerFlowIpc(ctx: FlowContext): void {
       alerts: open.filter((a) => a.kind !== 'attention').map(withPhone)
     }
   })
-  ipcMain.handle(IPC.flowAction, (_e, input: unknown) => run(ctx, actionSchema.parse(input)))
-  ipcMain.handle(IPC.flowSettingsGet, settingsView)
-  ipcMain.handle(IPC.flowSettingsSave, (_e, patch: unknown) => {
-    const { changes } = saveFlowSettings(db, clock, settingsSchema.parse(patch))
+  handle(contract.flow.action, (a) => run(ctx, a))
+  handle(contract.flow.settings, settingsView)
+  handle(contract.flow.saveSettings, (patch) => {
+    const { changes } = saveFlowSettings(db, clock, patch)
     for (const c of changes) console.info(`[settings] ${c.label} 已修改`)
     flowChanged()
     return settingsView()
   })
-  ipcMain.handle(IPC.flowRuleSave, (_e, ruleId: unknown, input: unknown) => {
-    const r = saveRule(db, clock, id.nullable().parse(ruleId), ruleInputSchema.parse(input))
+  handle(contract.flow.saveRule, (ruleId, input) => {
+    const r = saveRule(db, clock, ruleId, input)
     flowChanged()
     return r
   })
-  ipcMain.handle(IPC.flowRuleRemove, (_e, ruleId: unknown) => {
-    deleteRule(db, id.parse(ruleId))
+  handle(contract.flow.removeRule, (ruleId) => {
+    deleteRule(db, ruleId)
     flowChanged()
   })
-  ipcMain.handle(IPC.flowRulesReset, () => {
+  handle(contract.flow.resetRules, () => {
     resetRules(db, clock)
     flowChanged()
   })
-  ipcMain.handle(IPC.flowUnignore, (_e, phone: unknown) => unignorePhone(ctx, z.string().regex(/^\d{1,20}$/).parse(phone)))
-  ipcMain.handle(IPC.flowEnrollPreview, (_e, ids: unknown) => previewEnroll(ctx, idsSchema.parse(ids)))
-  ipcMain.handle(IPC.flowEnroll, (_e, ids: unknown) => enroll(ctx, idsSchema.parse(ids)))
+  handle(contract.flow.unignore, (phone) => unignorePhone(ctx, phone))
+  handle(contract.flow.enrollPreview, (ids) => previewEnroll(ctx, ids))
+  handle(contract.flow.enroll, (ids) => enroll(ctx, ids))
 }

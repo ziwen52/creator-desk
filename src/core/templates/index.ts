@@ -24,6 +24,7 @@ export {
   type Template,
   type TemplateInput,
   brandSchema,
+  importedTemplateSchema,
   templateSchema,
   type BrandFields,
   type TemplateFields,

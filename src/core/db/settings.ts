@@ -1,12 +1,8 @@
-import { z } from 'zod'
 import type { Clock } from '../clock'
 import type { Db } from './database'
+import { settingKeySchema } from './model'
 
-export const settingKeySchema = z
-  .string()
-  .min(1)
-  .max(100)
-  .regex(/^[a-z][a-zA-Z0-9_.-]*$/, '设置项 key 只能包含字母、数字、下划线、点和短横线')
+export { settingKeySchema }
 
 /** settings 表归 db 模块所有，其他模块只能调用这里的函数读写。 */
 export function getSetting(db: Db, key: string): unknown {

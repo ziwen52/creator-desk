@@ -12,6 +12,8 @@ export type Purpose = (typeof PURPOSES)[number]
 export const PURPOSE_LABELS: Record<Purpose, string> = { opener: '开场白', product_images: '产品图片', example: '范例' }
 export const MAX_IMAGES = 5
 export const MAX_BRAND_IMAGES = 3
+/** 单张图片最大字节数 */
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 
 /** 图片文件名（数据目录 images/ 下，内容哈希命名） */
 export const imageNameSchema = z.string().regex(/^[0-9a-f]{16,64}\.(png|jpg|jpeg|webp|gif)$/)
@@ -79,21 +81,22 @@ export const templateSchema = z.object({
 })
 export type Template = z.infer<typeof templateSchema>
 
-/** 从文档里解析出来、还没保存的素材 */
-export interface ImportedTemplate {
-  category: string
-  name: string
-  purpose: Purpose
+/** 从文档里解析出来、还没保存的素材（确认导入时整批提交回来，所以也要校验） */
+export const importedTemplateSchema = z.object({
+  category: z.string().max(200),
+  name: z.string().max(200),
+  purpose: z.enum(PURPOSES),
   /** 适用阶段（范例按这个挑给 AI 参考） */
-  stages: string[]
-  brands: string[]
-  body: string
-  note: string
+  stages: z.array(z.string().max(40)).max(20),
+  brands: z.array(z.string().max(100)).max(50),
+  body: z.string().max(5000),
+  note: z.string().max(5000),
   /** data URI，确认导入时才存成文件 */
-  images: string[]
-  enabled: boolean
-  warnings: string[]
-}
+  images: z.array(z.string().max(8 * 1024 * 1024)).max(MAX_IMAGES),
+  enabled: z.boolean(),
+  warnings: z.array(z.string()).max(50)
+})
+export type ImportedTemplate = z.infer<typeof importedTemplateSchema>
 
 /** 「素材库」页需要的选项 */
 export interface TemplatesMeta {

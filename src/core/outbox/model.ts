@@ -102,8 +102,34 @@ export interface SendSettingsView {
   recentChanges: { id: number; at: number; label: string; from: string; to: string }[]
 }
 
-/** 「发送节奏与安全」保存时提交的部分修改 */
-export interface SendSettingsPatch {
-  safety?: Partial<SafetyConfig>
-  outbox?: Partial<OutboxSettings>
-}
+
+/** 「发送节奏与安全」保存时提交的部分修改：只校验类型，数值是否合理由 core 检查，给出中文提示 */
+export const sendSettingsPatchSchema = z
+  .object({
+    safety: z
+      .object({
+        minIntervalSec: z.number(),
+        maxIntervalSec: z.number(),
+        dailyLimit: z.number(),
+        windowStart: z.string().max(10),
+        windowEnd: z.string().max(10),
+        windowAllDay: z.boolean(),
+        warmupEnabled: z.boolean(),
+        warmupStartedAt: z.number().nullable(),
+        perCreatorDailyAuto: z.number(),
+        healthSampleSize: z.number(),
+        healthMinSamples: z.number(),
+        maxFailureRate: z.number(),
+        maxRefusalRate: z.number()
+      })
+      .partial()
+      .strict()
+      .optional(),
+    outbox: z
+      .object({ defaultMode: z.enum(['manual', 'auto']), expireHours: z.number(), defaultName: z.string().max(200) })
+      .partial()
+      .strict()
+      .optional()
+  })
+  .strict()
+export type SendSettingsPatch = z.input<typeof sendSettingsPatchSchema>

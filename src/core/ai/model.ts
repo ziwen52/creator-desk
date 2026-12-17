@@ -252,3 +252,35 @@ export interface AiAdoptionView {
   rate: number | null
   ok: boolean
 }
+
+// ---------- 界面提交的入参 ----------
+
+export const keySlotSchema = z.enum(['primary', 'backup'])
+/** 界面提交的适配器配置 */
+export const uiAdapterSchema = z
+  .object({ kind: z.enum(UI_ADAPTER_KINDS), model: z.string().max(200), baseUrl: z.string().max(500).nullable(), command: z.string().max(500).nullable() })
+  .strict()
+/** 「AI 设置」保存时提交的部分修改：只校验类型，数值是否合理由 core 检查（给出中文提示） */
+export const aiSettingsPatchSchema = z
+  .object({
+    enabled: z.boolean(),
+    primary: uiAdapterSchema.nullable(),
+    backup: uiAdapterSchema.nullable(),
+    rules: z.object({ default: z.string().max(20_000), byCoopType: z.record(z.string().max(40), z.string().max(20_000)) }).strict(),
+    baselineEnabled: z.boolean(),
+    baselineText: z.string().max(5000),
+    allowedStages: z.array(z.string().max(40)).max(30),
+    tierGlobal: z.enum(TIERS),
+    tierOverrides: z.record(z.string().max(80), z.enum(TIERS)),
+    confidenceThreshold: z.number(),
+    mergeWaitSec: z.number(),
+    dailyCallLimit: z.number(),
+    perCreatorDaily: z.number(),
+    retentionDays: z.number(),
+    timeoutSec: z.number()
+  })
+  .partial()
+  .strict()
+
+/** 预览提示词 / 试一试的入参 */
+export const aiPreviewInputSchema = z.object({ creatorId: z.number().int().positive(), trigger: z.enum(AI_TRIGGERS), rules: z.string().max(20_000).nullable().optional() }).strict()
