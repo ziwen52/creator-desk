@@ -4,7 +4,7 @@
  */
 import type { Clock } from '../clock'
 import { defineSettings, readSettings, saveSettings, withUnit, type Db, type SettingChange } from '../db'
-import { type FlowSettings } from './model'
+import { flowSettingsSchema, type FlowSettings } from './model'
 
 export { type FlowSettings }
 export const DEFAULT_FLOW_SETTINGS: FlowSettings = {
@@ -25,11 +25,14 @@ const strList = (v: unknown): string[] | null =>
 function readFlowSettings(raw: unknown): FlowSettings {
   const s = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
   const d = DEFAULT_FLOW_SETTINGS
+  // 先逐项按类型取（类型不对的用默认值），再按各项的范围检查
+  const out: Record<string, unknown> = { ...d }
+  for (const k of Object.keys(d) as (keyof FlowSettings)[]) {
+    if (k in s && flowSettingsSchema.shape[k].safeParse(s[k]).success) out[k] = s[k]
+  }
   return {
-    autoCreateInbound: typeof s.autoCreateInbound === 'boolean' ? s.autoCreateInbound : d.autoCreateInbound,
+    ...(out as FlowSettings),
     takeoverHours: validHours(s.takeoverHours) ? s.takeoverHours : d.takeoverHours,
-    takeoverForever: typeof s.takeoverForever === 'boolean' ? s.takeoverForever : d.takeoverForever,
-    attentionSound: typeof s.attentionSound === 'boolean' ? s.attentionSound : d.attentionSound,
     recontactDays: validDays(s.recontactDays) ? s.recontactDays : d.recontactDays,
     ownPhones: (strList(s.ownPhones) ?? d.ownPhones).map((p) => p.replace(/\D/g, '')).filter((p) => p !== '')
   }
@@ -68,9 +71,8 @@ export const FLOW_SETTINGS = defineSettings<FlowSettings>({
   read: (get) => readFlowSettings(get(KEY)),
   normalize: (merged) => ({ ...merged, ownPhones: (strList(merged.ownPhones) ?? []).map((x) => x.replace(/\D/g, '')).filter((x) => x !== '') }),
   problems: (s) => flowSettingsProblems(s),
-  store: ({ autoCreateInbound, takeoverHours, takeoverForever, attentionSound, recontactDays, ownPhones }) => ({
-    [KEY]: { autoCreateInbound, takeoverHours, takeoverForever, attentionSound, recontactDays, ownPhones }
-  })
+  // 只存认识的字段（顺序同默认值）
+  store: (v) => ({ [KEY]: Object.fromEntries(Object.keys(DEFAULT_FLOW_SETTINGS).map((k) => [k, v[k as keyof FlowSettings]])) })
 })
 
 export function getFlowSettings(db: Db): FlowSettings {

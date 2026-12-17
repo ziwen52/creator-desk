@@ -166,20 +166,22 @@ export interface PendingView {
 
 // ---------- 流程设置 ----------
 
-export interface FlowSettings {
+/** 流程设置的字段和类型（只校验类型；数值是否合理由 flow/settings.ts 检查，给出中文提示） */
+export const flowSettingsSchema = z.object({
   /** 自动给主动联系的号码建档 */
-  autoCreateInbound: boolean
+  autoCreateInbound: z.boolean(),
   /** 人工参与时长（小时）：我手动发消息后，AI 只写草稿的时长，到期回到全局档位 */
-  takeoverHours: number
+  takeoverHours: z.number(),
   /** 人工参与直到我点「恢复自动」 */
-  takeoverForever: boolean
+  takeoverForever: z.boolean(),
   /** 「需要你处理」的桌面通知带提示音 */
-  attentionSound: boolean
+  attentionSound: z.boolean(),
   /** 暂不感兴趣时默认多少天后再联系 */
-  recontactDays: number
+  recontactDays: z.number(),
   /** 我自己的号码（这些号码发来的消息不建档） */
-  ownPhones: string[]
-}
+  ownPhones: z.array(z.string().max(100)).max(100)
+})
+export type FlowSettings = z.infer<typeof flowSettingsSchema>
 
 export interface FlowSettingsView {
   settings: FlowSettings
@@ -232,19 +234,8 @@ export type FlowAction = z.infer<typeof flowActionSchema>
 
 // ---------- 界面提交的入参 ----------
 
-const phoneList = z.array(z.string().max(100)).max(100)
 /** 「流程设置」保存时提交的部分修改：只校验类型，数值是否合理由 core 检查 */
-export const flowSettingsPatchSchema = z
-  .object({
-    autoCreateInbound: z.boolean(),
-    takeoverHours: z.number(),
-    takeoverForever: z.boolean(),
-    attentionSound: z.boolean(),
-    recontactDays: z.number(),
-    ownPhones: phoneList
-  })
-  .partial()
-  .strict()
+export const flowSettingsPatchSchema = flowSettingsSchema.partial().strict()
 
 /** 一批达人编号（纳入流程） */
 export const enrollIdsSchema = z.array(z.number().int().positive()).min(1).max(10_000)
