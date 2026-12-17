@@ -4,14 +4,15 @@ import { markArrived, setIntentNote } from '../../src/core/flow'
 import { saveBrand, saveTemplate } from '../../src/core/templates'
 import { out, setupAi } from '../helpers/ai-setup'
 import { MIN } from '../helpers/flow-setup'
+import { STAGE } from '../../src/core/stages'
 
 describe('发给 AI 的内容：每次都带上回复需要的资料', () => {
   it('名字、合作类型、阶段、清单四项和缺项、意向备注、事实卡、当前阶段范例（最多 5 条）、最近 20 条聊天（时间 + 谁说的）、回复规则、内容底线', async () => {
     const s = setupAi({ settings: { tierGlobal: 'draft', rules: { default: '测试回复规则：语气热情', byCoopType: {} } }, templates: false })
     saveBrand(s.db, s.clock, null, { name: '示例品牌', facts: '测试事实：示例产品有三种颜色' })
-    for (let i = 1; i <= 6; i++) saveTemplate(s.db, s.clock, null, { name: `准备${i}`, purpose: 'example', stages: ['合作准备中'], body: `测试范例准备${i}` })
-    saveTemplate(s.db, s.clock, null, { name: '别的阶段', purpose: 'example', stages: ['已收货'], body: '测试范例已收货' })
-    const c = s.creator('15557001', { stage: '合作准备中', brand: '示例品牌', coopType: '私下反馈' })
+    for (let i = 1; i <= 6; i++) saveTemplate(s.db, s.clock, null, { name: `准备${i}`, purpose: 'example', stages: [STAGE.prep], body: `测试范例准备${i}` })
+    saveTemplate(s.db, s.clock, null, { name: '别的阶段', purpose: 'example', stages: [STAGE.received], body: '测试范例已收货' })
+    const c = s.creator('15557001', { stage: STAGE.prep, brand: '示例品牌', coopType: '私下反馈' })
     updateCreators(s.db, s.clock, [c.id], { name: 'Sample Name' })
     markArrived(s.flowCtx, c.id, 'video')
     setIntentNote(s.flowCtx, c.id, '愿意合作，想要蓝色款', '手动')
@@ -39,7 +40,7 @@ describe('发给 AI 的内容：每次都带上回复需要的资料', () => {
 
   it('没有事实卡时告诉 AI 答不上来就交给人', async () => {
     const s = setupAi({ settings: { tierGlobal: 'draft' } })
-    const c = s.creator('15557002', { stage: '沟通中' })
+    const c = s.creator('15557002', { stage: STAGE.talking })
     s.conn.simulateReply(c.phone, 'what colors do you have?')
     s.primary.push({ text: out() })
     await s.advanceAi(2 * MIN)

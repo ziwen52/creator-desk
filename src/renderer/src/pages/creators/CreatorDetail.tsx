@@ -8,8 +8,7 @@ import { phoneText, promptText, useFlowAction } from './flow-ui'
 import { IntentNote } from './IntentNote'
 import { StageActions } from './StageActions'
 import { WhyPanel } from './WhyPanel'
-
-const STAGES_BEFORE_EXPLAIN = ['未联系', '已建联', '沟通中', '合作准备中']
+import { STAGE, stageIs } from '../../../../core/stages'
 
 /** 产品讲解之前：从「产品图片」素材里选一条，走发件箱发送 */
 export function ProductImagesButton(props: { creator: CreatorView; run: ReturnType<typeof useFlowAction>['run']; busy: boolean }): React.JSX.Element | null {
@@ -18,7 +17,7 @@ export function ProductImagesButton(props: { creator: CreatorView; run: ReturnTy
   useEffect(() => {
     void window.api.templates.list().then((all) => setList(all.filter((t) => t.purpose === 'product_images' && t.enabled)))
   }, [])
-  if (!STAGES_BEFORE_EXPLAIN.includes(props.creator.stage) || props.creator.blacklisted) return null
+  if (!stageIs(props.creator.stage, 'canSendImages') || props.creator.blacklisted) return null
   return (
     <span className="inline">
       <select value={pick} onChange={(e) => setPick(e.target.value ? Number(e.target.value) : '')} aria-label="选择产品图片素材">
@@ -80,7 +79,7 @@ export function CreatorDetail(props: { meta: CreatorsMeta; creator: CreatorView;
                   const reason = promptText(`把阶段改为「${stage}」的原因（可不填）`, false)
                   if (reason === null) return
                   let recontactOn: string | null = null
-                  if (stage === '暂不感兴趣') {
+                  if (stage === STAGE.notNow) {
                     const d = promptText('再联系日期（YYYY-MM-DD，留空 = 按设置的默认天数）', false)
                     if (d === null) return
                     recontactOn = d.trim() || null
@@ -93,7 +92,7 @@ export function CreatorDetail(props: { meta: CreatorsMeta; creator: CreatorView;
             </label>
           </div>
           <div className="toolbar wrap danger-zone">
-            {c.stage !== '明确拒绝' && !c.scammer && (
+            {c.stage !== STAGE.refused && !c.scammer && (
               <button
                 type="button"
                 className="button secondary"

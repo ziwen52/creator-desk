@@ -4,16 +4,14 @@
  */
 import { z } from 'zod'
 import type { Clock } from '../clock'
-import { STAGES } from '../creators'
+import { LEGACY_STAGE_NAMES, STAGES, stageIs, stagesWhere } from '../stages'
 import { diffSettings, getSetting, logSettingChanges, setSetting, SettingsInvalidError, type Db, type SettingChange } from '../db'
 import { ADAPTER_KINDS, TIERS, type AdapterConfig, type AiTrigger, type Tier } from './types'
 
 /** 产品讲解、待下单由我人工处理，任何设置都不能让 AI 处理 */
-export const NEVER_AI_STAGES: readonly string[] = ['产品讲解', '待下单']
-/** 明确拒绝、不符合要求、已完成、未联系：不再产生自动消息 */
-const NOT_ACTIVE: readonly string[] = ['未联系', '明确拒绝', '不符合要求', '已完成']
-/** 可以勾选的阶段（默认全部勾选） */
-export const AI_STAGE_CHOICES: readonly string[] = STAGES.filter((s) => !NEVER_AI_STAGES.includes(s) && !NOT_ACTIVE.includes(s))
+export const NEVER_AI_STAGES: readonly string[] = stagesWhere('manual')
+/** 可以勾选的阶段（默认全部勾选）；明确拒绝、不符合要求、已完成、未联系不再产生自动消息，不在其中 */
+export const AI_STAGE_CHOICES: readonly string[] = stagesWhere('aiChoice')
 
 /** 内容底线的默认文字（设置里可以查看、关闭或删除） */
 export const DEFAULT_BASELINE = [
@@ -82,7 +80,7 @@ const KEY = 'ai.settings'
 const REMOVED_FIELDS = ['optionalChecks', 'maxLength', 'blockWords'] as const
 
 /** 已回复、有意向合并成了沟通中（迁移 009）：旧设置里的阶段名照着改 */
-const RENAMED_STAGES: Record<string, string> = { 已回复: '沟通中', 有意向: '沟通中' }
+const RENAMED_STAGES: Readonly<Record<string, string>> = LEGACY_STAGE_NAMES
 function migrateStages(stored: Record<string, unknown>): void {
   if (Array.isArray(stored.allowedStages)) {
     stored.allowedStages = [...new Set(stored.allowedStages.map((x) => (typeof x === 'string' ? (RENAMED_STAGES[x] ?? x) : x)))]
@@ -191,7 +189,7 @@ export const stricterTier = (a: Tier, b: Tier): Tier => (TIERS.indexOf(a) <= TIE
 export function stageAllowed(s: AiSettings, stage: string, trigger: AiTrigger): boolean {
   if (NEVER_AI_STAGES.includes(stage)) return false
   if (!s.allowedStages.includes(stage)) return false
-  if (stage === '已建联') return trigger === 'followup'
+  if (stageIs(stage, 'aiFollowupOnly')) return trigger === 'followup'
   return true
 }
 

@@ -14,6 +14,7 @@ import { ensureDefaultRules } from './rules'
 import { isEndStage } from './stages'
 import { addLog } from './store'
 import { changeStage } from './transitions'
+import { STAGE } from '../stages'
 
 export const FLOW_TICK_MS = 10 * 60_000
 /** 自己发出的消息入库后等这么久再判断是不是手动发的（发件箱的发送结果可能晚一点到） */
@@ -86,10 +87,10 @@ export function handleSent(ctx: FlowContext, task: OutboxTask): void {
   if (task.creatorId === null) return
   const c = getCreator(ctx.db, task.creatorId)
   if (!c) return
-  if (task.key.startsWith('open:') && c.stage === '已建联') {
-    addLog(ctx.db, ctx.clock, { creatorId: c.id, kind: 'stage', from: '未联系', to: '已建联', reason: '开场白已发出', auto: true })
-  } else if (task.key.startsWith('recontact:') && c.stage === '暂不感兴趣') {
-    changeStage(ctx, c, '已建联', { reason: '「再次联系」已发出，按已建联的规则继续', auto: true })
+  if (task.key.startsWith('open:') && c.stage === STAGE.connected) {
+    addLog(ctx.db, ctx.clock, { creatorId: c.id, kind: 'stage', from: STAGE.uncontacted, to: STAGE.connected, reason: '开场白已发出', auto: true })
+  } else if (task.key.startsWith('recontact:') && c.stage === STAGE.notNow) {
+    changeStage(ctx, c, STAGE.connected, { reason: '「再次联系」已发出，按已建联的规则继续', auto: true })
   }
 }
 

@@ -6,6 +6,7 @@
  * 审核通过 / 打回 / 跳过、进产品讲解、标骗子、改政策都不会由这里发生。
  */
 import { getCreator, type Creator } from '../creators'
+import { STAGE } from '../stages'
 import { aiSuggestionProblem, applyAiSuggestion, fillAiFields, setIntentNote, type FlowContext } from '../flow'
 import { suggestionsOf, type AiOutput } from './schema'
 import type { Suggestion, SuggestionStatus } from './suggestion-types'
@@ -47,8 +48,8 @@ export function suggestionsFrom(c: Creator, o: AiOutput): { suggestions: Suggest
     const check = CHECK_LABEL[s]
     const label = check
       ? `清单：${check} → 待审核`
-      : `阶段：${c.stage} → ${s}${s === '暂不感兴趣' ? `（${recontactOn ?? '默认天数后'}再联系）` : ''}${s === '明确拒绝' ? '（取消全部待发任务，不进黑名单）' : ''}`
-    if (!list.some((x) => x.id === `stage:${s}`)) list.push(one(`stage:${s}`, 'stage', label, s, s === '暂不感兴趣' ? recontactOn : null))
+      : `阶段：${c.stage} → ${s}${s === STAGE.notNow ? `（${recontactOn ?? '默认天数后'}再联系）` : ''}${s === STAGE.refused ? '（取消全部待发任务，不进黑名单）' : ''}`
+    if (!list.some((x) => x.id === `stage:${s}`)) list.push(one(`stage:${s}`, 'stage', label, s, s === STAGE.notNow ? recontactOn : null))
   }
   return { suggestions: list, notes }
 }

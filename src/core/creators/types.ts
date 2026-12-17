@@ -1,27 +1,6 @@
 import { z } from 'zod'
 
-/**
- * 合作阶段（顺序见 docs/architecture.md「流程引擎」）。合作准备中是「一个阶段 + 一张清单」，清单项的通过 / 打回 / 跳过和进入产品讲解都由我操作。
- * 「已收货」之后按合作类型分叉；暂不感兴趣 / 明确拒绝 / 不符合要求是结束状态。
- */
-export const STAGES = [
-  '未联系',
-  '已建联',
-  '沟通中',
-  '合作准备中',
-  '产品讲解',
-  '待下单',
-  '已寄样',
-  '已收货',
-  '视频已发布',
-  '已收到反馈',
-  '已完成',
-  '暂不感兴趣',
-  '明确拒绝',
-  '不符合要求'
-] as const
-export type Stage = (typeof STAGES)[number]
-export const FIRST_STAGE: Stage = '未联系'
+export { FIRST_STAGE, STAGES, type Stage } from '../stages'
 
 /** 合作类型：TK 视频（收货后发视频）/ 私下反馈（收货后私下反馈）。为空按 TK 视频处理。 */
 export const COOP_TYPES = ['TK 视频', '私下反馈'] as const

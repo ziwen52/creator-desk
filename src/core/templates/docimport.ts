@@ -12,6 +12,7 @@
  */
 import mammoth from 'mammoth'
 import { blocksFromHtml, blocksFromMarkdown, type Block } from './blocks'
+import { LEGACY_STAGE_NAMES } from '../stages'
 import { MAX_IMAGES, type Purpose } from './types'
 
 export interface ImportedTemplate {
@@ -91,7 +92,7 @@ function applyAttr(item: ImportedTemplate, line: string, stages: readonly string
     const value = m[2]!.trim()
     if (key === 'stages') {
       // 旧文档里的「已回复」「有意向」已合并为「沟通中」
-      const list = [...new Set(splitList(value).map((s) => (s === '已回复' || s === '有意向' ? '沟通中' : s)))]
+      const list = [...new Set(splitList(value).map((s) => LEGACY_STAGE_NAMES[s] ?? s))]
       const unknown = list.filter((s) => !stages.includes(s))
       item.stages = list.filter((s) => stages.includes(s))
       if (unknown.length) item.warnings.push(`不认识的阶段：${unknown.join('、')}`)

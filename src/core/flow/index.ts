@@ -6,7 +6,7 @@ export { createFlowEngine, evaluateCreator, FLOW_TICK_MS, handleSent, TAKEOVER_C
 export type { AiHooks, FlowContext, FlowNotice, ScheduledStep, StageNotice } from './context'
 export { notifyStage } from './notice'
 export { ATTENTION_MAX_REMINDERS, ATTENTION_REMIND_MS, clearAttention, listAttention, needsAttention, remindAttention } from './attention'
-export { AI_SUGGESTIONS, aiSuggestionProblem, applyAiSuggestion, fillAiFields, isActiveForAi, notifyMe, type AiStageResult, type ExtractedFields } from './ai-actions'
+export { AI_SUGGESTIONS, aiSuggestionProblem, applyAiSuggestion, fillAiFields, aiTransitionsFor, isActiveForAi, notifyMe, type AiStageResult, type ExtractedFields } from './ai-actions'
 export { checkTakeover, creatorKey, handleIncoming, shouldAutoCreate, type IncomingMessage } from './inbound'
 export { resolvePendingPhone } from './resolve'
 export { planFor, todoKey, visitStart, type NextStep, type Plan } from './plan'

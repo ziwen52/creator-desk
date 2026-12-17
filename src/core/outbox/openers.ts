@@ -4,6 +4,7 @@
  */
 import type { Clock } from '../clock'
 import { getCreator } from '../creators'
+import { STAGE } from '../stages'
 import type { Db } from '../db'
 import { getBrandByName, listTemplates, pickTemplate, renderText, variablesFor } from '../templates'
 import { getOutboxSettings } from './settings'
@@ -38,7 +39,7 @@ export function enqueueOpeners(
     if (c.blacklisted) skip('在黑名单里')
     else if (NEVER_SEND_STAGES.has(c.stage)) skip(`阶段是「${c.stage}」，不发开场白`)
     else if (c.fromHistory) skip('来自历史数据（先「纳入自动流程」）')
-    else if (c.stage !== '未联系') skip(`已经联系过（${c.stage}）`)
+    else if (c.stage !== STAGE.uncontacted) skip(`已经联系过（${c.stage}）`)
     else {
       const t = pickTemplate(templates, 'opener', c, { random })
       if (!t) {

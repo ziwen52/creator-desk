@@ -5,6 +5,7 @@ import { createManualClock } from '../../src/core/clock'
 import { builtinMigrations, openDatabase, setSetting } from '../../src/core/db'
 import { listTemplates } from '../../src/core/templates'
 import { createTestDir } from '../helpers/test-dir'
+import { STAGE } from '../../src/core/stages'
 
 describe('迁移 008 + 009：话术库 → 素材库，范例去掉标签', () => {
   it('M3 的用途都变成范例（009 丢掉标签和轮次、保留文字），一条不删', () => {
@@ -16,7 +17,7 @@ describe('迁移 008 + 009：话术库 → 素材库，范例去掉标签', () =
       'INSERT INTO templates (code, name, purpose, round, stages, brands, body, images, enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 0, 0)'
     )
     const old = [['T1', 'opener'], ['T2', 'followup'], ['T3', 'nudge'], ['T4', 'ask_info'], ['T5', 'ask_video'], ['T6', 'form_link'], ['T7', 'product_images'], ['T8', 'recontact']] as const
-    for (const [code, purpose] of old) ins.run(code, `测试 ${code}`, purpose, purpose === 'followup' ? 2 : null, code === 'T3' ? '["有意向","已收货"]' : '[]', '[]', `测试正文 ${code}`, '[]')
+    for (const [code, purpose] of old) ins.run(code, `测试 ${code}`, purpose, purpose === 'followup' ? 2 : null, code === 'T3' ? JSON.stringify(['有意向', STAGE.received]) : '[]', '[]', `测试正文 ${code}`, '[]')
     first.db.close()
 
     const second = openDatabase({ file, clock })
@@ -28,7 +29,7 @@ describe('迁移 008 + 009：话术库 → 素材库，范例去掉标签', () =
       T1: 'opener', T2: 'example', T3: 'example', T4: 'example', T5: 'example', T6: 'example', T7: 'product_images', T8: 'example'
     })
     expect(list.find((t) => t.code === 'T2')).toMatchObject({ body: '测试正文 T2', stages: [] })
-    expect(list.find((t) => t.code === 'T3')!.stages).toEqual(['沟通中', '已收货'])
+    expect(list.find((t) => t.code === 'T3')!.stages).toEqual([STAGE.talking, STAGE.received])
     const cols = (second.db.prepare('PRAGMA table_info(templates)').all() as { name: string }[]).map((c) => c.name)
     expect(cols).not.toContain('tag')
     expect(cols).not.toContain('round')
@@ -49,8 +50,8 @@ describe('AI 设置', () => {
     const { db } = fresh()
     const s = getAiSettings(db)
     expect(s).toMatchObject({ enabled: false, tierGlobal: 'shadow', confidenceThreshold: 0.7, mergeWaitSec: 60, dailyCallLimit: 300, perCreatorDaily: 6, baselineEnabled: true, retentionDays: 90 })
-    expect(tierFor(s, 'stage_notice', '合作准备中')).toBe('draft')
-    expect(tierFor(s, 'reply', '沟通中')).toBe('shadow')
+    expect(tierFor(s, 'stage_notice', STAGE.prep)).toBe('draft')
+    expect(tierFor(s, 'reply', STAGE.talking)).toBe('shadow')
   })
 
   it('旧设置里带着已经删除的字段（可选检查、长度上限、拦截词）：照常读出其他设置，不回退成默认', () => {
@@ -83,36 +84,36 @@ describe('AI 设置', () => {
     const { db, clock } = fresh()
     setSetting(db, clock, 'ai.settings', {
       ...DEFAULT_AI_SETTINGS,
-      allowedStages: ['已建联', '已回复', '有意向', '已收货'],
+      allowedStages: [STAGE.connected, '已回复', '有意向', STAGE.received],
       tierOverrides: { 'reply|有意向': 'auto', '*|已回复': 'draft' }
     })
     const s = getAiSettings(db)
-    expect(s.allowedStages).toEqual(['已建联', '沟通中', '已收货'])
+    expect(s.allowedStages).toEqual([STAGE.connected, STAGE.talking, STAGE.received])
     expect(s.tierOverrides).toEqual({ 'reply|沟通中': 'auto', '*|沟通中': 'draft' })
   })
 
   it('产品讲解、待下单不能交给 AI；已建联只用于跟进；明确拒绝不调用', () => {
     const { db, clock } = fresh()
-    expect(() => saveAiSettings(db, clock, { allowedStages: ['沟通中', '产品讲解'] })).toThrow(/人工处理/)
+    expect(() => saveAiSettings(db, clock, { allowedStages: [STAGE.talking, STAGE.explain] })).toThrow(/人工处理/)
     expect(() => saveAiSettings(db, clock, { allowedStages: ['已回复'] as never })).toThrow()
-    expect(() => saveAiSettings(db, clock, { allowedStages: ['待下单'] })).toThrow()
+    expect(() => saveAiSettings(db, clock, { allowedStages: [STAGE.toOrder] })).toThrow()
     const s = getAiSettings(db)
-    expect(stageAllowed(s, '产品讲解', 'reply')).toBe(false)
-    expect(stageAllowed(s, '待下单', 'followup')).toBe(false)
-    expect(stageAllowed(s, '已建联', 'followup')).toBe(true)
-    expect(stageAllowed(s, '已建联', 'reply')).toBe(false)
-    expect(stageAllowed(s, '明确拒绝', 'reply')).toBe(false)
-    saveAiSettings(db, clock, { allowedStages: ['已收货'] })
-    expect(stageAllowed(getAiSettings(db), '沟通中', 'reply')).toBe(false)
+    expect(stageAllowed(s, STAGE.explain, 'reply')).toBe(false)
+    expect(stageAllowed(s, STAGE.toOrder, 'followup')).toBe(false)
+    expect(stageAllowed(s, STAGE.connected, 'followup')).toBe(true)
+    expect(stageAllowed(s, STAGE.connected, 'reply')).toBe(false)
+    expect(stageAllowed(s, STAGE.refused, 'reply')).toBe(false)
+    saveAiSettings(db, clock, { allowedStages: [STAGE.received] })
+    expect(stageAllowed(getAiSettings(db), STAGE.talking, 'reply')).toBe(false)
   })
 
   it('档位优先级：触发 + 阶段 > 触发 > 阶段 > 全局', () => {
     const s = { ...DEFAULT_AI_SETTINGS, tierGlobal: 'shadow' as const, tierOverrides: { 'reply|*': 'draft' as const, '*|沟通中': 'auto' as const, 'reply|已收货': 'auto' as const } }
-    expect(tierFor(s, 'reply', '沟通中')).toBe('draft')
-    expect(tierFor(s, 'followup', '沟通中')).toBe('auto')
-    expect(tierFor(s, 'reply', '沟通中')).toBe('draft')
-    expect(tierFor(s, 'reply', '已收货')).toBe('auto')
-    expect(tierFor(s, 'recontact', '暂不感兴趣')).toBe('shadow')
+    expect(tierFor(s, 'reply', STAGE.talking)).toBe('draft')
+    expect(tierFor(s, 'followup', STAGE.talking)).toBe('auto')
+    expect(tierFor(s, 'reply', STAGE.talking)).toBe('draft')
+    expect(tierFor(s, 'reply', STAGE.received)).toBe('auto')
+    expect(tierFor(s, 'recontact', STAGE.notNow)).toBe('shadow')
   })
 
   it('「测试用」适配器不能保存到设置里', () => {

@@ -6,6 +6,7 @@
  */
 import { ConnectionError, type WaMessage } from '../connection'
 import { getCreator, getCreatorByPhone, updateCreators } from '../creators'
+import { STAGE, stageIs, stagesWhere } from '../stages'
 import { lastIncomingAt, recordSent } from '../messages'
 import { checkSend, emergencyStop, evaluateHealth, recordSend, type IsRefused } from '../safety'
 import { imagePath } from '../templates'
@@ -20,7 +21,7 @@ export const EXPIRE_AFTER_MS = 72 * 60 * 60_000
 export const MAX_ATTEMPTS = 3
 const RETRY_DELAY_MS = 5 * 60_000
 /** 这些阶段一律不发（黑名单只放骗子，明确拒绝、不符合要求靠阶段拦住） */
-export const NEVER_SEND_STAGES: ReadonlySet<string> = new Set(['明确拒绝', '不符合要求'])
+export const NEVER_SEND_STAGES: ReadonlySet<string> = new Set(stagesWhere('neverSend'))
 const VERIFY_LIMIT = 50
 /** 核对聊天记录时，往前多看一点（手机时间和电脑时间可能有偏差） */
 const VERIFY_SLACK_MS = 2 * 60_000
@@ -38,7 +39,7 @@ export function createSender(opts: SenderOptions) {
 
   const isRefused: IsRefused = (phone) => {
     const c = getCreatorByPhone(db, phone)
-    return c !== null && (c.blacklisted || c.stage === '明确拒绝' || c.stage === '暂不感兴趣')
+    return c !== null && (c.blacklisted || stageIs(c.stage, 'refusal'))
   }
 
   function afterRecord(change: 'throttled' | 'recovered' | null): void {
@@ -62,7 +63,7 @@ export function createSender(opts: SenderOptions) {
     updateTask(db, clock, task.id, { status: 'sent', sentAt: clock.now(), partsSent: partsOf(task).length, reason: null, nextTryAt: null })
     if (task.kind === 'open' && task.creatorId !== null) {
       const c = getCreator(db, task.creatorId)
-      if (c && c.stage === '未联系') updateCreators(db, clock, [c.id], { stage: '已建联' })
+      if (c && c.stage === STAGE.uncontacted) updateCreators(db, clock, [c.id], { stage: STAGE.connected })
     }
     afterRecord(recordSend(db, clock, { phone: task.phone, kind: task.kind, auto: task.mode === 'auto', outcome: 'sent', isRefused }, random))
     opts.onSent?.(getTask(db, task.id)!)

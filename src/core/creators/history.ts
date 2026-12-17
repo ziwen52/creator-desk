@@ -9,6 +9,7 @@
  * - 「意向」列写进意向备注（只记录，不触发任何动作）。
  */
 import type { Stage } from './types'
+import { STAGE } from '../stages'
 
 export interface HistoryInput {
   status: string
@@ -27,16 +28,16 @@ export interface HistoryResult {
   unknown: string | null
 }
 
-const BY_STAGE: Record<string, Stage> = { 已回复: '沟通中', 有意向: '沟通中', 已报价: '待下单', 已寄样: '已寄样', 已成交: '已完成' }
+const BY_STAGE: Record<string, Stage> = { 已回复: STAGE.talking, 有意向: STAGE.talking, 已报价: STAGE.toOrder, 已寄样: STAGE.shipped, 已成交: STAGE.done }
 const BY_STATUS: Record<string, Stage> = {
-  已发送: '已建联',
-  待跟进: '已建联',
-  '已结束-无回复': '已建联',
-  已回复: '沟通中',
-  有意向: '沟通中',
-  待发送: '未联系',
-  跳过: '未联系',
-  失败: '未联系'
+  已发送: STAGE.connected,
+  待跟进: STAGE.connected,
+  '已结束-无回复': STAGE.connected,
+  已回复: STAGE.talking,
+  有意向: STAGE.talking,
+  待发送: STAGE.uncontacted,
+  跳过: STAGE.uncontacted,
+  失败: STAGE.uncontacted
 }
 
 /** 统一各种横杠和空白，便于对照（「已结束 — 无回复」也能认出来）。 */
@@ -56,12 +57,12 @@ export function historyStage(input: HistoryInput): HistoryResult {
   if (input.status.trim()) notes.push(`历史状态：${input.status.trim()}`)
   if (input.stage.trim()) notes.push(`历史阶段：${input.stage.trim()}`)
 
-  if (status === '已拒绝' || stage === '已流失') return { stage: '明确拒绝', notes, intentNote, unknown: null }
+  if (status === '已拒绝' || stage === '已流失') return { stage: STAGE.refused, notes, intentNote, unknown: null }
   if (stage) {
     const s = BY_STAGE[stage]
     return s ? { stage: s, notes, intentNote, unknown: null } : { stage: null, notes, intentNote, unknown: `阶段「${input.stage.trim()}」` }
   }
-  if (!status) return { stage: '未联系', notes, intentNote, unknown: null }
+  if (!status) return { stage: STAGE.uncontacted, notes, intentNote, unknown: null }
   const s = BY_STATUS[status]
   if (!s) return { stage: null, notes, intentNote, unknown: `状态「${input.status.trim()}」` }
   if (status === '失败') notes.unshift('历史发送失败')

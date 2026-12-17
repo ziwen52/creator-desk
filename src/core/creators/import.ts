@@ -12,6 +12,7 @@ import { cleanPhone } from './phone'
 import { existingPhones, insertCreator } from './store'
 import type { Table } from './table'
 import { DEFAULT_COOP_TYPE, STAGES, type CreatorPatch, type Stage } from './types'
+import { STAGE } from '../stages'
 
 export const IMPORT_FIELDS = [
   'ignore',
@@ -149,7 +150,7 @@ export function previewImport(db: Db, table: Table, mappingInput: Mapping, optio
       if (n === null) notes.push(`粉丝数：${followers}`)
       else fields.followers = n
     }
-    let stage: Stage | null = '未联系'
+    let stage: Stage | null = STAGE.uncontacted
     let unknown: string | null = null
     if (history) {
       const r = historyStage({ status: get('historyStatus'), stage: get('historyStage'), intent: get('historyIntent') })

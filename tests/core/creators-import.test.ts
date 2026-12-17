@@ -17,6 +17,7 @@ import {
   type Table
 } from '../../src/core/creators'
 import { openDatabase } from '../../src/core/db'
+import { STAGE } from '../../src/core/stages'
 
 function setup() {
   const clock = createManualClock(Date.UTC(2026, 0, 1))
@@ -85,7 +86,7 @@ describe('导入预览与写入', () => {
     expect(p.counts).toMatchObject({ new: 2, duplicate: 1, exists: 1, invalid: 1 })
     expect(applyImport(db, clock, table, detectMapping(table[0]!), {})).toEqual({ inserted: 2, skipped: 3 })
     expect(listCreators(db).map((c) => c.phone)).toEqual(['15550003', '15550001', '15550004'])
-    expect(listCreators(db)[1]).toMatchObject({ name: 'Amy', stage: '未联系', fromHistory: false })
+    expect(listCreators(db)[1]).toMatchObject({ name: 'Amy', stage: STAGE.uncontacted, fromHistory: false })
   })
 
   it('默认国家区号', () => {
@@ -114,25 +115,25 @@ describe('飞书历史数据', () => {
   const h = (status: string, stage: string, intent = '') => historyStage({ status, stage, intent })
 
   it('拒绝类最优先：状态已拒绝、阶段已流失 → 明确拒绝（不进黑名单）', () => {
-    expect(h('已拒绝', '已寄样')).toMatchObject({ stage: '明确拒绝' })
-    expect(h('已回复', '已流失')).toMatchObject({ stage: '明确拒绝' })
+    expect(h('已拒绝', STAGE.shipped)).toMatchObject({ stage: STAGE.refused })
+    expect(h('已回复', '已流失')).toMatchObject({ stage: STAGE.refused })
     expect(h('已拒绝', '')).not.toHaveProperty('blacklist')
   })
 
   it('其次看阶段列（飞书的已回复 / 有意向 → 沟通中）', () => {
-    expect(h('已发送', '已回复').stage).toBe('沟通中')
-    expect(h('已发送', '有意向').stage).toBe('沟通中')
-    expect(h('', '已报价').stage).toBe('待下单')
-    expect(h('', '已寄样').stage).toBe('已寄样')
-    expect(h('', '已成交').stage).toBe('已完成')
+    expect(h('已发送', '已回复').stage).toBe(STAGE.talking)
+    expect(h('已发送', '有意向').stage).toBe(STAGE.talking)
+    expect(h('', '已报价').stage).toBe(STAGE.toOrder)
+    expect(h('', STAGE.shipped).stage).toBe(STAGE.shipped)
+    expect(h('', '已成交').stage).toBe(STAGE.done)
   })
 
   it('阶段为空时看状态', () => {
-    for (const s of ['已发送', '待跟进', '已结束-无回复', '已结束—无回复']) expect(h(s, '').stage).toBe('已建联')
-    expect(h('已回复', '').stage).toBe('沟通中')
-    expect(h('待发送', '').stage).toBe('未联系')
-    expect(h('跳过', '').stage).toBe('未联系')
-    expect(h('失败', '')).toMatchObject({ stage: '未联系', notes: ['历史发送失败', '历史状态：失败'] })
+    for (const s of ['已发送', '待跟进', '已结束-无回复', '已结束—无回复']) expect(h(s, '').stage).toBe(STAGE.connected)
+    expect(h('已回复', '').stage).toBe(STAGE.talking)
+    expect(h('待发送', '').stage).toBe(STAGE.uncontacted)
+    expect(h('跳过', '').stage).toBe(STAGE.uncontacted)
+    expect(h('失败', '')).toMatchObject({ stage: STAGE.uncontacted, notes: ['历史发送失败', '历史状态：失败'] })
   })
 
   it('对不上的值需要用户选', () => {
@@ -156,20 +157,20 @@ describe('飞书历史数据', () => {
     expect(() => applyImport(db, clock, table, mapping, {})).toThrow('第 4 行')
     expect(listCreators(db)).toHaveLength(0)
 
-    expect(applyImport(db, clock, table, mapping, { 4: '已建联' }).inserted).toBe(3)
+    expect(applyImport(db, clock, table, mapping, { 4: STAGE.connected }).inserted).toBe(3)
     const [a, b, c] = listCreators(db)
-    expect(a).toMatchObject({ stage: '待下单', source: '导入', coopType: 'TK 视频', brand: null, fromHistory: true, blacklisted: false })
+    expect(a).toMatchObject({ stage: STAGE.toOrder, source: '导入', coopType: 'TK 视频', brand: null, fromHistory: true, blacklisted: false })
     expect(a!.note).toBe('历史状态：已发送\n历史阶段：已报价')
     expect(a).toMatchObject({ intentNote: '高', intentSource: '手动' })
-    expect(b).toMatchObject({ stage: '明确拒绝', blacklisted: false, fromHistory: true, intentNote: null })
-    expect(c).toMatchObject({ stage: '已建联', note: '历史状态：奇怪', intentNote: '低' })
+    expect(b).toMatchObject({ stage: STAGE.refused, blacklisted: false, fromHistory: true, intentNote: null })
+    expect(c).toMatchObject({ stage: STAGE.connected, note: '历史状态：奇怪', intentNote: '低' })
   })
 
   it('为标黄的行选「明确拒绝」不加入黑名单（黑名单只放骗子）', () => {
     const { db, clock } = setup()
     const table: Table = [['手机号', '状态'], ['15550001', '？？']]
-    applyImport(db, clock, table, detectMapping(table[0]!), { 2: '明确拒绝' })
-    expect(listCreators(db)[0]).toMatchObject({ stage: '明确拒绝', blacklisted: false })
+    applyImport(db, clock, table, detectMapping(table[0]!), { 2: STAGE.refused })
+    expect(listCreators(db)[0]).toMatchObject({ stage: STAGE.refused, blacklisted: false })
   })
 })
 
@@ -193,8 +194,8 @@ describe('列表、批量修改、导出', () => {
     const a = upsertCreator(db, clock, '15550001')
     const b = upsertCreator(db, clock, '15550002')
     clock.advance(60_000)
-    expect(updateCreators(db, clock, [a.id, b.id], { stage: '已建联', coopType: 'TK 视频' })).toBe(2)
-    expect(listCreators(db).every((c) => c.stage === '已建联' && c.stageUpdatedAt === clock.now())).toBe(true)
+    expect(updateCreators(db, clock, [a.id, b.id], { stage: STAGE.connected, coopType: 'TK 视频' })).toBe(2)
+    expect(listCreators(db).every((c) => c.stage === STAGE.connected && c.stageUpdatedAt === clock.now())).toBe(true)
     clock.advance(60_000)
     updateCreators(db, clock, [a.id], { note: 'x' })
     expect(listCreators(db)[0]!.stageUpdatedAt).toBe(clock.now() - 60_000)

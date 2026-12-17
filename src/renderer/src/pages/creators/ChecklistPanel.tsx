@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { CreatorView, FlowAction, ReceivedItemName } from '../../../../preload/api'
 import { errorText, fmtTime } from '../../ui'
 import { promptText } from './flow-ui'
+import { STAGE } from '../../../../core/stages'
 
 /**
  * 合作清单（详情页）：亚马逊主页 + TK 账号、合作政策、验证视频、报名填表。顺序不限。
@@ -26,7 +27,7 @@ export function unfinished(c: CreatorView): string[] {
 
 function ItemButtons(props: { c: CreatorView; item: ReceivedItemName; status: string; run: Run; busy: boolean }): React.JSX.Element | null {
   const { c, item, status, run, busy } = props
-  if (c.stage !== '合作准备中') return null
+  if (c.stage !== STAGE.prep) return null
   const ask = (title: string, kind: 'itemReject' | 'itemSkip'): void => {
     const reason = promptText(title)
     if (reason) run({ kind, id: c.id, item, reason })
@@ -92,7 +93,7 @@ export function ChecklistPanel(props: { creator: CreatorView; run: Run; busy: bo
   return (
     <section>
       <h3>合作清单</h3>
-      {c.stage !== '合作准备中' && <p className="muted">清单的「已收到 / 通过 / 打回 / 跳过」只在「合作准备中」阶段可用；资料和政策随时可以填。</p>}
+      {c.stage !== STAGE.prep && <p className="muted">清单的「已收到 / 通过 / 打回 / 跳过」只在「合作准备中」阶段可用；资料和政策随时可以填。</p>}
       <ul className="checklist">
         <Row label="亚马逊主页 + TK 账号" status={c.profileStatus} at={c.profileAt} note={c.profileNote}>
           <div className="toolbar wrap">

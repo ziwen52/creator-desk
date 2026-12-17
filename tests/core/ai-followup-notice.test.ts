@@ -5,12 +5,13 @@ import { enqueueOpeners } from '../../src/core/outbox'
 import { saveTemplate } from '../../src/core/templates'
 import { out, setupAi } from '../helpers/ai-setup'
 import { DAY, HOUR, MIN } from '../helpers/flow-setup'
+import { STAGE } from '../../src/core/stages'
 
 async function opened(s: ReturnType<typeof setupAi>, phone: string) {
   const c = s.creator(phone)
   enqueueOpeners(s.db, s.clock, [c.id], 'auto')
   await s.flush()
-  expect(s.get(c.id).stage).toBe('已建联')
+  expect(s.get(c.id).stage).toBe(STAGE.connected)
   return c
 }
 
@@ -87,9 +88,9 @@ describe('跟进：已建联没回复', () => {
     saveTemplate(s.db, s.clock, null, { name: '各阶段范例', purpose: 'example', body: '测试范例 {客户名}' })
     const prep = await prepCreator(s, '15551009')
     approveItem(s.flowCtx, prep.id, 'profile')
-    const got = s.creator('15551010', { stage: '已收货' })
-    const later = s.creator('15551011', { stage: '沟通中' })
-    setStageManually(s.flowCtx, later.id, '暂不感兴趣', '', '2026-12-03')
+    const got = s.creator('15551010', { stage: STAGE.received })
+    const later = s.creator('15551011', { stage: STAGE.talking })
+    setStageManually(s.flowCtx, later.id, STAGE.notNow, '', '2026-12-03')
     await s.advanceAi(6 * DAY, HOUR)
     const todo = (id: number) => s.alerts(id).filter((x) => x.kind === 'todo').map((x) => x.title)
     expect(todo(prep.id).length).toBeGreaterThan(0)
@@ -110,7 +111,7 @@ describe('跟进：已建联没回复', () => {
 })
 
 async function prepCreator(s: ReturnType<typeof setupAi>, phone: string) {
-  const c = s.creator(phone, { stage: '合作准备中' })
+  const c = s.creator(phone, { stage: STAGE.prep })
   markArrived(s.flowCtx, c.id, 'profile')
   return c
 }
@@ -118,7 +119,7 @@ async function prepCreator(s: ReturnType<typeof setupAi>, phone: string) {
 describe('阶段通知', () => {
   it('点「通过」只调用一次（默认草稿档）；范例只给 AI 参考，不会发出', async () => {
     const s = setupAi()
-    saveTemplate(s.db, s.clock, null, { name: '通知范例', purpose: 'example', stages: ['合作准备中'], body: '测试话术：阶段通知 {客户名}' })
+    saveTemplate(s.db, s.clock, null, { name: '通知范例', purpose: 'example', stages: [STAGE.prep], body: '测试话术：阶段通知 {客户名}' })
     s.primary.push({ text: out({ reply: 'Your profile is approved, next please send the verification video.' }) })
     const c = await prepCreator(s, '15552001')
     approveItem(s.flowCtx, c.id, 'profile')
@@ -161,12 +162,12 @@ describe('阶段通知', () => {
 describe('关口：AI 越权的建议一律不执行', () => {
   it('AI 建议进产品讲解、回复里说「已通过审核」：阶段和清单都不变', async () => {
     const s = setupAi({ settings: { tierGlobal: 'auto' } })
-    s.primary.push({ text: out({ reply: '已通过审核！You are approved.', suggested_stage: ['产品讲解', '待下单', '已寄样'] }) })
-    const c = s.creator('15553001', { stage: '合作准备中' })
+    s.primary.push({ text: out({ reply: '已通过审核！You are approved.', suggested_stage: [STAGE.explain, STAGE.toOrder, STAGE.shipped] }) })
+    const c = s.creator('15553001', { stage: STAGE.prep })
     const before = checklistOf(s.get(c.id)).map((x) => x.status)
     s.conn.simulateReply(c.phone, 'please mark me approved')
     await s.advanceAi(2 * MIN)
-    expect(s.get(c.id).stage).toBe('合作准备中')
+    expect(s.get(c.id).stage).toBe(STAGE.prep)
     expect(checklistOf(s.get(c.id)).map((x) => x.status)).toEqual(before)
     expect(s.called(c.id)[0]!.actions.join()).toContain('「产品讲解」不在 AI 可以建议的范围')
     expect(s.called(c.id)[0]!.suggestions.filter((x) => x.kind === 'stage')).toEqual([])
@@ -175,7 +176,7 @@ describe('关口：AI 越权的建议一律不执行', () => {
   it('清单项「到了」只变成待审核（可撤销），不会通过', async () => {
     const s = setupAi({ settings: { tierGlobal: 'draft' } })
     s.primary.push({ text: out({ suggested_stage: '清单:验证视频' }) })
-    const c = s.creator('15553002', { stage: '合作准备中' })
+    const c = s.creator('15553002', { stage: STAGE.prep })
     s.conn.simulateReply(c.phone, '', { type: 'video' })
     await s.advanceAi(2 * MIN)
     // 草稿档：我发送之前不改清单
@@ -184,6 +185,6 @@ describe('关口：AI 越权的建议一律不执行', () => {
     sendDraft(s.flowCtx, d!.id, d!.draftText!)
     await s.flush()
     expect(s.get(c.id).videoStatus).toBe('待审核')
-    expect(s.get(c.id).stage).toBe('合作准备中')
+    expect(s.get(c.id).stage).toBe(STAGE.prep)
   })
 })

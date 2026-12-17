@@ -6,52 +6,53 @@ import { enqueue, listTasks } from '../../src/core/outbox'
 import { saveTemplate } from '../../src/core/templates'
 import { out, setupAi } from '../helpers/ai-setup'
 import { HOUR, MIN } from '../helpers/flow-setup'
+import { STAGE } from '../../src/core/stages'
 
 describe('AI 的判断', () => {
   it('已寄样 + 任何「收到了」的说法 → 已收货', async () => {
     for (const [i, text] of ['got it today!', 'the package arrived', '收到啦，谢谢'].entries()) {
       const s = setupAi({ settings: { tierGlobal: 'auto' } })
-      s.primary.push({ text: out({ suggested_stage: '已收货', reply: 'Great, enjoy!' }) })
-      const c = s.creator(`1555400${i}`, { stage: '已寄样' })
+      s.primary.push({ text: out({ suggested_stage: STAGE.received, reply: 'Great, enjoy!' }) })
+      const c = s.creator(`1555400${i}`, { stage: STAGE.shipped })
       s.conn.simulateReply(c.phone, text)
       await s.advanceAi(2 * MIN)
-      expect(s.get(c.id).stage).toBe('已收货')
+      expect(s.get(c.id).stage).toBe(STAGE.received)
     }
   })
 
   it('「别再联系我」→ 自动档也不自动发、不自动改阶段；我确认后才明确拒绝：取消待发任务、通知我、不进黑名单', async () => {
     const s = setupAi({ settings: { tierGlobal: 'auto' } })
-    s.primary.push({ text: out({ suggested_stage: '明确拒绝', intent_note: '对方说不要再联系', reply: 'Understood, sorry for bothering you.' }) })
-    const c = s.creator('15554010', { stage: '沟通中' })
+    s.primary.push({ text: out({ suggested_stage: STAGE.refused, intent_note: '对方说不要再联系', reply: 'Understood, sorry for bothering you.' }) })
+    const c = s.creator('15554010', { stage: STAGE.talking })
     enqueue(s.db, s.clock, { key: `follow:${c.id}:9:test`, creatorId: c.id, phone: c.phone, scheduledAt: s.clock.now() + 5 * HOUR, body: 'test', source: '测试' })
     s.conn.simulateReply(c.phone, "don't contact me again")
     await s.advanceAi(2 * MIN)
-    expect(s.get(c.id).stage).toBe('沟通中')
+    expect(s.get(c.id).stage).toBe(STAGE.talking)
     expect(s.sentTo(c.phone)).toHaveLength(0)
     const draft = s.drafts(c.id)[0]!
-    expect(draft.blocked.join()).toContain('明确拒绝')
+    expect(draft.blocked.join()).toContain(STAGE.refused)
     expect(listAttention(s.db).some((a) => a.creatorId === c.id)).toBe(true)
     applyDraftOnly(s.flowCtx, draft.id)
     const after = s.get(c.id)
-    expect(after.stage).toBe('明确拒绝')
+    expect(after.stage).toBe(STAGE.refused)
     expect(after.blacklisted).toBe(false)
     expect(listTasks(s.db).filter((t) => t.creatorId === c.id && t.status === 'pending')).toHaveLength(0)
-    expect(s.alerts(c.id).some((a) => a.title.includes('明确拒绝'))).toBe(true)
+    expect(s.alerts(c.id).some((a) => a.title.includes(STAGE.refused))).toBe(true)
     expect(s.sentTo(c.phone)).toHaveLength(0)
   })
 
   it('意向备注：AI 写一句话，只记录、不改阶段；影子档只写「会怎么做」', async () => {
     const s = setupAi({ settings: { tierGlobal: 'auto' } })
     s.primary.push({ text: out({ intent_note: '愿意合作，想要蓝色款' }) })
-    const c = s.creator('15554011', { stage: '沟通中' })
+    const c = s.creator('15554011', { stage: STAGE.talking })
     s.conn.simulateReply(c.phone, 'sounds good, do you have blue?')
     await s.advanceAi(2 * MIN)
-    expect(s.get(c.id)).toMatchObject({ intentNote: '愿意合作，想要蓝色款', intentSource: 'AI', stage: '沟通中' })
+    expect(s.get(c.id)).toMatchObject({ intentNote: '愿意合作，想要蓝色款', intentSource: 'AI', stage: STAGE.talking })
     expect(s.called(c.id)[0]!.actions.join()).toContain('意向备注')
 
     const sh = setupAi({ settings: { tierGlobal: 'shadow' } })
     sh.primary.push({ text: out({ intent_note: '测试备注' }) })
-    const d = sh.creator('15554018', { stage: '沟通中' })
+    const d = sh.creator('15554018', { stage: STAGE.talking })
     sh.conn.simulateReply(d.phone, 'hello')
     await sh.advanceAi(2 * MIN)
     expect(sh.get(d.id).intentNote).toBeNull()
@@ -61,17 +62,17 @@ describe('AI 的判断', () => {
   it('暂不感兴趣：AI 建议 + 再联系日期；没给日期默认 60 天后；取消待发任务', async () => {
     const s = setupAi({ settings: { tierGlobal: 'auto' } })
     s.primary.push(
-      { text: out({ suggested_stage: '暂不感兴趣', extracted: { recontact_date: '2027-03-01' } }) },
-      { text: out({ suggested_stage: '暂不感兴趣' }) }
+      { text: out({ suggested_stage: STAGE.notNow, extracted: { recontact_date: '2027-03-01' } }) },
+      { text: out({ suggested_stage: STAGE.notNow }) }
     )
-    const a = s.creator('15554019', { stage: '沟通中' })
+    const a = s.creator('15554019', { stage: STAGE.talking })
     s.conn.simulateReply(a.phone, 'busy until March')
     await s.advanceAi(2 * MIN)
-    expect(s.get(a.id)).toMatchObject({ stage: '暂不感兴趣', recontactOn: '2027-03-01', blacklisted: false })
-    const b = s.creator('15554020', { stage: '已收货' })
+    expect(s.get(a.id)).toMatchObject({ stage: STAGE.notNow, recontactOn: '2027-03-01', blacklisted: false })
+    const b = s.creator('15554020', { stage: STAGE.received })
     s.conn.simulateReply(b.phone, 'not now')
     await s.advanceAi(2 * MIN)
-    expect(s.get(b.id).stage).toBe('暂不感兴趣')
+    expect(s.get(b.id).stage).toBe(STAGE.notNow)
     expect(s.get(b.id).recontactOn).toMatch(/^2027-0[12]-\d{2}$/)
   })
 
@@ -82,17 +83,17 @@ describe('AI 的判断', () => {
       { text: out({ extracted: { tk_account: 'not a valid account!!' } }) },
       { text: out({ extracted: { tk_account: '@other_name' } }) }
     )
-    const a = s.creator('15554012', { stage: '沟通中' })
+    const a = s.creator('15554012', { stage: STAGE.talking })
     s.conn.simulateReply(a.phone, 'my tiktok is @test.creator_01')
     await s.advanceAi(2 * MIN)
     expect(s.get(a.id)).toMatchObject({ tkAccount: '@test.creator_01', tkAccountAi: true, amazonUrl: 'https://www.amazon.com/shop/testcreator', amazonUrlAi: true })
 
-    const b = s.creator('15554013', { stage: '沟通中' })
+    const b = s.creator('15554013', { stage: STAGE.talking })
     s.conn.simulateReply(b.phone, 'tiktok: ???')
     await s.advanceAi(2 * MIN)
     expect(s.get(b.id).tkAccount).toBeNull()
 
-    const c = s.creator('15554014', { stage: '沟通中', tkAccount: '@original' })
+    const c = s.creator('15554014', { stage: STAGE.talking, tkAccount: '@original' })
     s.conn.simulateReply(c.phone, 'new account')
     await s.advanceAi(2 * MIN)
     expect(s.get(c.id).tkAccount).toBe('@original')
@@ -107,11 +108,11 @@ describe('AI 的判断', () => {
     const img = saveTemplate(s.db, s.clock, null, { name: '测试产品图', purpose: 'product_images', body: '测试产品介绍' })
     const ex = saveTemplate(s.db, s.clock, null, { name: '测试范例', purpose: 'example', body: '测试范例' })
     s.primary.push({ text: out({ product_image_template_id: img.id }) }, { text: out({ reply: 'Another reply', product_image_template_id: ex.id }) })
-    const a = s.creator('15554015', { stage: '沟通中' })
+    const a = s.creator('15554015', { stage: STAGE.talking })
     s.conn.simulateReply(a.phone, 'can I see the product?')
     await s.advanceAi(2 * MIN)
     expect(s.aiTasks(a.id).map((t) => t.key.split(':')[0])).toEqual(expect.arrayContaining(['aiimg']))
-    const b = s.creator('15554016', { stage: '沟通中' })
+    const b = s.creator('15554016', { stage: STAGE.talking })
     s.conn.simulateReply(b.phone, 'more pictures?')
     await s.advanceAi(2 * MIN)
     expect(s.aiTasks(b.id).some((t) => t.key.startsWith('aiimg'))).toBe(false)
@@ -121,14 +122,14 @@ describe('AI 的判断', () => {
   it('输出格式不对：重试 1 次；还不对就交给我（草稿 + 通知）', async () => {
     const s = setupAi({ settings: { tierGlobal: 'auto' } })
     s.primary.push({ text: 'sure! here is my answer' }, { text: out({ reply: 'fixed on retry' }) })
-    const a = s.creator('15554017', { stage: '沟通中' })
+    const a = s.creator('15554017', { stage: STAGE.talking })
     s.conn.simulateReply(a.phone, 'hi')
     await s.advanceAi(2 * MIN)
     expect(s.primary.calls).toHaveLength(2)
     expect(s.sentTo(a.phone).map((m) => m.text)).toEqual(['fixed on retry'])
 
     s.primary.push({ text: '{"reply": 1}' }, { text: 'still not json' })
-    const b = s.creator('15554018', { stage: '沟通中' })
+    const b = s.creator('15554018', { stage: STAGE.talking })
     s.conn.simulateReply(b.phone, 'hi')
     await s.advanceAi(2 * MIN)
     expect(s.primary.calls).toHaveLength(4)
@@ -139,7 +140,7 @@ describe('AI 的判断', () => {
   it('每天上限：每位达人的 AI 消息到上限后变草稿；全局调用到上限后不再调用', async () => {
     const s = setupAi({ settings: { tierGlobal: 'auto', perCreatorDaily: 1, dailyCallLimit: 2, mergeWaitSec: 0 } })
     s.primary.push({ text: out({ reply: 'one' }) }, { text: out({ reply: 'two different words here' }) }, { text: out({ reply: 'three' }) })
-    const c = s.creator('15554019', { stage: '沟通中' })
+    const c = s.creator('15554019', { stage: STAGE.talking })
     s.conn.simulateReply(c.phone, 'first')
     await s.advanceAi(MIN)
     s.conn.simulateReply(c.phone, 'second')

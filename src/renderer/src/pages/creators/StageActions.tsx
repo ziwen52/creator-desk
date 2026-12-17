@@ -2,8 +2,9 @@ import { useState } from 'react'
 import type { CreatorView, FlowAction } from '../../../../preload/api'
 import { unfinished } from './ChecklistPanel'
 import { promptText } from './flow-ui'
+import { GATE_ADVANCE, STAGE } from '../../../../core/stages'
 
-const ADVANCE: Record<string, string> = { 沟通中: '合作准备中', 产品讲解: '待下单' }
+const ADVANCE: Readonly<Record<string, string>> = GATE_ADVANCE
 
 /** 按当前阶段显示的操作：进入产品讲解、不符合要求、手动推进、已下单、已收货、视频已发布、完成。 */
 export function StageActions(props: { creator: CreatorView; run: (a: FlowAction, confirmText?: string) => void; busy: boolean }): React.JSX.Element | null {
@@ -19,7 +20,7 @@ export function StageActions(props: { creator: CreatorView; run: (a: FlowAction,
   const next = ADVANCE[c.stage]
 
   switch (c.stage) {
-    case '合作准备中':
+    case STAGE.prep:
       return (
         <div className="gate">
           <strong>合作准备中</strong>
@@ -41,7 +42,7 @@ export function StageActions(props: { creator: CreatorView; run: (a: FlowAction,
           </div>
         </div>
       )
-    case '待下单':
+    case STAGE.toOrder:
       return (
         <div className="gate">
           <strong>已下单</strong>
@@ -52,18 +53,18 @@ export function StageActions(props: { creator: CreatorView; run: (a: FlowAction,
           </div>
         </div>
       )
-    case '已寄样':
+    case STAGE.shipped:
       return (
         <div className="toolbar">
           <span className="muted">确认对方收到样品后点（程序不从消息里猜）：</span>
           <button type="button" className="button" disabled={busy} onClick={() => run({ kind: 'markReceived', id: c.id })}>已收货</button>
         </div>
       )
-    case '视频已发布':
-    case '已收到反馈':
+    case STAGE.videoPosted:
+    case STAGE.feedback:
       return (
         <div className="toolbar">
-          {c.stage === '视频已发布' && <span className="muted">检查是否 @品牌账号、带品牌标签和广告披露。</span>}
+          {c.stage === STAGE.videoPosted && <span className="muted">检查是否 @品牌账号、带品牌标签和广告披露。</span>}
           <button type="button" className="button" disabled={busy} onClick={() => run({ kind: 'complete', id: c.id })}>已完成</button>
         </div>
       )

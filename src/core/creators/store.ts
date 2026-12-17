@@ -1,5 +1,6 @@
 import type { Clock } from '../clock'
 import type { Db } from '../db'
+import { STAGE } from '../stages'
 import {
   BOOLEAN_FIELDS,
   creatorPatchSchema,
@@ -65,8 +66,8 @@ export function listCreators(db: Db, filter: CreatorFilter = {}): Creator[] {
     video_review: `video_status = '待审核'`,
     form_review: `form_status = '待核对'`,
     any_review: `(profile_status = '待审核' OR video_status = '待审核' OR form_status = '待核对')`,
-    missing: `stage = '合作准备中' AND (profile_status = '未收到' OR video_status = '未收到' OR form_status = '未填')`,
-    ready: `stage = '合作准备中' AND profile_status ${DONE} AND video_status ${DONE} AND form_status ${DONE} AND policy IS NOT NULL AND policy != ''`
+    missing: `stage = '${STAGE.prep}' AND (profile_status = '未收到' OR video_status = '未收到' OR form_status = '未填')`,
+    ready: `stage = '${STAGE.prep}' AND profile_status ${DONE} AND video_status ${DONE} AND form_status ${DONE} AND policy IS NOT NULL AND policy != ''`
   }
   if (filter.checklist) where.push(CHECKLIST_SQL[filter.checklist]!)
   if (filter.origin === 'inbound') where.push(`source = '主动联系'`)

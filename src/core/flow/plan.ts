@@ -21,6 +21,7 @@ import { rulesFor, type FlowRule, type Trigger } from './rules'
 import { isAwaitingReview, ITEM_LABELS, itemState, missingFromCreator, RECEIVED_ITEMS, type ReceivedItem } from './checklist'
 import { isEndStage, isManualStage, localDateStart, PREP_STAGE, stamp } from './stages'
 import { alertsByPrefix } from './store'
+import { STAGE } from '../stages'
 
 export interface NextStep {
   rule: FlowRule
@@ -151,7 +152,7 @@ export function planFor(ctx: FlowContext, c: Creator, now = ctx.clock.now()): Pl
   if (c.blacklisted) return none('在黑名单里', ['黑名单'])
   if (c.fromHistory) return none('来自历史数据，还没纳入自动流程', ['历史数据'])
   if (isEndStage(c.stage)) return none('流程已结束')
-  if (c.stage === '未联系') return none('还没发开场白（在「达人」页发送）')
+  if (c.stage === STAGE.uncontacted) return none('还没发开场白（在「达人」页发送）')
   const rules = rulesFor(ctx.db, c.stage, c.coopType)
   const gateNote = c.stage === PREP_STAGE ? '合作准备中：清单项的通过 / 打回 / 跳过和进入产品讲解都由我操作，软件不会自动进入产品讲解' : null
   const manualNote = isManualStage(c.stage) ? '人工讲解阶段：程序不给达人发消息' : null

@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import type { FlowRuleInputView, FlowRuleView, FlowSettingsView } from '../../../../preload/api'
 import { errorText } from '../../ui'
+import { STAGE } from '../../../../core/stages'
 
 type Meta = FlowSettingsView['meta']
 
-const EMPTY: FlowRuleInputView = { coopType: null, stage: '已收货', trigger: 'stay', waitMinutes: 60, round: 1, action: 'remind_me', enabled: true }
+const EMPTY: FlowRuleInputView = { coopType: null, stage: STAGE.received, trigger: 'stay', waitMinutes: 60, round: 1, action: 'remind_me', enabled: true }
 
 /** 等待时间：分钟 ↔「数值 + 单位」 */
 function WaitInput(props: { minutes: number; onChange: (m: number) => void }): React.JSX.Element {

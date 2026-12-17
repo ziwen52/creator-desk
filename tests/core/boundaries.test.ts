@@ -67,6 +67,24 @@ describe('core 架构约束（见 CLAUDE.md）', () => {
     expect(offenders.map((f) => relative(ROOT, f))).toEqual([])
   })
 
+  it('阶段配置表（core/stages）不 import 任何东西（界面也直接用它）', () => {
+    const offenders = listTs(join(CORE, 'stages')).filter((f) => [...readFileSync(f, 'utf8').matchAll(IMPORT_RE)].length > 0)
+    expect(offenders.map((f) => relative(ROOT, f))).toEqual([])
+  })
+
+  it('界面只能在运行时引用 core 的阶段配置表（其他只能 import type）', () => {
+    const offenders: string[] = []
+    for (const file of listSource(join(ROOT, 'src/renderer'))) {
+      for (const m of readFileSync(file, 'utf8').matchAll(/^import\s+(type\s+)?[^'"]*from\s+['"]([^'"]+)['"]/gm)) {
+        const [, isType, spec] = m
+        if (isType || !spec || !spec.startsWith('.')) continue
+        const target = relative(ROOT, resolve(file, '..', spec)).split('\\').join('/')
+        if (target.startsWith('src/core/') && target !== 'src/core/stages') offenders.push(`${relative(ROOT, file)} -> ${spec}`)
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+
   it('core 不直接读取系统时间（必须用 clock）', () => {
     const offenders = files.filter((f) => {
       if (relative(CORE, f).startsWith('clock')) return false
