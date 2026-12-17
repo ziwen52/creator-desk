@@ -23,7 +23,8 @@ export {
   type FakeStep,
   type RoutedResult
 } from './adapters'
-export { buildPrompt, CHAT_LIMIT, maskPrivate, MAX_EXAMPLES, TECH_RULES, type BuiltPrompt, type PromptTrigger } from './context'
+export { buildPrompt, CHAT_LIMIT, MAX_EXAMPLES, TECH_RULES, type BuiltPrompt, type PromptTrigger } from './context'
+export { maskPrivate } from './mask'
 export { adoption, ADOPTION_MIN, ADOPTION_SAMPLES, applyDraftOnly, discardDraft, DraftError, expireDrafts, FOLLOWUP_DRAFT_TTL_MS, sendDraft, voidDrafts, type Adoption } from './drafts'
 export { intercept, REPEAT_SIMILARITY, type InterceptInput } from './intercept'
 export type { Suggestion, SuggestionKind, SuggestionStatus } from './suggestion-types'

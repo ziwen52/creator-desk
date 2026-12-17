@@ -244,8 +244,9 @@ export function openDrafts(db: Db, creatorId?: number): AiRun[] {
 }
 
 /** 这位达人还有「等消息发出后应用」的建议的调用 */
-export function runsWithQueued(db: Db, creatorId: number): AiRun[] {
-  const rows = db.prepare(`SELECT * FROM ai_runs WHERE creator_id = ? AND suggestions LIKE '%"status":"queued"%' ORDER BY id`).all(creatorId) as RunRow[]
+export function runsWithQueued(db: Db, creatorId?: number): AiRun[] {
+  const q = `SELECT * FROM ai_runs WHERE ${creatorId === undefined ? '' : 'creator_id = ? AND '}suggestions LIKE '%"status":"queued"%' ORDER BY id`
+  const rows = (creatorId === undefined ? db.prepare(q).all() : db.prepare(q).all(creatorId)) as RunRow[]
   return rows.map(toRun)
 }
 

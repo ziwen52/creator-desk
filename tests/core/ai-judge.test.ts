@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { applyDraftOnly } from '../../src/core/ai'
 import { updateCreators } from '../../src/core/creators'
+import { listAttention } from '../../src/core/flow'
 import { enqueue, listTasks } from '../../src/core/outbox'
 import { saveTemplate } from '../../src/core/templates'
 import { out, setupAi } from '../helpers/ai-setup'
@@ -17,20 +19,25 @@ describe('AI 的判断', () => {
     }
   })
 
-  it('「别再联系我」→ 明确拒绝：取消待发任务、通知我、不进黑名单；不会自动回复', async () => {
+  it('「别再联系我」→ 自动档也不自动发、不自动改阶段；我确认后才明确拒绝：取消待发任务、通知我、不进黑名单', async () => {
     const s = setupAi({ settings: { tierGlobal: 'auto' } })
     s.primary.push({ text: out({ suggested_stage: '明确拒绝', intent_note: '对方说不要再联系', reply: 'Understood, sorry for bothering you.' }) })
     const c = s.creator('15554010', { stage: '沟通中' })
     enqueue(s.db, s.clock, { key: `follow:${c.id}:9:test`, creatorId: c.id, phone: c.phone, scheduledAt: s.clock.now() + 5 * HOUR, body: 'test', source: '测试' })
     s.conn.simulateReply(c.phone, "don't contact me again")
     await s.advanceAi(2 * MIN)
+    expect(s.get(c.id).stage).toBe('沟通中')
+    expect(s.sentTo(c.phone)).toHaveLength(0)
+    const draft = s.drafts(c.id)[0]!
+    expect(draft.blocked.join()).toContain('明确拒绝')
+    expect(listAttention(s.db).some((a) => a.creatorId === c.id)).toBe(true)
+    applyDraftOnly(s.flowCtx, draft.id)
     const after = s.get(c.id)
     expect(after.stage).toBe('明确拒绝')
     expect(after.blacklisted).toBe(false)
     expect(listTasks(s.db).filter((t) => t.creatorId === c.id && t.status === 'pending')).toHaveLength(0)
     expect(s.alerts(c.id).some((a) => a.title.includes('明确拒绝'))).toBe(true)
     expect(s.sentTo(c.phone)).toHaveLength(0)
-    expect(s.drafts(c.id)[0]!.blocked.join()).toContain('明确拒绝')
   })
 
   it('意向备注：AI 写一句话，只记录、不改阶段；影子档只写「会怎么做」', async () => {

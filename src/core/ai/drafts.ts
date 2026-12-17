@@ -1,6 +1,6 @@
 /**
  * 草稿：发送 / 修改后发送 / 只应用建议、不回复 / 丢弃；新消息让旧草稿作废；跟进草稿超过 12 小时作废并通知我。
- * 建议：发送时勾选的先标为「等发出后应用」，发件箱真的发出这条文字后才应用；丢弃、作废都不改任何资料。
+ * 建议：发送时勾选的先标为「等发出后应用」，发件箱真的发出这条文字后才应用（自动档同样）；发出前被取消、丢弃、作废都不改任何资料。
  * 发送、丢弃、只应用建议都会让这位达人的「需要你处理」消失。
  * 采纳率：最近 30 条同类草稿里「原样发送或小改后发送」的比例。
  */
@@ -78,7 +78,7 @@ export function discardDraft(ctx: FlowContext, id: number): void {
   ctx.onChange?.()
 }
 
-/** 发件箱发出了一条任务：是我确认过的 AI 草稿就应用当时勾选的建议 */
+/** 发件箱发出了一条任务：是 AI 的消息（自动档或我确认过的草稿）就应用等着的建议 */
 export function onTaskSent(ctx: FlowContext, task: OutboxTask): void {
   const runId = task.meta?.aiRunId
   if (typeof runId !== 'number') return
@@ -95,13 +95,34 @@ export function voidDrafts(ctx: FlowContext, creatorId: number, reason: string):
   for (const r of list) {
     updateRun(ctx.db, ctx.clock, r.id, { outcome: 'void', decidedAt: ctx.clock.now(), error: reason, suggestions: markSuggestions(r.suggestions, 'void', reason) })
   }
-  // 已经点了发送、文字还没发出去的：对方又来消息，这条会被发件箱取消，建议也作废
+  // 已经排队（自动档或我点了发送）、文字还没发出去的：这条会被发件箱取消，建议也作废
   for (const r of runsWithQueued(ctx.db, creatorId)) {
     const t = r.taskKey ? getTaskByKey(ctx.db, r.taskKey) : null
     if (t && t.status === 'sent') continue
-    updateRun(ctx.db, ctx.clock, r.id, { suggestions: markSuggestions(r.suggestions, 'void', reason) })
+    voidQueued(ctx, r, `${reason}；消息没有发出，建议不应用`)
   }
   return list
+}
+
+function voidQueued(ctx: FlowContext, r: AiRun, why: string): void {
+  updateRun(ctx.db, ctx.clock, r.id, { suggestions: markSuggestions(r.suggestions, 'void', why), actions: [...r.actions, why] })
+}
+
+/**
+ * 核对等着「发出后应用」的建议：任务已发出（错过了发出通知）→ 应用；任务被取消或失败（对方又来消息、人工参与、
+ * 关 AI、安全阀、过期等）→ 建议一律不应用，在 AI 记录里写明原因。返回处理的调用数。
+ */
+export function settleQueued(ctx: FlowContext): number {
+  let n = 0
+  for (const r of runsWithQueued(ctx.db)) {
+    const t = r.taskKey ? getTaskByKey(ctx.db, r.taskKey) : null
+    if (t && (t.status === 'pending' || t.status === 'sending')) continue
+    n++
+    if (t?.status === 'sent') onTaskSent(ctx, t)
+    else voidQueued(ctx, r, `消息没有发出（${t ? `${t.status === 'failed' ? '发送失败' : '已取消'}${t.reason ? `：${t.reason}` : ''}` : '任务不存在'}），建议不应用`)
+  }
+  if (n) ctx.onChange?.()
+  return n
 }
 
 /** 跟进 / 再次联系的草稿放了 12 小时还没处理：作废并通知我 */

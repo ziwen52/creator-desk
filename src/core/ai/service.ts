@@ -11,7 +11,7 @@ import { getCreator, getCreatorByPhone, type Creator } from '../creators'
 import { creatorKey, type AiHooks, type FlowContext, type IncomingMessage, type ScheduledStep, type StageNotice } from '../flow'
 import type { AdapterRouter } from './adapters'
 import type { OutboxTask } from '../outbox'
-import { expireDrafts, onTaskSent, reclaimNotices, voidDrafts } from './drafts'
+import { expireDrafts, onTaskSent, reclaimNotices, settleQueued, voidDrafts } from './drafts'
 import { executeJob, isEngaged, skipReason, type Current, type JobInput, type RunEnd } from './runner'
 import { getAiSettings, stageAllowed, tierFor } from './settings'
 import { pruneRuns, refUsed, runForRef } from './store'
@@ -166,6 +166,7 @@ export function createAiService(o: AiServiceOptions): AiService {
         pruneRuns(db, now - getAiSettings(db).retentionDays * DAY_MS)
       }
       expireDrafts(ctx)
+      settleQueued(ctx)
       if (!enabled()) {
         // 关了 AI：回到 M3（跟进 / 通知由流程下一次检查重新处理）
         jobs.clear()

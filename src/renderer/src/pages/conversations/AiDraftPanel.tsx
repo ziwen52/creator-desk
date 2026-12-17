@@ -146,7 +146,7 @@ export function AiDraftPanel(props: { creatorId: number }): React.JSX.Element | 
         .filter((r) => r.suggestions.some((x) => x.status === 'queued'))
         .map((r) => (
           <div key={r.id} className="muted">
-            已点发送，等消息发出后应用：{r.suggestions.filter((x) => x.status === 'queued').map((x) => x.label).join('；')}
+            {r.outcome === 'queued' ? 'AI 已自动排队' : '已点发送'}，等消息发出后应用：{r.suggestions.filter((x) => x.status === 'queued').map((x) => x.label).join('；')}
           </div>
         ))}
       {!drafts.length && shadow && (

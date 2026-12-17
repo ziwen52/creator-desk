@@ -73,6 +73,38 @@ describe('上下文', () => {
     expect(bound).not.toContain('测试事实甲')
   })
 
+  it('带分隔符的号码：去掉空格、横线、括号、点、加号后有 8 位及以上数字的整段遮盖', () => {
+    const masked: [string, string][] = [
+      ['call +1 555-123-4567 today', 'call [号码] today'],
+      ['call (555) 123 4567.', 'call [号码].'],
+      ['555.123.4567', '[号码]'],
+      ['+44 20 7946 0958', '[号码]'],
+      ['wa: +86-138-0000-0000', 'wa: [号码]'],
+      ['1234 5678', '[号码]'],
+      ['(555)1234567', '[号码]']
+    ]
+    for (const [text, want] of masked) expect(maskPrivate(text), text).toBe(want)
+  })
+
+  it('日期、时间、金额、短数字不遮盖', () => {
+    const kept = [
+      'ship on 2026-12-17',
+      'ship on 2026.12.17 or 17-12-2026 or 12/17/2026',
+      'call me at 10:30 or 14:05:00',
+      'see you 2026-12-17 10:30',
+      'budget $12345678 or ¥12,345,678',
+      'about 12345678 USD',
+      '共 12345678 元',
+      'total 123456.78',
+      'order 3 items, size 10 - 12',
+      'code 1234567',
+      'from 1 to 5, 6 and 7'
+    ]
+    for (const text of kept) expect(maskPrivate(text), text).toBe(text)
+    // 日期和号码在同一句：只遮号码
+    expect(maskPrivate('on 2026-12-17 call 555-123-4567')).toBe('on 2026-12-17 call [号码]')
+  })
+
   it('聊天记录里连续 8 位以上的数字换成 [号码]，邮箱换成 [邮箱]', async () => {
     expect(maskPrivate('call 12345678 or 1234567 / a.b-c@example.test ok')).toBe('call [号码] or 1234567 / [邮箱] ok')
     const s = setupAi({ settings: { tierGlobal: 'draft' } })

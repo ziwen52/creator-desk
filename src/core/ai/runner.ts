@@ -1,6 +1,6 @@
 /**
  * 一次 AI 调用：检查能不能调用 → 拼提示词 → 调模型（格式错误重试 1 次）→ 再检查一次（总开关、暂停、人工参与、新消息）
- * → 整理建议（不立即写入）→ 拦截 → 按档位处理 → 需要我处理时留一条待办。
+ * → 整理建议（不立即写入；自动档等消息真正发出后才应用）→ 拦截 → 按档位处理 → 需要我处理时留一条待办。
  * 模型只负责写；发送一律经过发件箱（source = AI）。
  */
 import { getCreator, type Creator } from '../creators'
@@ -253,15 +253,17 @@ export async function executeJob(deps: RunnerDeps, j: JobInput, current: () => C
     ctx.onChange?.()
     return { kind: 'done', run }
   }
-  // 自动档：先应用建议；应用后阶段变成明确拒绝等不再发消息的，文字转草稿
-  const applied = applyNow(found)
-  const after = getCreator(db, c.id) ?? c
-  if (after.stage === '明确拒绝' || after.stage === '不符合要求') {
-    blocked.push(`达人阶段是「${after.stage}」，不自动发消息`)
-    updateRun(db, clock, run.id, { ...meta, tier, info, status: 'done', parsed, actions, blocked, suggestions: applied, outcome: 'draft', draftText: o.reply, taskKey })
+  // 自动档：建议要改成明确拒绝 / 不符合要求的不自动发，整条转草稿（由我确认）
+  const ending = found.find((x) => x.kind === 'stage' && (x.value === '明确拒绝' || x.value === '不符合要求'))
+  if (ending) {
+    blocked.push(`AI 建议改为「${ending.value}」，不自动发消息`)
+    updateRun(db, clock, run.id, { ...meta, tier, info, status: 'done', parsed, actions, blocked, suggestions: found, outcome: 'draft', draftText: o.reply, taskKey })
+    attention(`AI 建议改为「${ending.value}」，请确认`)
     ctx.onChange?.()
     return { kind: 'done', run }
   }
+  // 建议等这条消息真正发出后才应用（和草稿档一样）；发出前被取消就一律不应用
+  const queued = markSuggestions(found, 'queued', '等这条消息发出后应用')
   enqueue(db, clock, { key: taskKey, creatorId: c.id, phone: c.phone, scheduledAt: clock.now(), body: o.reply, source: 'AI', meta: { aiRunId: run.id } })
   if (productId !== null) {
     try {
@@ -271,7 +273,7 @@ export async function executeJob(deps: RunnerDeps, j: JobInput, current: () => C
       actions.push(`产品图片没有发：${e instanceof Error ? e.message : String(e)}`)
     }
   }
-  updateRun(db, clock, run.id, { ...meta, tier, status: 'done', parsed, actions, blocked, suggestions: applied, outcome: 'queued', draftText: o.reply, finalText: o.reply, editRatio: 0, taskKey })
+  updateRun(db, clock, run.id, { ...meta, tier, status: 'done', parsed, actions, blocked, suggestions: queued, outcome: 'queued', draftText: o.reply, finalText: o.reply, editRatio: 0, taskKey })
   ctx.onChange?.()
   return { kind: 'done', run }
 }

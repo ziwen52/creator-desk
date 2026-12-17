@@ -14,6 +14,7 @@ import { appliesTo, getBrandByName, getLinkWhitelist, listBrands, listTemplates,
 import { OUTPUT_FORMAT_DOC } from './schema'
 import { rulesFor, type AiSettings } from './settings'
 import { AI_TRIGGER_LABELS, type AiTrigger } from './types'
+import { maskPrivate } from './mask'
 
 export const MAX_EXAMPLES = 5
 export const CHAT_LIMIT = 20
@@ -58,9 +59,6 @@ const hours = (ms: number): string => `${Math.round((ms / 3_600_000) * 10) / 10}
 const defuse = (s: string): string => s.replace(/={3,}/g, '＝＝').replace(/聊天记录(开始|结束)/g, '聊天记录$1（对方原文）')
 
 /** 发给 AI 之前遮盖聊天记录里的号码和邮箱：连续 8 位以上的数字 → [号码]，邮箱 → [邮箱] */
-export const maskPrivate = (s: string): string =>
-  s.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[邮箱]').replace(/\+?\d{8,}/g, '[号码]')
-
 function messageLine(m: StoredMessage): string {
   const who = m.direction === 'in' ? '达人' : '我方'
   const body = defuse(maskPrivate(m.body.trim()))

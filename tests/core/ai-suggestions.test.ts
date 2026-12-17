@@ -4,7 +4,8 @@
  */
 import { describe, expect, it } from 'vitest'
 import { applyDraftOnly, discardDraft, getRun, sendDraft } from '../../src/core/ai'
-import { checklistOf, listLog, setStageManually, undoLog } from '../../src/core/flow'
+import { checklistOf, listLog, pauseAi, setStageManually, undoLog } from '../../src/core/flow'
+import { cancelTask, getTaskByKey } from '../../src/core/outbox'
 import { out, setupAi } from '../helpers/ai-setup'
 import { MIN } from '../helpers/flow-setup'
 
@@ -151,7 +152,7 @@ describe('草稿档：建议确认前不写入资料', () => {
   })
 })
 
-describe('自动档：只有没问题的才自动应用', () => {
+describe('自动档：只有没问题的才应用，而且要等消息真正发出', () => {
   it('needs_human、低置信度、被拦截：不应用建议，整条转草稿', async () => {
     const cases = [
       out({ suggested_stage: '已收货', needs_human: true, needs_human_reason: '测试：需要确认' }),
@@ -179,6 +180,80 @@ describe('自动档：只有没问题的才自动应用', () => {
     await s.advanceAi(2 * MIN)
     expect(s.get(c.id).stage).toBe('已收货')
     expect(s.sentTo(c.phone)).toHaveLength(1)
+  })
+
+  /** 自动档排队、还没发出：只跑 AI，不让发件箱发 */
+  async function queuedAuto(s: ReturnType<typeof setupAi>, phone: string) {
+    s.primary.push({ text: rich() })
+    const c = s.creator(phone, { stage: '合作准备中' })
+    const before = snapshot(s, c.id)
+    s.conn.simulateReply(c.phone, 'here is my profile (test)')
+    s.clock.advance(2 * MIN)
+    s.engine.tick()
+    await s.ai.tick()
+    const [run] = s.called(c.id)
+    expect(run!.outcome).toBe('queued')
+    return { c, before, run: run! }
+  }
+
+  it('排队后、发出前：资料不变；发出后才应用', async () => {
+    const s = setupAi({ settings: { tierGlobal: 'auto' } })
+    const { c, before, run } = await queuedAuto(s, '15556120')
+    expect(snapshot(s, c.id)).toEqual(before)
+    expect(getRun(s.db, run.id)!.suggestions.every((x) => x.status === 'queued')).toBe(true)
+    await s.advanceAi(2 * MIN)
+    expect(s.sentTo(c.phone)).toHaveLength(1)
+    expect(s.get(c.id).intentNote).toBe('愿意合作（测试）')
+    expect(getRun(s.db, run.id)!.suggestions.map((x) => x.status)).toEqual(['applied', 'applied', 'applied', 'applied', 'applied'])
+  })
+
+  it('排队后被新消息取消：资料、阶段、清单都不变，AI 记录写明原因', async () => {
+    const s = setupAi({ settings: { tierGlobal: 'auto' } })
+    const { c, before, run } = await queuedAuto(s, '15556121')
+    s.clock.advance(1000)
+    s.primary.push({ text: out({ reply: null, intent_note: null }) })
+    s.conn.simulateReply(c.phone, 'wait, one more thing (test)')
+    await s.advanceAi(3 * MIN)
+    expect(s.sentTo(c.phone)).toHaveLength(0)
+    expect(snapshot(s, c.id)).toEqual(before)
+    const r = getRun(s.db, run.id)!
+    expect(r.suggestions.every((x) => x.status === 'void')).toBe(true)
+    expect(r.actions.join()).toContain('没有发出')
+  })
+
+  it('排队后被发件箱取消（暂停 AI、安全阀等）：建议不应用，记录写明取消原因', async () => {
+    const s = setupAi({ settings: { tierGlobal: 'auto' } })
+    const { c, before, run } = await queuedAuto(s, '15556122')
+    pauseAi(s.flowCtx, c.id)
+    await s.advanceAi(2 * MIN)
+    expect(getTaskByKey(s.db, run.taskKey!)!.status).toBe('cancelled')
+    await s.ai.tick() // 下一次检查（应用里每 5 秒）核对被取消的任务
+    expect(s.sentTo(c.phone)).toHaveLength(0)
+    const after = snapshot(s, c.id)
+    expect(after).toEqual(before)
+    const r = getRun(s.db, run.id)!
+    expect(r.suggestions.every((x) => x.status === 'void')).toBe(true)
+    expect(r.actions.join()).toContain('AI 已暂停')
+
+    // 其他原因取消（如安全阀）：同样不应用
+    const s2 = setupAi({ settings: { tierGlobal: 'auto' } })
+    const q = await queuedAuto(s2, '15556123')
+    const t = getTaskByKey(s2.db, q.run.taskKey!)!
+    cancelTask(s2.db, s2.clock, t.id, '测试：安全阀急停')
+    await s2.ai.tick()
+    expect(snapshot(s2, q.c.id)).toEqual(q.before)
+    expect(getRun(s2.db, q.run.id)!.actions.join()).toContain('测试：安全阀急停')
+  })
+
+  it('AI 建议明确拒绝：自动档也不自动发，转草稿等我确认', async () => {
+    const s = setupAi({ settings: { tierGlobal: 'auto' } })
+    s.primary.push({ text: out({ suggested_stage: '明确拒绝' }) })
+    const c = s.creator('15556124', { stage: '沟通中' })
+    s.conn.simulateReply(c.phone, 'no thanks (test)')
+    await s.advanceAi(2 * MIN)
+    expect(s.sentTo(c.phone)).toHaveLength(0)
+    expect(s.get(c.id).stage).toBe('沟通中')
+    expect(s.drafts(c.id)[0]!.suggestions.every((x) => x.status === 'pending')).toBe(true)
   })
 
   it('影子档：只记录', async () => {
