@@ -7,6 +7,7 @@
  * - 发件箱发出前再查一次（总开关、暂停、人工参与），我确认过的草稿除外；发出后应用草稿里勾选的建议。
  * 流程（flow）通过 AiHooks 调进来；flow 不依赖 ai。
  */
+import type { EventBus } from '../events'
 import { getCreator, getCreatorByPhone, type Creator } from '../creators'
 import { creatorKey, type AiHooks, type FlowContext, type IncomingMessage, type ScheduledStep, type StageNotice } from '../flow'
 import type { AdapterRouter } from './adapters'
@@ -229,4 +230,27 @@ export function createAiService(o: AiServiceOptions): AiService {
       return null
     }
   }
+}
+
+const errText = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+
+/** AI 订阅下层事件（在流程引擎之后订阅）；出错只记日志，不影响消息入库和发送 */
+export function subscribeAi(events: EventBus, service: AiService): () => void {
+  const offs = [
+    events.on('message.stored', ({ msg, capturedBy }) => {
+      try {
+        service.onIncoming(msg, capturedBy)
+      } catch (error) {
+        console.warn('[ai] 处理新消息出错：', errText(error))
+      }
+    }),
+    events.on('outbox.sent', ({ task }) => {
+      try {
+        service.onSent(task)
+      } catch (error) {
+        console.warn('[ai] 应用草稿建议出错：', errText(error))
+      }
+    })
+  ]
+  return () => offs.forEach((off) => off())
 }

@@ -30,7 +30,7 @@ import {
 import { COOP_TYPES, getCreator } from '../../core/creators'
 import type { Db } from '../../core/db'
 import type { FlowContext } from '../../core/flow'
-import { startOfLocalDay } from '../../core/safety'
+import { startOfLocalDay } from '../../core/clock'
 import { listBrands } from '../../core/templates'
 import { contract } from '../../contract'
 import { encryptionAvailable, hasKey, setKey } from '../ai-keys'

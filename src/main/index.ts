@@ -2,8 +2,9 @@ import { join } from 'node:path'
 import { app, BrowserWindow, session } from 'electron'
 import { systemClock } from '../core/clock'
 import { openDatabase, type Db } from '../core/db'
-import { getAiSettings, saveAiSettings } from '../core/ai'
-import { listAttention } from '../core/flow'
+import { getAiSettings, saveAiSettings, subscribeAi } from '../core/ai'
+import { createEventBus } from '../core/events'
+import { listAttention, subscribeFlow } from '../core/flow'
 import { startAiRunner, type AiRunner } from './ai-runner'
 import { startMessaging, type Messaging } from './messaging'
 import { startFlowRunner, type FlowRunner } from './flow-runner'
@@ -52,22 +53,18 @@ function start(): void {
   }
 
   const push = pushTo(() => mainWindow?.webContents ?? null)
-  // 流程引擎先建好：消息同步和发件箱都要把事件交给它
+  // 下层（消息同步、发件箱）只发事件；上层按顺序订阅：流程引擎先（建档、推进），AI 后
+  const events = createEventBus()
   const flowRunner = startFlowRunner({ db, clock: systemClock, push, show: showWindow, onChange: () => tray?.refresh() })
   flow = flowRunner
-  // AI 接在流程引擎上（AiHooks）：新消息先交给流程（建档、推进），再交给 AI
+  subscribeFlow(events, flowRunner.engine)
+  // AI 接在流程引擎上（AiHooks）
   const ai = startAiRunner({ ctx: flowRunner.ctx, clock: systemClock })
   aiRunner = ai
+  subscribeAi(events, ai.service)
   messaging = startMessaging(db, systemClock, () => mainWindow, {
-    onStored: (msg, capturedBy) => {
-      flowRunner.engine.onStored(msg, capturedBy)
-      try {
-        ai.service.onIncoming(msg, capturedBy)
-      } catch (error) {
-        console.warn('[ai] 处理新消息出错：', error instanceof Error ? error.message : String(error))
-      }
-    },
-    onPhoneResolved: (chatId, phone) => flowRunner.engine.onPhoneResolved(chatId, phone)
+    onStored: (msg, capturedBy) => events.emit('message.stored', { msg, capturedBy }),
+    onPhoneResolved: (chatId, phone) => events.emit('phone.resolved', { chatId, phone })
   })
 
   const imagesDir = join(dataDir(), 'images')
@@ -82,14 +79,7 @@ function start(): void {
     imagesDir,
     push,
     onStopChange: () => tray?.refresh(),
-    onSent: (task) => {
-      flowRunner.engine.onSent(task)
-      try {
-        ai.service.onSent(task)
-      } catch (error) {
-        console.warn('[ai] 应用草稿建议出错：', error instanceof Error ? error.message : String(error))
-      }
-    },
+    onSent: (task) => events.emit('outbox.sent', { task }),
     preSendCheck: (task) => ai.service.checkBeforeSend(task)
   })
   const updateView = registerAllIpc({

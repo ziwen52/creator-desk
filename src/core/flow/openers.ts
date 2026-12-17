@@ -1,5 +1,5 @@
 /**
- * 发送开场白：为每个勾选的达人加一条 open:<达人ID> 任务（编号唯一，重复点不会重复加）。
+ * 发送开场白（流程的第一步，属于 flow；发件箱只管发）：为每个勾选的达人加一条 open:<达人ID> 任务（编号唯一，重复点不会重复加）。
  * 跳过：黑名单（骗子）、明确拒绝 / 不符合要求、来自历史数据、已经联系过（阶段不是「未联系」）、没有适用的开场白话术。
  */
 import type { Clock } from '../clock'
@@ -7,10 +7,8 @@ import { getCreator } from '../creators'
 import { STAGE } from '../stages'
 import type { Db } from '../db'
 import { getBrandByName, listTemplates, pickTemplate, renderText, variablesFor } from '../templates'
-import { getOutboxSettings } from './settings'
-import { NEVER_SEND_STAGES } from './sender'
-import { enqueue } from './store'
-import type { OpenerResult, SendMode } from './model'
+import { enqueue, getOutboxSettings, NEVER_SEND_STAGES } from '../outbox'
+import type { OpenerResult, SendMode } from '../outbox/model'
 
 export type { OpenerResult }
 

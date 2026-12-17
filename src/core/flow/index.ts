@@ -2,7 +2,7 @@
  * flow：合作流程引擎。flow_log、flow_rules、flow_alerts、flow_ignored 表归本模块所有。
  * 软件只对「来了消息、时间到了、我点了按钮」做反应；理解消息内容交给 AI（M4，经 AiHooks 接入）；关口必须由我点通过。
  */
-export { createFlowEngine, evaluateCreator, FLOW_TICK_MS, handleSent, TAKEOVER_CHECK_DELAY_MS, tick, type FlowEngine, type FlowEngineOptions, type TickSummary } from './engine'
+export { createFlowEngine, evaluateCreator, FLOW_TICK_MS, handleSent, subscribeFlow, TAKEOVER_CHECK_DELAY_MS, tick, type FlowEngine, type FlowEngineOptions, type TickSummary } from './engine'
 export type { AiHooks, FlowContext, FlowNotice, ScheduledStep, StageNotice } from './context'
 export { notifyStage } from './notice'
 export { ATTENTION_MAX_REMINDERS, ATTENTION_REMIND_MS, clearAttention, listAttention, needsAttention, remindAttention } from './attention'
@@ -94,3 +94,4 @@ export {
   type PendingView
 } from './model'
 export { enroll, explain, pendingReplies, pendingReviews, previewEnroll, type EnrollPreviewRow, type PendingReply, type PendingReview, type WhyView } from './why'
+export { enqueueOpeners } from './openers'

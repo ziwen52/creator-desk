@@ -1,6 +1,6 @@
 import type { Clock } from '../clock'
 import { defineSettings, getSetting, readSettings, saveSettings, setSetting, withUnit, type Db, type SettingChange } from '../db'
-import { localDate, startOfLocalDay } from './days'
+import { localDate, startOfLocalDay } from '../clock'
 import { MIN_FLOOR, safetyConfigFields, safetyConfigSchema, type SafetyConfig } from './model'
 
 export { safetyConfigFields, safetyConfigSchema, type SafetyConfig }

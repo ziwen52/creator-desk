@@ -24,7 +24,8 @@ import {
   undoLog
 } from '../../src/core/flow'
 import { listConversations, listMessages } from '../../src/core/messages'
-import { enqueue, enqueueOpeners, listTasks } from '../../src/core/outbox'
+import { enqueueOpeners } from '../../src/core/flow'
+import { enqueue, listTasks } from '../../src/core/outbox'
 import { DAY, HOUR, setupFlow } from '../helpers/flow-setup'
 import { createTestDir } from '../helpers/test-dir'
 import { STAGE } from '../../src/core/stages'

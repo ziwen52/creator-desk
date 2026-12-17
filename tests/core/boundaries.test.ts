@@ -96,6 +96,62 @@ describe('core 架构约束（见 CLAUDE.md）', () => {
     expect(offenders).toEqual([])
   })
 
+  /**
+   * 分层（见 docs/architecture.md）：只允许上层调用下层。下层要通知上层用事件总线（core/events）。
+   * 各模块的 model.ts 只是数据结构定义，不算调用，不受分层限制（见上面的 model.ts 约束）。
+   */
+  const LAYERS: Record<string, number> = {
+    stages: 0,
+    clock: 0,
+    db: 0,
+    events: 0,
+    creators: 1,
+    messages: 1,
+    templates: 1,
+    safety: 2,
+    outbox: 2,
+    connection: 2,
+    flow: 3,
+    ai: 4,
+    // 还没有内容的占位模块，放在最上层
+    review: 5,
+    scheduler: 5
+  }
+  /** 同一层里允许的调用（单向） */
+  const SAME_LAYER: Record<string, readonly string[]> = {
+    db: ['clock'],
+    messages: ['creators'],
+    outbox: ['safety', 'connection']
+  }
+
+  it('每个 core 模块都在分层表里', () => {
+    const modules = readdirSync(CORE).filter((n) => statSync(join(CORE, n)).isDirectory())
+    expect(modules.filter((m) => LAYERS[m] === undefined)).toEqual([])
+  })
+
+  it('只允许上层调用下层（同层只允许表里列出的）', () => {
+    const offenders: string[] = []
+    for (const file of files) {
+      const own = relative(CORE, file).split(/[\\/]/)[0]!
+      for (const [, spec] of readFileSync(file, 'utf8').matchAll(IMPORT_RE)) {
+        if (!spec || !spec.startsWith('.')) continue
+        const target = relative(CORE, resolve(file, '..', spec)).split(/[\\/]/)
+        const mod = target[0]!
+        if (mod === '..' || mod === own || target[1] === 'model') continue
+        const ok = LAYERS[mod]! < LAYERS[own]! || (LAYERS[mod] === LAYERS[own] && (SAME_LAYER[own] ?? []).includes(mod))
+        if (!ok) offenders.push(`${relative(ROOT, file)} -> ${spec}`)
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it('事件总线只引用 model.ts 里的类型', () => {
+    const offenders = listTs(join(CORE, 'events')).flatMap((f) =>
+      [...readFileSync(f, 'utf8').matchAll(IMPORT_RE)].map((m) => m[1]!).filter((spec) => !/^\.\.\/[a-z]+\/model$/.test(spec)).map((spec) => `${relative(ROOT, f)} -> ${spec}`)
+    )
+    expect(offenders).toEqual([])
+  })
+
   it('core 不直接读取系统时间（必须用 clock）', () => {
     const offenders = files.filter((f) => {
       if (relative(CORE, f).startsWith('clock')) return false

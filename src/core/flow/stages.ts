@@ -27,20 +27,6 @@ export const beforeExplain = (stage: string): boolean => stageIs(stage, 'canSend
 /** 时间戳 → 编号里用的短字符串 */
 export const stamp = (ms: number): string => Math.max(0, Math.floor(ms)).toString(36)
 
-/** YYYY-MM-DD → 本地时间当天 0 点 */
-export function localDateStart(date: string): number | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
-  if (!m) return null
-  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime()
-}
-
-/** 时间戳 + 天数 → 本地日期 YYYY-MM-DD */
-export function addLocalDays(ms: number, days: number): string {
-  const d = new Date(ms)
-  d.setDate(d.getDate() + days)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
 export class FlowError extends Error {
   constructor(message: string) {
     super(message)

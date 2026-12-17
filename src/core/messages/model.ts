@@ -1,5 +1,19 @@
 /** messages 对外的数据结构（纯类型，界面也用 import type 引用）。 */
 
+export type Direction = 'in' | 'out'
+
+/** 从连接收到的一条消息（与 connection 的 WaMessage 结构一致） */
+export interface InboundMessage {
+  id: string
+  chatId: string
+  phone: string | null
+  direction: Direction
+  at: number
+  type: string
+  text: string
+  mediaFileName: string | null
+}
+
 export type MessageSource = 'incoming' | 'app' | 'manual'
 export type CapturedBy = 'live' | 'catchup' | 'send'
 export type RecordOutcome = 'inserted' | 'duplicate' | 'upgraded'

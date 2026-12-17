@@ -22,8 +22,7 @@ import {
   updateCreators
 } from '../../core/creators'
 import type { Db } from '../../core/db'
-import { forgetCreators, setStageManually, type FlowContext } from '../../core/flow'
-import { enqueueOpeners } from '../../core/outbox'
+import { enqueueOpeners, forgetCreators, setStageManually, type FlowContext } from '../../core/flow'
 import { listBrands } from '../../core/templates'
 import { contract } from '../../contract'
 import { handle } from './handle'

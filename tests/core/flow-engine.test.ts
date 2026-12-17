@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { enqueueOpeners, listTasks } from '../../src/core/outbox'
+import { enqueueOpeners } from '../../src/core/flow'
+import { listTasks } from '../../src/core/outbox'
 import { evaluateCreator, explain, handleIncoming, ignoreCreator, listLog, pendingReplies, planFor, setStageManually } from '../../src/core/flow'
 import { listCreators } from '../../src/core/creators'
 import { DAY, HOUR, MIN, setupFlow } from '../helpers/flow-setup'

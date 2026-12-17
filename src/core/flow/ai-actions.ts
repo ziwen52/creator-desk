@@ -12,7 +12,8 @@ import { AI_EXIT_STAGES, AI_TRANSITIONS, STAGE, stageIs, type Stage } from '../s
 import { alert, changed, mustGetCreator, who, type FlowContext } from './context'
 import { ITEM_LABELS, itemState, markArrived, type ReceivedItem } from './checklist'
 import { getFlowSettings } from './settings'
-import { addLocalDays, isTkVideo, PREP_STAGE, stamp } from './stages'
+import { addLocalDays } from '../clock'
+import { isTkVideo, PREP_STAGE, stamp } from './stages'
 import type { NewAlert } from './store'
 import { changeStage, patchWithLog } from './transitions'
 

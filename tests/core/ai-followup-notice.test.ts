@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { sendDraft } from '../../src/core/ai'
 import { approveItem, checklistOf, markArrived, setStageManually } from '../../src/core/flow'
-import { enqueueOpeners } from '../../src/core/outbox'
+import { enqueueOpeners } from '../../src/core/flow'
 import { saveTemplate } from '../../src/core/templates'
 import { out, setupAi } from '../helpers/ai-setup'
 import { DAY, HOUR, MIN } from '../helpers/flow-setup'
