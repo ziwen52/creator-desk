@@ -28,7 +28,12 @@ export function out(o: OutputInput = {}): string {
 
 export function setupAi(options: { settings?: Partial<AiSettings>; templates?: boolean; backup?: boolean } = {}) {
   let service: AiService | null = null
-  const s = setupFlow({ templates: options.templates, afterStored: (m, by) => service?.onIncoming(m, by) })
+  const s = setupFlow({
+    templates: options.templates,
+    afterStored: (m, by) => service?.onIncoming(m, by),
+    afterSent: (t) => service?.onSent(t),
+    preSendCheck: (t) => service?.checkBeforeSend(t) ?? null
+  })
   const primary = createFakeAdapter()
   const backup = createFakeAdapter('fake', 'fake-backup')
   const switches: string[] = []

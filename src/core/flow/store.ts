@@ -83,7 +83,7 @@ export function markUndone(db: Db, clock: Clock, id: number): void {
 // ---------- 通知和草稿 ----------
 
 /** check_form / draft / video_published 只剩旧数据（M3.1 起不再产生） */
-export type AlertKind = 'review' | 'ready' | 'check_form' | 'other_product' | 'video_published' | 'no_template' | 'stay' | 'draft' | 'new_inbound' | 'ai' | 'todo'
+export type AlertKind = 'review' | 'ready' | 'check_form' | 'other_product' | 'video_published' | 'no_template' | 'stay' | 'draft' | 'new_inbound' | 'ai' | 'todo' | 'attention'
 
 export interface DraftPayload {
   taskKey: string
@@ -103,6 +103,9 @@ export interface FlowAlert {
   draft: DraftPayload | null
   createdAt: number
   doneAt: number | null
+  /** 「需要你处理」：已经再提醒了几次、上次提醒的时间 */
+  reminders: number
+  notifiedAt: number | null
 }
 
 interface AlertRow {
@@ -115,6 +118,8 @@ interface AlertRow {
   payload: string | null
   created_at: number
   done_at: number | null
+  reminders: number
+  notified_at: number | null
 }
 
 const toAlert = (r: AlertRow): FlowAlert => ({
@@ -126,7 +131,9 @@ const toAlert = (r: AlertRow): FlowAlert => ({
   body: r.body,
   draft: r.payload ? (JSON.parse(r.payload) as DraftPayload) : null,
   createdAt: r.created_at,
-  doneAt: r.done_at
+  doneAt: r.done_at,
+  reminders: r.reminders,
+  notifiedAt: r.notified_at
 })
 
 export interface NewAlert {
@@ -164,6 +171,29 @@ export function listOpenAlerts(db: Db, creatorId?: number): FlowAlert[] {
       : db.prepare('SELECT * FROM flow_alerts WHERE done_at IS NULL AND creator_id = ? ORDER BY created_at DESC, id DESC').all(creatorId)
   ) as AlertRow[]
   return rows.map(toAlert)
+}
+
+/** 某一类还没处理的通知；creatorId 给了就只看这位达人的 */
+export function openAlertsOfKind(db: Db, kind: AlertKind, creatorId?: number): FlowAlert[] {
+  const rows =
+    creatorId === undefined
+      ? db.prepare('SELECT * FROM flow_alerts WHERE kind = ? AND done_at IS NULL ORDER BY created_at DESC, id DESC').all(kind)
+      : db.prepare('SELECT * FROM flow_alerts WHERE kind = ? AND done_at IS NULL AND creator_id = ? ORDER BY created_at DESC, id DESC').all(kind, creatorId)
+  return (rows as AlertRow[]).map(toAlert)
+}
+
+export function countAlertsByPrefix(db: Db, prefix: string): number {
+  const like = `${prefix.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+  return (db.prepare(`SELECT COUNT(*) AS n FROM flow_alerts WHERE key LIKE ? ESCAPE '\\'`).get(like) as { n: number }).n
+}
+
+/** 改一条通知的标题和内容（同一位达人只保留一条「需要你处理」，原因换成最新的） */
+export function updateAlertText(db: Db, id: number, title: string, body: string): void {
+  db.prepare('UPDATE flow_alerts SET title = ?, body = ? WHERE id = ?').run(title, body, id)
+}
+
+export function markAlertNotified(db: Db, id: number, at: number, reminders: number): void {
+  db.prepare('UPDATE flow_alerts SET notified_at = ?, reminders = ? WHERE id = ?').run(at, reminders, id)
 }
 
 export function resolveAlert(db: Db, clock: Clock, id: number): boolean {

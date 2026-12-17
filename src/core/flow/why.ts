@@ -22,6 +22,8 @@ export interface WhyView {
   blockers: string[]
   note: string | null
   takeoverUntil: number | null
+  /** 暂停 AI（只能我点恢复） */
+  aiPaused: boolean
   recent: FlowLogEntry[]
 }
 
@@ -57,6 +59,7 @@ export function explain(ctx: FlowContext, id: number): WhyView {
     blockers: plan.blockers,
     note: plan.note,
     takeoverUntil: c.takeoverUntil !== null && c.takeoverUntil > now ? c.takeoverUntil : null,
+    aiPaused: c.aiPaused,
     recent: listLog(ctx.db, c.id, 10)
   }
 }

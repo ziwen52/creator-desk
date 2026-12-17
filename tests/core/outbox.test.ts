@@ -164,7 +164,7 @@ describe('发件箱：实时检查', () => {
     expect(conn.sent.map((m) => m.text)).toEqual(['hello 15550002'])
   })
 
-  it('黑名单、人工接管中、来自历史数据 → 取消并写原因', async () => {
+  it('黑名单、人工参与中（没经我确认的）、来自历史数据 → 取消并写原因', async () => {
     const { db, clock, creator, add, run, conn } = setup()
     const ids = ['15550001', '15550002', '15550003'].map((p) => creator(p).id)
     updateCreators(db, clock, [ids[0]!], { blacklisted: true })
@@ -174,7 +174,7 @@ describe('发件箱：实时检查', () => {
     await run(5)
     expect(tasks.map((t) => getTask(db, t.id)!.reason)).toEqual([
       '达人在黑名单里',
-      '人工接管中',
+      '人工参与中：只发我确认过的消息',
       '来自历史数据的达人，「纳入自动流程」后才自动发消息'
     ])
     expect(conn.sent).toHaveLength(0)

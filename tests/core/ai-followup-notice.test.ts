@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { sendDraft } from '../../src/core/ai'
 import { approveItem, checklistOf, markArrived, setStageManually } from '../../src/core/flow'
 import { enqueueOpeners } from '../../src/core/outbox'
 import { saveTemplate } from '../../src/core/templates'
@@ -38,7 +39,7 @@ describe('跟进：已建联没回复', () => {
     const [d] = s.drafts(a.id)
     expect(d).toMatchObject({ trigger: 'followup', draftText: '' })
     expect(d!.blocked[0]).toContain('AI 没有给出可用结果')
-    expect(s.alerts(a.id).some((x) => x.kind === 'ai')).toBe(true)
+    expect(s.alerts(a.id).some((x) => x.kind === 'attention')).toBe(true)
     expect(s.sentTo(a.phone)).toHaveLength(1)
 
     s.primary.push({ text: out({ reply: 'Following up!', needs_human: true, needs_human_reason: '不确定' }) })
@@ -138,12 +139,12 @@ describe('阶段通知', () => {
     await s.advanceAi(3 * MIN, 10_000)
     expect(s.primary.calls).toHaveLength(1)
     const user = s.primary.calls[0]!.user
-    expect(user).toContain('阶段通知')
+    expect(user).toContain('内部事件：我通过了「亚马逊主页」')
     expect(user).toContain('did you check my profile?')
     expect(s.sentTo(c.phone).map((m) => m.text)).toEqual(['Got it, and your profile is approved!'])
   })
 
-  it('「可以告诉达人」的政策只在阶段通知里出现；完整政策从不出现', async () => {
+  it('「可以告诉达人」的政策在阶段通知里出现；完整政策从不出现', async () => {
     const s = setupAi()
     s.primary.push({ text: out() })
     const c = await prepCreator(s, '15552003')
@@ -167,7 +168,8 @@ describe('关口：AI 越权的建议一律不执行', () => {
     await s.advanceAi(2 * MIN)
     expect(s.get(c.id).stage).toBe('合作准备中')
     expect(checklistOf(s.get(c.id)).map((x) => x.status)).toEqual(before)
-    expect(s.called(c.id)[0]!.actions.join()).toContain('不在 AI 可以推进的范围')
+    expect(s.called(c.id)[0]!.actions.join()).toContain('「产品讲解」不在 AI 可以建议的范围')
+    expect(s.called(c.id)[0]!.suggestions.filter((x) => x.kind === 'stage')).toEqual([])
   })
 
   it('清单项「到了」只变成待审核（可撤销），不会通过', async () => {
@@ -176,6 +178,11 @@ describe('关口：AI 越权的建议一律不执行', () => {
     const c = s.creator('15553002', { stage: '合作准备中' })
     s.conn.simulateReply(c.phone, '', { type: 'video' })
     await s.advanceAi(2 * MIN)
+    // 草稿档：我发送之前不改清单
+    expect(s.get(c.id).videoStatus).toBe('未收到')
+    const [d] = s.drafts(c.id)
+    sendDraft(s.flowCtx, d!.id, d!.draftText!)
+    await s.flush()
     expect(s.get(c.id).videoStatus).toBe('待审核')
     expect(s.get(c.id).stage).toBe('合作准备中')
   })

@@ -12,6 +12,8 @@ export interface FlowNotice {
   body: string
   /** 点通知打开这位达人的对话 */
   creatorId: number | null
+  /** 「需要你处理」：带提示音（设置里可关） */
+  urgent?: boolean
 }
 
 /** 到时间的跟进 / 停留提醒 / 再次联系（交给 AI 写） */
@@ -43,6 +45,8 @@ export interface AiHooks {
   stageNotice(c: Creator, notice: StageNotice): boolean
   /** 某个任务编号 AI 处理到哪了：pending 等 AI / 等我处理草稿；closed 这一轮作废（跳过）；null 不归 AI 管 */
   stepState(key: string): { state: 'pending' } | { state: 'closed'; at: number } | null
+  /** 我手动给这位达人发了消息（进入人工参与）：作废这位达人未发送的 AI 草稿和在途的 AI 任务 */
+  onManualSend?(creatorId: number): void
 }
 
 export interface FlowContext {

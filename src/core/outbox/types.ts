@@ -46,4 +46,9 @@ export interface SenderOptions {
   onSent?: (task: OutboxTask) => void
   /** 只给测试用；不传时每次读取设置里的过期时限 */
   expireAfterMs?: number
+  /**
+   * 发送前的额外检查（主进程接到 AI 上：AI 总开关、暂停 AI、人工参与）。返回取消原因，null 表示可以发。
+   * 每次发送时读取，可以在创建后再设置。
+   */
+  preSendCheck?: (task: OutboxTask) => string | null
 }

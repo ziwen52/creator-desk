@@ -2,14 +2,17 @@
  * AI 服务：把四种触发排成每位达人一份「待调用」，到点调用一次。
  * - 新消息：等对方停下 mergeWaitSec 秒（期间再来消息重新计时）再调用；调用期间来新消息 → 结果作废、重新调用；
  * - 同一时刻同一达人只发一条：回复和阶段通知同时出现时合并成一次调用；
- * - 影子档：跟进 / 阶段通知照 M3 的方式走，AI 只写记录。
+ * - 影子档：跟进 / 阶段通知照 M3 的方式走，AI 只写记录；
+ * - 我手动发消息（人工参与）：这位达人的旧草稿和在途的调用作废（不重来）；暂停 AI：完全不调用；
+ * - 发件箱发出前再查一次（总开关、暂停、人工参与），我确认过的草稿除外；发出后应用草稿里勾选的建议。
  * 流程（flow）通过 AiHooks 调进来；flow 不依赖 ai。
  */
 import { getCreator, getCreatorByPhone, type Creator } from '../creators'
 import { creatorKey, type AiHooks, type FlowContext, type IncomingMessage, type ScheduledStep, type StageNotice } from '../flow'
 import type { AdapterRouter } from './adapters'
-import { expireDrafts, reclaimNotices, voidDrafts } from './drafts'
-import { executeJob, skipReason, type JobInput, type RunEnd } from './runner'
+import type { OutboxTask } from '../outbox'
+import { expireDrafts, onTaskSent, reclaimNotices, voidDrafts } from './drafts'
+import { executeJob, isEngaged, skipReason, type Current, type JobInput, type RunEnd } from './runner'
 import { getAiSettings, stageAllowed, tierFor } from './settings'
 import { pruneRuns, refUsed, runForRef } from './store'
 
@@ -21,6 +24,8 @@ interface Job extends JobInput {
   dueAt: number
   version: number
   running: boolean
+  /** 不再需要（我手动回复了）：在途的调用结果作废、不重来 */
+  cancel: string | null
 }
 
 export interface AiService {
@@ -33,6 +38,10 @@ export interface AiService {
   pending(creatorId: number): { dueAt: number; running: boolean } | null
   /** 删除达人前清掉内存里的待调用 */
   forget(creatorId: number): void
+  /** 发件箱发出任务后：应用草稿里勾选的建议 */
+  onSent(task: OutboxTask): void
+  /** 发件箱发送前：AI 的自动任务在总开关关了、暂停 AI、人工参与时不发（返回取消原因） */
+  checkBeforeSend(task: OutboxTask): string | null
 }
 
 export interface AiServiceOptions {
@@ -52,7 +61,7 @@ export function createAiService(o: AiServiceOptions): AiService {
   const jobFor = (creatorId: number): Job => {
     let j = jobs.get(creatorId)
     if (!j) {
-      j = { creatorId, replyRefs: [], replyAt: null, followup: null, notices: [], dueAt: clock.now(), version: 0, running: false }
+      j = { creatorId, replyRefs: [], replyAt: null, followup: null, notices: [], dueAt: clock.now(), version: 0, running: false, cancel: null }
       jobs.set(creatorId, j)
     }
     return j
@@ -63,13 +72,13 @@ export function createAiService(o: AiServiceOptions): AiService {
   /** 影子档：只记录 AI 会怎么写，流程照 M3 走 */
   const shadowRun = (c: Creator, input: Omit<JobInput, 'creatorId' | 'forceShadow'>): void => {
     const job: JobInput = { creatorId: c.id, forceShadow: true, ...input }
-    void executeJob({ ctx, router: o.router, nonce }, job, () => true).catch((e: unknown) => console.warn('[ai] 影子调用出错：', e instanceof Error ? e.message : String(e)))
+    void executeJob({ ctx, router: o.router, nonce }, job, () => ({ ok: true })).catch((e: unknown) => console.warn('[ai] 影子调用出错：', e instanceof Error ? e.message : String(e)))
   }
 
   const hooks: AiHooks = {
     scheduled(c, step: ScheduledStep) {
       const s = getAiSettings(db)
-      if (!s.enabled || !stageAllowed(s, c.stage, step.kind)) return false
+      if (!s.enabled || c.aiPaused || !stageAllowed(s, c.stage, step.kind)) return false
       if (refUsed(db, step.key)) {
         const r = runForRef(db, step.key)
         // 影子档记录过的这一轮由 M3 处理
@@ -111,6 +120,16 @@ export function createAiService(o: AiServiceOptions): AiService {
       if (r.status === 'running' || r.outcome === 'draft') return { state: 'pending' }
       if (r.outcome === 'queued') return null
       return { state: 'closed', at: r.decidedAt ?? r.updatedAt }
+    },
+    onManualSend(creatorId) {
+      // 我手动回复了：旧草稿作废（建议一起作废），在途的调用结果不用、也不重来
+      const voided = voidDrafts(ctx, creatorId, '我手动回复了，草稿作废')
+      const j = jobs.get(creatorId)
+      if (j?.running) {
+        j.cancel = '我手动回复了'
+        j.version++
+      } else if (j) jobs.delete(creatorId)
+      if (voided.length) ctx.onChange?.()
     }
   }
 
@@ -125,6 +144,8 @@ export function createAiService(o: AiServiceOptions): AiService {
       if (!c) return
       const ref = `msg:${msg.id}`
       if (refUsed(db, ref)) return
+      // 在途的调用已经因为我手动回复作废了：新消息另起一份
+      if (jobs.get(c.id)?.cancel) jobs.delete(c.id)
       const j = jobFor(c.id)
       if (j.replyRefs.includes(ref)) return
       // 新消息：旧草稿作废，阶段通知并入这次
@@ -160,10 +181,18 @@ export function createAiService(o: AiServiceOptions): AiService {
           j.running = true
           const version = j.version
           const input: JobInput = { creatorId: j.creatorId, replyRefs: [...j.replyRefs], replyAt: j.replyAt, followup: j.followup, notices: [...j.notices] }
+          const current = (): Current => {
+            if (j.cancel) return { ok: false, retry: false, reason: j.cancel }
+            if (getCreator(db, j.creatorId) === null) return { ok: false, retry: false, reason: '达人已删除' }
+            if (jobs.get(j.creatorId) !== j || j.version !== version) return { ok: false, retry: true, reason: '调用期间有新消息，作废重来' }
+            return { ok: true }
+          }
+          const mine = (): boolean => jobs.get(j.creatorId) === j
           try {
-            const end = await executeJob({ ctx, router: o.router, nonce }, input, () => jobs.get(j.creatorId)?.version === version && getCreator(db, j.creatorId) !== null)
-            if (end.kind === 'done' && j.version === version) jobs.delete(j.creatorId)
-            else if (end.kind === 'done') {
+            const end = await executeJob({ ctx, router: o.router, nonce }, input, current)
+            if (j.cancel || (end.kind === 'done' && j.version === version)) {
+              if (mine()) jobs.delete(j.creatorId)
+            } else if (end.kind === 'done') {
               // 调用期间加进来的（来不及作废的情况）：去掉已经处理的部分
               j.replyRefs = j.replyRefs.filter((r) => !input.replyRefs.includes(r))
               j.notices = j.notices.filter((n) => !input.notices.some((x) => x.key === n.key))
@@ -171,7 +200,7 @@ export function createAiService(o: AiServiceOptions): AiService {
             }
             return end
           } catch (e) {
-            jobs.delete(j.creatorId)
+            if (mine()) jobs.delete(j.creatorId)
             console.warn('[ai] 调用出错：', e instanceof Error ? e.message : String(e))
             return { kind: 'done', run: null } as RunEnd
           } finally {
@@ -186,6 +215,17 @@ export function createAiService(o: AiServiceOptions): AiService {
     },
     forget(creatorId) {
       jobs.delete(creatorId)
+    },
+    onSent(task) {
+      onTaskSent(ctx, task)
+    },
+    checkBeforeSend(task) {
+      if (task.source !== 'AI' || task.meta?.approved === true) return null
+      if (!getAiSettings(db).enabled) return 'AI 总开关已关闭，在途的 AI 任务取消'
+      const c = task.creatorId === null ? null : getCreator(db, task.creatorId)
+      if (c?.aiPaused) return 'AI 已暂停，在途的 AI 任务取消'
+      if (c && isEngaged(c, clock.now())) return '人工参与中：AI 不自动发，在途的 AI 任务取消'
+      return null
     }
   }
 }

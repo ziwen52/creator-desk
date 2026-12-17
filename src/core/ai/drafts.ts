@@ -1,11 +1,14 @@
 /**
- * 草稿：发送 / 修改后发送 / 丢弃；新消息让旧草稿作废；跟进草稿超过 12 小时作废并通知我。
+ * 草稿：发送 / 修改后发送 / 只应用建议、不回复 / 丢弃；新消息让旧草稿作废；跟进草稿超过 12 小时作废并通知我。
+ * 建议：发送时勾选的先标为「等发出后应用」，发件箱真的发出这条文字后才应用；丢弃、作废都不改任何资料。
+ * 发送、丢弃、只应用建议都会让这位达人的「需要你处理」消失。
  * 采纳率：最近 30 条同类草稿里「原样发送或小改后发送」的比例。
  */
 import { getCreator } from '../creators'
-import { notifyMe, sendProductImages, type FlowContext } from '../flow'
-import { enqueue, getTaskByKey } from '../outbox'
-import { decidedDrafts, getRun, openDrafts, releaseRefs, updateRun, type AiRun } from './store'
+import { clearAttention, notifyMe, sendProductImages, type FlowContext } from '../flow'
+import { enqueue, getTaskByKey, type OutboxTask } from '../outbox'
+import { decidedDrafts, getRun, openDrafts, releaseRefs, runsWithQueued, updateRun, type AiRun } from './store'
+import { applySuggestions, markSuggestions } from './suggestions'
 import { editRatio, SMALL_EDIT } from './text'
 import type { AiTrigger } from './types'
 
@@ -21,8 +24,13 @@ const mustDraft = (ctx: FlowContext, id: number): AiRun => {
   return r
 }
 
-/** 发送草稿（text 是我最后确认的文字；和草稿不同就是「修改后发送」） */
-export function sendDraft(ctx: FlowContext, id: number, text: string): { outcome: 'sent' | 'edited'; editRatio: number } {
+const reasonOf = (r: AiRun): string => (typeof r.parsed?.intent_note === 'string' ? r.parsed.intent_note : '')
+
+/**
+ * 发送草稿（text 是我最后确认的文字；和草稿不同就是「修改后发送」）。
+ * selected：勾选的建议（null = 全部），等这条文字真的发出后才应用；没勾选的丢弃。
+ */
+export function sendDraft(ctx: FlowContext, id: number, text: string, selected: readonly string[] | null = null): { outcome: 'sent' | 'edited'; editRatio: number } {
   const r = mustDraft(ctx, id)
   const body = text.trim()
   if (!body) throw new DraftError('内容不能为空')
@@ -30,35 +38,68 @@ export function sendDraft(ctx: FlowContext, id: number, text: string): { outcome
   if (!c) throw new DraftError('达人不存在')
   if (c.blacklisted) throw new DraftError('达人在黑名单里，不能发送')
   const now = ctx.clock.now()
-  // 跟进 / 阶段通知用原来的任务编号（流程据此判断这一轮已处理）；编号被占用时退回「手动」编号
-  const key = r.taskKey && !getTaskByKey(ctx.db, r.taskKey) ? r.taskKey : `manual:ai:${r.id}`
-  enqueue(ctx.db, ctx.clock, { key, creatorId: c.id, phone: c.phone, scheduledAt: now, body, source: 'AI', meta: { aiRunId: r.id } })
+  // 跟进 / 再次联系用原来的任务编号（流程据此判断这一轮已处理）；其余（和编号被占用时）用「手动」编号
+  const keep = (r.trigger === 'followup' || r.trigger === 'recontact') && r.taskKey && !getTaskByKey(ctx.db, r.taskKey)
+  const key = keep ? r.taskKey! : `manual:ai:${r.id}`
+  // approved：我确认过的，人工参与期间照常发
+  enqueue(ctx.db, ctx.clock, { key, creatorId: c.id, phone: c.phone, scheduledAt: now, body, source: 'AI', meta: { aiRunId: r.id, approved: true } })
   const ratio = editRatio(r.draftText ?? '', body)
   const outcome = ratio === 0 ? 'sent' : 'edited'
-  updateRun(ctx.db, ctx.clock, r.id, { outcome, finalText: body, editRatio: Math.round(ratio * 1000) / 1000, decidedAt: now, taskKey: key })
+  const suggestions = markSuggestions(r.suggestions, 'queued', '等这条消息发出后应用', selected)
+  updateRun(ctx.db, ctx.clock, r.id, { outcome, finalText: body, editRatio: Math.round(ratio * 1000) / 1000, decidedAt: now, taskKey: key, suggestions })
   const img = r.info?.productImage
   if (typeof img === 'number') {
     try {
-      sendProductImages(ctx, c.id, img, 'AI')
+      sendProductImages(ctx, c.id, img, '手动')
     } catch {
       /* 产品图发不了（已发过等）不影响文字 */
     }
   }
+  clearAttention(ctx, c.id)
   ctx.onChange?.()
   return { outcome, editRatio: ratio }
 }
 
+/** 只应用建议，不回复：勾选的立即应用（应用前重新检查），没勾选的丢弃 */
+export function applyDraftOnly(ctx: FlowContext, id: number, selected: readonly string[] | null = null): { actions: string[] } {
+  const r = mustDraft(ctx, id)
+  const res = applySuggestions(ctx, r.creatorId, r.suggestions, selected, reasonOf(r))
+  updateRun(ctx.db, ctx.clock, r.id, { outcome: 'applied', decidedAt: ctx.clock.now(), suggestions: res.suggestions, actions: [...r.actions, ...res.actions] })
+  clearAttention(ctx, r.creatorId)
+  ctx.onChange?.()
+  return { actions: res.actions }
+}
+
+/** 丢弃：不改任何资料 */
 export function discardDraft(ctx: FlowContext, id: number): void {
   const r = mustDraft(ctx, id)
-  updateRun(ctx.db, ctx.clock, r.id, { outcome: 'discarded', decidedAt: ctx.clock.now() })
+  updateRun(ctx.db, ctx.clock, r.id, { outcome: 'discarded', decidedAt: ctx.clock.now(), suggestions: markSuggestions(r.suggestions, 'discarded', '草稿已丢弃') })
+  clearAttention(ctx, r.creatorId)
   ctx.onChange?.()
 }
 
-/** 作废这位达人的草稿；返回作废的草稿（阶段通知要并入下一次调用） */
+/** 发件箱发出了一条任务：是我确认过的 AI 草稿就应用当时勾选的建议 */
+export function onTaskSent(ctx: FlowContext, task: OutboxTask): void {
+  const runId = task.meta?.aiRunId
+  if (typeof runId !== 'number') return
+  const r = getRun(ctx.db, runId)
+  if (!r || !r.suggestions.some((x) => x.status === 'queued')) return
+  const res = applySuggestions(ctx, r.creatorId, r.suggestions, null, reasonOf(r))
+  updateRun(ctx.db, ctx.clock, r.id, { suggestions: res.suggestions, actions: [...r.actions, ...res.actions] })
+  ctx.onChange?.()
+}
+
+/** 作废这位达人的草稿（未应用的建议一起作废）；返回作废的草稿（阶段通知要并入下一次调用） */
 export function voidDrafts(ctx: FlowContext, creatorId: number, reason: string): AiRun[] {
   const list = openDrafts(ctx.db, creatorId)
   for (const r of list) {
-    updateRun(ctx.db, ctx.clock, r.id, { outcome: 'void', decidedAt: ctx.clock.now(), error: reason })
+    updateRun(ctx.db, ctx.clock, r.id, { outcome: 'void', decidedAt: ctx.clock.now(), error: reason, suggestions: markSuggestions(r.suggestions, 'void', reason) })
+  }
+  // 已经点了发送、文字还没发出去的：对方又来消息，这条会被发件箱取消，建议也作废
+  for (const r of runsWithQueued(ctx.db, creatorId)) {
+    const t = r.taskKey ? getTaskByKey(ctx.db, r.taskKey) : null
+    if (t && t.status === 'sent') continue
+    updateRun(ctx.db, ctx.clock, r.id, { suggestions: markSuggestions(r.suggestions, 'void', reason) })
   }
   return list
 }
@@ -68,7 +109,8 @@ export function expireDrafts(ctx: FlowContext): number {
   const now = ctx.clock.now()
   const old = openDrafts(ctx.db).filter((r) => (r.trigger === 'followup' || r.trigger === 'recontact') && now - r.createdAt > FOLLOWUP_DRAFT_TTL_MS)
   for (const r of old) {
-    updateRun(ctx.db, ctx.clock, r.id, { outcome: 'void', decidedAt: now, error: '跟进草稿超过 12 小时没处理，已作废' })
+    const why = '跟进草稿超过 12 小时没处理，已作废'
+    updateRun(ctx.db, ctx.clock, r.id, { outcome: 'void', decidedAt: now, error: why, suggestions: markSuggestions(r.suggestions, 'void', why) })
     notifyMe(ctx, { key: `ai-expire:${r.id}`, creatorId: r.creatorId, title: '跟进草稿已作废', body: '一条 AI 跟进草稿超过 12 小时没处理，已作废，这一轮跟进跳过。' })
   }
   if (old.length) ctx.onChange?.()

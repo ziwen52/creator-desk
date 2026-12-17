@@ -8,7 +8,7 @@ import { getCreator, insertCreator, type CreatorPatch } from '../../src/core/cre
 import { openDatabase } from '../../src/core/db'
 import { createFlowEngine, listOpenAlerts, type FlowContext, type FlowEngineOptions, type FlowNotice, type IncomingMessage } from '../../src/core/flow'
 import { createMessageSync } from '../../src/core/messages'
-import { createOutbox, listTasks, saveOutboxSettings } from '../../src/core/outbox'
+import { createOutbox, listTasks, saveOutboxSettings, type OutboxTask } from '../../src/core/outbox'
 import { saveSafetyConfig } from '../../src/core/safety'
 import { saveTemplate, type Purpose } from '../../src/core/templates'
 
@@ -19,7 +19,14 @@ export const MIN = 60_000
 /** 本地时间 2026-12-01 10:00 */
 export const START = new Date(2026, 11, 1, 10, 0).getTime()
 
-export function setupFlow(options: { templates?: boolean; afterStored?: (m: IncomingMessage, by: 'live' | 'catchup' | 'send') => void } = {}) {
+export function setupFlow(
+  options: {
+    templates?: boolean
+    afterStored?: (m: IncomingMessage, by: 'live' | 'catchup' | 'send') => void
+    afterSent?: (t: OutboxTask) => void
+    preSendCheck?: (t: OutboxTask) => string | null
+  } = {}
+) {
   const clock = createManualClock(START)
   const { db } = openDatabase({ file: ':memory:', clock })
   const conn = createFakeConnection(clock)
@@ -27,7 +34,7 @@ export function setupFlow(options: { templates?: boolean; afterStored?: (m: Inco
   saveSafetyConfig(db, clock, { minIntervalSec: 30, maxIntervalSec: 30, dailyLimit: 500, perCreatorDailyAuto: 50, windowAllDay: true, warmupEnabled: false })
   saveOutboxSettings(db, clock, { defaultMode: 'auto' })
 
-  /** 延迟执行的检查（人工接管判断）先存起来，测试里手动执行 */
+  /** 延迟执行的检查（人工参与判断）先存起来，测试里手动执行 */
   const delayed: (() => void)[] = []
   /** 引擎自己的上下文（AI 测试在这里接上 AiHooks） */
   const flowCtx: FlowEngineOptions = {
@@ -53,7 +60,18 @@ export function setupFlow(options: { templates?: boolean; afterStored?: (m: Inco
     onPhoneResolved: (chatId, phone) => engine.onPhoneResolved(chatId, phone)
   })
   sync.start()
-  const outbox = createOutbox({ db, clock, connection: conn, imagesDir: 'images', random: () => 0, onSent: (t) => engine.onSent(t) })
+  const outbox = createOutbox({
+    db,
+    clock,
+    connection: conn,
+    imagesDir: 'images',
+    random: () => 0,
+    onSent: (t) => {
+      engine.onSent(t)
+      options.afterSent?.(t)
+    },
+    preSendCheck: (t) => options.preSendCheck?.(t) ?? null
+  })
   outbox.start()
 
   if (options.templates !== false) {

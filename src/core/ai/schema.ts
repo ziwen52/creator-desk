@@ -45,8 +45,11 @@ export function extractJson(text: string): unknown {
 
 export type ParseResult = { ok: true; value: AiOutput } | { ok: false; error: string }
 
-/** 解析并校验；回复以外的触发必须有 reply */
-export function parseAiOutput(text: string, trigger: AiTrigger): ParseResult {
+/**
+ * 解析并校验。reply 可以为 null（不适合对外发消息时）：阶段通知只有内部结果、跟进时 AI 认为这次不用发，都算正常结果。
+ * trigger 保留给以后按触发区分校验。
+ */
+export function parseAiOutput(text: string, _trigger?: AiTrigger): ParseResult {
   let raw: unknown
   try {
     raw = extractJson(text)
@@ -56,7 +59,6 @@ export function parseAiOutput(text: string, trigger: AiTrigger): ParseResult {
   const r = aiOutputSchema.safeParse(raw)
   if (!r.success) return { ok: false, error: `不符合格式：${r.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('；').slice(0, 500)}` }
   const value = { ...r.data, reply: r.data.reply?.trim() ? r.data.reply.trim() : null }
-  if (trigger !== 'reply' && value.reply === null) return { ok: false, error: '跟进 / 阶段通知 / 再次联系必须有 reply' }
   return { ok: true, value }
 }
 
@@ -67,7 +69,7 @@ export const suggestionsOf = (o: AiOutput): string[] =>
 /** 发给模型的格式说明（固定，不能删） */
 export const OUTPUT_FORMAT_DOC = `只输出一个 JSON 对象，不要输出任何其他文字，字段如下：
 {
-  "reply": string | null,            // 要发给达人的文字；「回复」触发不需要回复时可以为 null，其他触发必须有内容
+  "reply": string | null,            // 要发给对方的文字；不需要或不适合对外发消息时为 null
   "reply_language": string | null,   // 回复用的语言，如 en、es、zh
   "intent_note": string | null,      // 一句话意向备注，例如「愿意合作，想先看产品图」「想要其他颜色：蓝色」；只是记录
   "extracted": {

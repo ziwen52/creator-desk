@@ -1,7 +1,7 @@
 /**
  * 发送器：每次 tick 最多处理一条任务。
  * 顺序：急停 / 连接 → 启动后先核对「发送中」的任务（崩溃恢复）→ 等人工确认的任务 → 过期任务取消
- * → 取下一条到时间的任务 → 实时检查（对方回复过、黑名单、人工接管、历史数据）→ 安全阀 → 发送。
+ * → 取下一条到时间的任务 → 实时检查（对方回复过、黑名单、人工参与、历史数据、AI 发送前检查）→ 安全阀 → 发送。
  * 全应用只有这里调用连接层的发送函数。
  */
 import { ConnectionError, type WaMessage } from '../connection'
@@ -131,7 +131,10 @@ export function createSender(opts: SenderOptions) {
     if (creator?.phonePending) return '号码待解析（只有 LID），换算出手机号后才能发送'
     if (creator && NEVER_SEND_STAGES.has(creator.stage)) return `达人阶段是「${creator.stage}」，不再发消息`
     if (creator?.fromHistory && !isExplicitKey(task.key)) return '来自历史数据的达人，「纳入自动流程」后才自动发消息'
-    if (creator?.takeoverUntil && creator.takeoverUntil > clock.now() && !isExplicitKey(task.key)) return '人工接管中'
+    // 人工参与：我点了发送的（草稿、产品图、选素材）照常发，其他自动任务不发
+    if (creator?.takeoverUntil && creator.takeoverUntil > clock.now() && !isExplicitKey(task.key) && task.meta?.approved !== true) return '人工参与中：只发我确认过的消息'
+    const extra = opts.preSendCheck?.(task) ?? null
+    if (extra) return extra
     const local = lastIncomingAt(db, task.phone)
     if (local !== null && local > task.createdAt) return '对方在这条任务创建之后发过消息'
     const recent = await connection.getMessages(task.phone, 20)

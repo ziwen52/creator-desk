@@ -108,10 +108,10 @@ export function approveItem(ctx: FlowContext, id: number, item: ReceivedItem): C
   return updated
 }
 
-/** 阶段通知的补充说明：清单还差哪几项 */
+/** 阶段通知的补充说明（内部参考，不是要转告对方的内容）：清单还差哪几项 */
 function nextItemsHint(c: Creator): string {
   const left = missingFromCreator(c).map((i) => ITEM_LABELS[i])
-  return left.length > 0 ? `达人还需要提供：${left.join('、')}` : '达人需要提供的都已收到'
+  return left.length > 0 ? `内部参考：清单还缺${left.join('、')}` : '内部参考：清单需要达人提供的都已收到'
 }
 
 /** 打回（只能由我点，填原因）：回到未收到 / 未填 */
