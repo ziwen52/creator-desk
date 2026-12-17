@@ -3,7 +3,7 @@ import type { AiRunView, PendingView } from '../../../../preload/api'
 import { fmtTime } from '../../ui'
 import { fmtDuration, phoneText } from '../creators/flow-ui'
 
-/** 对话页顶部：「达人有新回复」「等你审核」（按清单项）和未处理的通知（提醒等）。 */
+/** 对话页顶部：「需要你处理」永远在最上面（红色）；下面是「达人有新回复」「等你审核」（按清单项）、AI 草稿和普通通知。 */
 export function PendingPanel(props: { onOpen: (phone: string) => void }): React.JSX.Element {
   const [data, setData] = useState<PendingView | null>(null)
   const [drafts, setDrafts] = useState<AiRunView[]>([])
@@ -18,6 +18,25 @@ export function PendingPanel(props: { onOpen: (phone: string) => void }): React.
   }, [reload])
   if (!data) return <div className="pending muted">加载中…</div>
   return (
+    <>
+    {data.attention.length > 0 && (
+      <section className="attention-list" aria-label="需要你处理">
+        <h3>需要你处理（{data.attention.length}）</h3>
+        <ul className="compact">
+          {data.attention.map((a) => (
+            <li key={a.id}>
+              {a.phone ? (
+                <button type="button" className="link-button" onClick={() => props.onOpen(a.phone!)}>{a.title}</button>
+              ) : (
+                <b>{a.title}</b>
+              )}{' '}
+              <span>{a.body}</span> <span className="muted">{fmtTime(a.createdAt)}{a.reminders > 0 ? ` · 已再提醒 ${a.reminders} 次` : ''}</span>{' '}
+              <button type="button" className="link-button" onClick={() => void window.api.flow.action({ kind: 'dismissAlert', alertId: a.id }).then(reload)}>已处理</button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
     <div className="pending">
       <section>
         <h3>达人有新回复（{data.replies.length}）</h3>
@@ -75,5 +94,6 @@ export function PendingPanel(props: { onOpen: (phone: string) => void }): React.
         </ul>
       </section>
     </div>
+    </>
   )
 }

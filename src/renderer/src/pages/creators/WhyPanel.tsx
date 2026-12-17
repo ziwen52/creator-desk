@@ -8,7 +8,7 @@ const KIND_LABELS: Record<WhyViewData['recent'][number]['kind'], string> = {
   intent: '意向备注',
   review: '审核',
   checklist: '资料',
-  takeover: '接管',
+  takeover: 'AI 状态',
   scammer: '骗子',
   enroll: '纳入',
   undo: '撤销',

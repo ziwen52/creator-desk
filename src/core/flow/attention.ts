@@ -58,5 +58,6 @@ export function remindAttention(ctx: FlowContext): number {
     ctx.notify?.({ title: `还没处理：${a.title}`, body: a.body, creatorId: a.creatorId, urgent: true })
     n++
   }
+  if (n > 0) changed(ctx)
   return n
 }

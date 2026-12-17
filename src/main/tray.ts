@@ -1,5 +1,6 @@
 import { Menu, Tray, nativeImage } from 'electron'
 import trayIconPath from '../../resources/tray.png?asset'
+import { drawBadge } from './tray-badge'
 
 export interface TrayHandlers {
   open: () => void
@@ -14,6 +15,8 @@ export interface TrayHandlers {
   /** 已下载好的新版本号（没有为 null） */
   updateReady: () => string | null
   installUpdate: () => void
+  /** 「需要你处理」的条数（托盘图标上的红色数字角标） */
+  attentionCount: () => number
 }
 
 export interface AppTray {
@@ -24,11 +27,24 @@ export interface AppTray {
 }
 
 export function createTray(handlers: TrayHandlers): AppTray {
-  const tray = new Tray(nativeImage.createFromPath(trayIconPath))
+  const base = nativeImage.createFromPath(trayIconPath)
+  const tray = new Tray(base)
+  let shown = -1
+  const setBadge = (count: number): void => {
+    if (count === shown) return
+    shown = count
+    if (count <= 0 || base.isEmpty()) return tray.setImage(base)
+    const { width, height } = base.getSize()
+    // Windows 的位图是 BGRA
+    const order = process.platform === 'win32' ? 'bgra' : 'rgba'
+    tray.setImage(nativeImage.createFromBitmap(drawBadge(base.toBitmap(), width, height, count, order), { width, height }))
+  }
   const refresh = (): void => {
     const stopped = handlers.isStopped()
     const ready = handlers.updateReady()
-    tray.setToolTip(stopped ? 'Creator Desk（已急停）' : 'Creator Desk')
+    const attention = handlers.attentionCount()
+    setBadge(attention)
+    tray.setToolTip([stopped ? 'Creator Desk（已急停）' : 'Creator Desk', attention > 0 ? `${attention} 位达人需要你处理` : ''].filter(Boolean).join('\n'))
     tray.setContextMenu(
       Menu.buildFromTemplate([
         { label: '打开', click: handlers.open },

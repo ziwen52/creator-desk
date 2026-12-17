@@ -40,7 +40,10 @@ export interface WhyViewData {
   next: { label: string; at: number; queued: boolean; rule: string } | null
   blockers: string[]
   note: string | null
+  /** 人工参与到期（没有在人工参与为 null） */
   takeoverUntil: number | null
+  /** 暂停 AI（只能我点恢复） */
+  aiPaused: boolean
   recent: FlowLogView[]
 }
 
@@ -50,12 +53,14 @@ export interface FlowAlertView {
   creatorId: number | null
   /** 打开对话用 */
   phone: string | null
-  kind: 'review' | 'ready' | 'check_form' | 'other_product' | 'video_published' | 'no_template' | 'stay' | 'draft' | 'new_inbound' | 'ai' | 'todo'
+  kind: 'review' | 'ready' | 'check_form' | 'other_product' | 'video_published' | 'no_template' | 'stay' | 'draft' | 'new_inbound' | 'ai' | 'todo' | 'attention'
   title: string
   body: string
   draft: { taskKey: string; templateId: number; body: string; images: string[]; label: string } | null
   createdAt: number
   doneAt: number | null
+  reminders: number
+  notifiedAt: number | null
 }
 
 export interface PendingReplyView {
@@ -80,8 +85,11 @@ export interface PendingReviewView {
 }
 
 export interface PendingView {
+  /** 「需要你处理」：每位达人最多一条，永远排在最上面 */
+  attention: FlowAlertView[]
   replies: PendingReplyView[]
   reviews: PendingReviewView[]
+  /** 普通通知（不含「需要你处理」） */
   alerts: FlowAlertView[]
 }
 
@@ -101,6 +109,7 @@ export interface FlowSettingsData {
   autoCreateInbound: boolean
   takeoverHours: number
   takeoverForever: boolean
+  attentionSound: boolean
   recontactDays: number
   ownPhones: string[]
 }
@@ -149,6 +158,7 @@ export type FlowAction =
   | { kind: 'unmarkScammer'; id: number }
   | { kind: 'ignore'; id: number; note: string | null }
   | { kind: 'endTakeover'; id: number }
+  | { kind: 'pauseAi'; id: number }
   | { kind: 'undo'; logId: number }
   | { kind: 'productImages'; id: number; templateId: number }
   | { kind: 'sendTemplate'; id: number; templateId: number }

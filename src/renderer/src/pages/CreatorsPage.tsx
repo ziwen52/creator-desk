@@ -157,7 +157,8 @@ export function CreatorsPage(): React.JSX.Element {
                   {c.phonePending && <span className="tag tag-amber">号码待解析</span>}
                   {c.source === '主动联系' && <span className="tag">主动联系</span>}
                   {c.fromHistory && <span className="tag">历史数据</span>}
-                  {c.takeoverUntil && c.takeoverUntil > Date.now() && <span className="tag tag-amber">人工接管</span>}
+                  {c.aiPaused && <span className="tag tag-red">AI 已暂停</span>}
+                  {!c.aiPaused && c.takeoverUntil && c.takeoverUntil > Date.now() && <span className="tag tag-amber">人工参与</span>}
                 </td>
                 <td className="note-cell" title={c.note ?? undefined}>{c.note}</td>
               </tr>

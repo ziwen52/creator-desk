@@ -1,11 +1,12 @@
 /**
  * 装配：流程引擎。新消息（messages 的 onStored）、发件箱发出（onSent）、每 10 分钟定时检查；新通知弹桌面通知。
+ * 「需要你处理」的通知带提示音（设置里可关），每分钟检查一次要不要再提醒（30 分钟一次，最多 3 次）。
  */
 import { Notification } from 'electron'
 import type { Clock } from '../core/clock'
 import type { Db } from '../core/db'
 import { getCreator } from '../core/creators'
-import { createFlowEngine, FLOW_TICK_MS, type FlowContext, type FlowEngine } from '../core/flow'
+import { createFlowEngine, FLOW_TICK_MS, getFlowSettings, remindAttention, type FlowContext, type FlowEngine } from '../core/flow'
 import { IPC } from '../preload/api'
 
 export interface FlowRunner {
@@ -15,7 +16,14 @@ export interface FlowRunner {
   dispose(): void
 }
 
-export function startFlowRunner(opts: { db: Db; clock: Clock; push: (channel: string, data: unknown) => void; show: () => void }): FlowRunner {
+export function startFlowRunner(opts: {
+  db: Db
+  clock: Clock
+  push: (channel: string, data: unknown) => void
+  show: () => void
+  /** 流程有变化（托盘角标刷新用） */
+  onChange?: () => void
+}): FlowRunner {
   const { push } = opts
   const ctx: FlowContext = {
     db: opts.db,
@@ -25,7 +33,9 @@ export function startFlowRunner(opts: { db: Db; clock: Clock; push: (channel: st
     notify: (n) => {
       console.info(`[flow] ${n.title}`)
       if (!Notification.isSupported()) return
-      const note = new Notification({ title: n.title, body: n.body })
+      // 「需要你处理」：按设置决定要不要提示音；其他通知照系统默认
+      const silent = n.urgent ? !getFlowSettings(opts.db).attentionSound : undefined
+      const note = new Notification({ title: n.title, body: n.body, ...(silent === undefined ? {} : { silent }) })
       // 点通知：打开窗口，切到对话页并选中这位达人
       const phone = n.creatorId === null ? null : (getCreator(opts.db, n.creatorId)?.phone ?? null)
       if (phone) {
@@ -41,6 +51,7 @@ export function startFlowRunner(opts: { db: Db; clock: Clock; push: (channel: st
       push(IPC.evtFlowChanged, null)
       push(IPC.evtCreatorsChanged, null)
       push(IPC.evtOutboxChanged, null)
+      opts.onChange?.()
     }
   }
   const engine = createFlowEngine(ctx)
@@ -54,12 +65,20 @@ export function startFlowRunner(opts: { db: Db; clock: Clock; push: (channel: st
   }
   const first = setTimeout(run, 15_000)
   const timer = setInterval(run, FLOW_TICK_MS)
+  const remind = setInterval(() => {
+    try {
+      remindAttention(ctx)
+    } catch (error) {
+      console.warn('[flow] 再提醒出错：', error instanceof Error ? error.message : String(error))
+    }
+  }, 60_000)
   return {
     engine,
     ctx,
     dispose() {
       clearTimeout(first)
       clearInterval(timer)
+      clearInterval(remind)
       engine.dispose()
     }
   }

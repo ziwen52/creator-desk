@@ -100,7 +100,8 @@ const api: CreatorDeskApi = {
     drafts: (id) => ipcRenderer.invoke(IPC.aiDrafts, id),
     runs: (id) => ipcRenderer.invoke(IPC.aiRuns, id),
     run: (id) => ipcRenderer.invoke(IPC.aiRun, id),
-    sendDraft: (id, text) => ipcRenderer.invoke(IPC.aiDraftSend, id, text),
+    sendDraft: (id, text, selected) => ipcRenderer.invoke(IPC.aiDraftSend, id, text, selected),
+    applyDraft: (id, selected) => ipcRenderer.invoke(IPC.aiDraftApply, id, selected),
     discardDraft: (id) => ipcRenderer.invoke(IPC.aiDraftDiscard, id),
     adoption: (trigger, stage) => ipcRenderer.invoke(IPC.aiAdoption, trigger, stage)
   },

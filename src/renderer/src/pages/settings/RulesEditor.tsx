@@ -79,7 +79,7 @@ export function RulesEditor(props: { view: FlowSettingsView; onChanged: () => vo
   return (
     <div className="stack">
       <p className="muted">
-        第 1 次从触发时刻（进入阶段 / 开场白发出 / 再联系日期当天 0 点）算等待时间，之后每次从上一次发出时算；达人回复、人工接管结束都会重新计时。关口和人工阶段只能「只提醒我」。
+        第 1 次从触发时刻（进入阶段 / 开场白发出 / 再联系日期当天 0 点）算等待时间，之后每次从上一次发出时算；达人回复、我手动发消息都会重新计时。关口和人工阶段只能「只提醒我」。
         规则只决定什么时候、给谁、触发哪种 AI 消息（对方没回复 → 跟进；阶段停留 → 停留提醒；到了再联系日期 → 再次联系），写什么由 AI 决定。AI 关闭、影子档或没有接手时只通知你，软件不会自动发范例。
       </p>
       <div className="table-wrap preview">

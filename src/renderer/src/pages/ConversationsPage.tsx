@@ -4,6 +4,7 @@ import { AiDraftPanel } from './conversations/AiDraftPanel'
 import { LinkedText } from './conversations/LinkedText'
 import { PendingPanel } from './conversations/PendingPanel'
 import { TemplateSendButton } from './conversations/TemplateSendButton'
+import { AiStatus } from './creators/AiStatus'
 import { CreatorDetail, ProductImagesButton } from './creators/CreatorDetail'
 import { promptText, useFlowAction } from './creators/flow-ui'
 import { onOpenRequest } from '../open-request'
@@ -31,6 +32,8 @@ function contactTitle(c: ConversationView): string {
 /** 对话：顶部是待处理（新回复、等你审核、通知）；左边是有消息的联系人，右边是只读的聊天记录，每条消息标明来源。 */
 export function ConversationsPage(): React.JSX.Element {
   const [conversations, setConversations] = useState<ConversationView[]>([])
+  /** 需要你处理的号码：对话列表里标红并置顶 */
+  const [attention, setAttention] = useState<Set<string>>(new Set())
   const [selected, setSelected] = useState<string | null>(null)
   useEffect(() => onOpenRequest(setSelected), [])
   const [messages, setMessages] = useState<MessageView[]>([])
@@ -46,6 +49,7 @@ export function ConversationsPage(): React.JSX.Element {
 
   const reload = useCallback(() => {
     void window.api.messages.conversations().then(setConversations)
+    void window.api.flow.pending().then((p) => setAttention(new Set(p.attention.map((a) => a.phone).filter((x): x is string => x !== null))))
     if (selected) void window.api.messages.list(selected).then(setMessages)
     if (selected) void window.api.creators.list({ search: selected }).then((rows) => setCreator(rows.find((r) => r.phone === selected) ?? null))
     else setCreator(null)
@@ -54,9 +58,11 @@ export function ConversationsPage(): React.JSX.Element {
   useEffect(() => {
     reload()
     void window.api.creators.meta().then(setMeta)
-    const offs = [window.api.messages.onChanged(reload), window.api.creators.onChanged(reload)]
+    const offs = [window.api.messages.onChanged(reload), window.api.creators.onChanged(reload), window.api.flow.onChanged(reload)]
     return () => offs.forEach((off) => off())
   }, [reload])
+  const urgent = (c: ConversationView): boolean => attention.has(c.key) || (c.phone !== null && attention.has(c.phone))
+  const sorted = [...conversations.filter(urgent), ...conversations.filter((c) => !urgent(c))]
   const { run, busy, error } = useFlowAction(() => reload())
   const feedbackAllowed = creator !== null && creator.coopType === '私下反馈' && creator.stage === '已收货'
 
@@ -91,15 +97,17 @@ export function ConversationsPage(): React.JSX.Element {
       <div className="split">
         <ul className="contact-list" aria-label="联系人">
           {conversations.length === 0 && <li className="muted empty">还没有消息</li>}
-          {conversations.map((c) => (
+          {sorted.map((c) => (
             <li key={c.key}>
               <button
                 type="button"
-                className={c.key === selected ? 'contact active' : 'contact'}
+                className={['contact', c.key === selected ? 'active' : '', urgent(c) ? 'urgent' : ''].filter(Boolean).join(' ')}
                 aria-current={c.key === selected ? 'true' : undefined}
                 onClick={() => setSelected(c.key)}
               >
-                <span className="contact-name">{contactTitle(c)}</span>
+                <span className="contact-name">
+                  {urgent(c) && <span className="tag tag-red">需要你处理</span>} {contactTitle(c)}
+                </span>
                 <span className="contact-last">
                   {c.lastDirection === 'out' ? '我：' : ''}
                   {c.lastBody || '[无文字]'}
@@ -120,6 +128,7 @@ export function ConversationsPage(): React.JSX.Element {
               {creator && (
                 <div className="toolbar wrap">
                   <span className="tag tag-stage">{creator.stage}</span>
+                  <AiStatus creator={creator} run={run} busy={busy} />
                   <button type="button" className="button secondary" onClick={() => setDetail(true)}>达人详情</button>
                   <ProductImagesButton creator={creator} run={run} busy={busy} />
                   <TemplateSendButton creator={creator} run={run} busy={busy} />

@@ -3,6 +3,7 @@ import { app, BrowserWindow, session } from 'electron'
 import { systemClock } from '../core/clock'
 import { openDatabase, type Db } from '../core/db'
 import { getAiSettings, saveAiSettings } from '../core/ai'
+import { listAttention } from '../core/flow'
 import { startAiRunner, type AiRunner } from './ai-runner'
 import { registerAiIpc } from './ipc-ai'
 import { startMessaging, type Messaging } from './messaging'
@@ -59,7 +60,7 @@ function start(): void {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, data)
   }
   // 流程引擎先建好：消息同步和发件箱都要把事件交给它
-  const flowRunner = startFlowRunner({ db, clock: systemClock, push, show: showWindow })
+  const flowRunner = startFlowRunner({ db, clock: systemClock, push, show: showWindow, onChange: () => tray?.refresh() })
   flow = flowRunner
   // AI 接在流程引擎上（AiHooks）：新消息先交给流程（建档、推进），再交给 AI
   const ai = startAiRunner({ ctx: flowRunner.ctx, clock: systemClock })
@@ -89,7 +90,15 @@ function start(): void {
     imagesDir,
     push,
     onStopChange: () => tray?.refresh(),
-    onSent: (task) => flowRunner.engine.onSent(task)
+    onSent: (task) => {
+      flowRunner.engine.onSent(task)
+      try {
+        ai.service.onSent(task)
+      } catch (error) {
+        console.warn('[ai] 应用草稿建议出错：', error instanceof Error ? error.message : String(error))
+      }
+    },
+    preSendCheck: (task) => ai.service.checkBeforeSend(task)
   })
   registerCreatorsIpc({ db, clock: systemClock, getWindow: () => mainWindow, changed, flow: flowRunner.ctx, forgetAi: (id) => ai.service.forget(id) })
   registerFlowIpc(flowRunner.ctx)
@@ -106,6 +115,7 @@ function start(): void {
     resume: () => r.resume(),
     isStopped: () => r.isStopped(),
     aiEnabled: () => (db ? getAiSettings(db).enabled : false),
+    attentionCount: () => (db ? listAttention(db).length : 0),
     updateReady: () => {
       const s = updates?.state()
       return s && (s.phase === 'ready' || s.phase === 'waiting_send') ? s.version : null

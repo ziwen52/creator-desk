@@ -204,3 +204,12 @@ ul.compact { margin: 0; padding-left: 20px; font-size: 13px; max-height: 240px; 
 .ai-try { border: 1px solid #dcdcde; border-radius: 4px; padding: 6px 10px; background: #fff; }
 .ai-mark { font-size: 11px; color: #8a5a00; margin-left: 4px; }
 .warn-text { color: #7a4b00; background: #fff4c2; padding: 2px 6px; border-radius: 4px; margin: 4px 0 0; font-size: 12px; }
+
+/* v0.6.0：需要你处理 */
+.nav-badge { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 6px; border-radius: 9px; background: #d93025; color: #fff; font-size: 12px; line-height: 18px; text-align: center; font-weight: 600; }
+.attention-list { border: 2px solid #d93025; background: #fdecea; border-radius: 6px; padding: 8px 12px; margin-bottom: 12px; }
+.attention-list h3 { color: #a50e0e; font-size: 15px; margin: 0 0 6px; }
+.contact.urgent { background: #fdecea; border-left: 3px solid #d93025; }
+.contact.urgent.active { background: #f9d6d2; }
+.ai-draft.attention { border-color: #d93025; background: #fff6f5; }
+.ai-suggestions label { cursor: pointer; }

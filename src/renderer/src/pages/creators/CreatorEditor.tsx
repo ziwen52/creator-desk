@@ -73,7 +73,7 @@ export function CreatorEditor(props: { meta: CreatorsMeta; creator: CreatorView;
         <TextField label="预计送达" type="date" value={form.eta ?? null} onChange={set('eta')} />
         <TextField label="视频链接" value={form.videoUrl ?? null} onChange={set('videoUrl')} />
         <label className="field">
-          <span>人工接管到期（在此之前不自动发消息）</span>
+          <span>人工参与到期（在此之前 AI 只写草稿）</span>
           <input
             type="datetime-local"
             value={toLocalInput(form.takeoverUntil ?? null)}

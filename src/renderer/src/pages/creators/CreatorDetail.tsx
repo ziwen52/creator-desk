@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { CreatorsMeta, CreatorView, TemplateView } from '../../../../preload/api'
-import { fmtTime, Modal } from '../../ui'
+import { Modal } from '../../ui'
+import { AiStatus } from './AiStatus'
 import { ChecklistPanel } from './ChecklistPanel'
 import { CreatorEditor } from './CreatorEditor'
 import { phoneText, promptText, useFlowAction } from './flow-ui'
@@ -31,7 +32,7 @@ export function ProductImagesButton(props: { creator: CreatorView; run: ReturnTy
   )
 }
 
-/** 达人详情：资料清单、关口操作、意向、为什么、人工接管、骗子、忽略此号码。 */
+/** 达人详情：资料清单、关口操作、意向、为什么、AI 状态（人工参与 / 暂停）、骗子、忽略此号码。 */
 export function CreatorDetail(props: { meta: CreatorsMeta; creator: CreatorView; onClose: () => void }): React.JSX.Element {
   const [c, setC] = useState<CreatorView | null>(props.creator)
   const [version, setVersion] = useState(0)
@@ -49,8 +50,6 @@ export function CreatorDetail(props: { meta: CreatorsMeta; creator: CreatorView;
   })
 
   if (!c) return <Modal title="达人" onClose={props.onClose}><p className="muted">这位达人已被删除。</p></Modal>
-  const now = Date.now()
-  const takeover = c.takeoverUntil !== null && c.takeoverUntil > now
 
   return (
     <Modal title={`${c.name ?? '达人'} ${phoneText(c.phone)}`} onClose={props.onClose} wide>
@@ -61,12 +60,7 @@ export function CreatorDetail(props: { meta: CreatorsMeta; creator: CreatorView;
         {c.coopType && <span className="tag">{c.coopType}</span>}
         {c.source && <span className="tag">来源：{c.source}</span>}
         {c.fromHistory && <span className="tag">历史数据（未纳入自动流程）</span>}
-        {takeover && (
-          <span className="tag tag-amber">
-            人工接管到 {c.takeoverUntil! > now + 3650 * 86_400_000 ? '永久' : fmtTime(c.takeoverUntil)}
-            <button type="button" className="link-button" onClick={() => run({ kind: 'endTakeover', id: c.id })}>结束接管</button>
-          </span>
-        )}
+        <AiStatus creator={c} run={run} busy={busy} />
         <span className="spacer" />
         <button type="button" className="button secondary" onClick={() => setEditing(true)}>编辑资料</button>
       </div>

@@ -94,6 +94,7 @@ export const IPC = {
   aiRun: 'ai:run',
   aiDraftSend: 'ai:draftSend',
   aiDraftDiscard: 'ai:draftDiscard',
+  aiDraftApply: 'ai:draftApply',
   aiAdoption: 'ai:adoption',
   linksGet: 'links:get',
   linksSave: 'links:save',
@@ -326,7 +327,11 @@ export interface CreatorDeskApi {
     drafts(creatorId: number | null): Promise<AiRunView[]>
     runs(creatorId: number | null): Promise<AiRunView[]>
     run(id: number): Promise<AiRunDetailView | null>
-    sendDraft(id: number, text: string): Promise<{ outcome: 'sent' | 'edited'; editRatio: number }>
+    /** 发送草稿；selected 是勾选的建议（文字发出后才应用），不传 = 全部 */
+    sendDraft(id: number, text: string, selected?: string[]): Promise<{ outcome: 'sent' | 'edited'; editRatio: number }>
+    /** 只应用勾选的建议，不回复 */
+    applyDraft(id: number, selected: string[]): Promise<{ actions: string[] }>
+    /** 丢弃：不改任何资料 */
     discardDraft(id: number): Promise<void>
     adoption(trigger: AiTriggerName | null, stage: string | null): Promise<AiAdoptionView>
   }

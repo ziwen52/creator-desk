@@ -194,7 +194,7 @@ export async function executeJob(deps: RunnerDeps, j: JobInput, current: () => C
   // 6. 建议：先保存，不立即写入
   const { suggestions: found, notes } = suggestionsFrom(c, o)
   const actions = [...notes]
-  if (engagedNow) actions.push('人工参与中：只写草稿、不自动发、不自动应用建议')
+  if (tier !== 'shadow' && isEngaged(c, clock.now())) actions.push('人工参与中：只写草稿、不自动发、不自动应用建议')
   const productId = o.product_image_template_id !== null && built.productIds.includes(o.product_image_template_id) ? o.product_image_template_id : null
   if (o.product_image_template_id !== null && productId === null) actions.push(`产品图片素材 ${o.product_image_template_id} 不存在或没启用，没有发`)
   info.productImage = productId
@@ -209,9 +209,11 @@ export async function executeJob(deps: RunnerDeps, j: JobInput, current: () => C
     if (c.stage === '明确拒绝' || c.stage === '不符合要求') blocked.push(`达人阶段是「${c.stage}」，不自动发消息`)
     if (messagesSince(db, c.id, startOfLocalDay(clock.now())) >= s1.perCreatorDaily) blocked.push(`这位达人今天的 AI 消息已到上限（${s1.perCreatorDaily} 条）`)
   }
-  const reasonText = o.needs_human_reason?.trim() || blocked.join('；')
+  // 原因优先用 AI 自己写的 needs_human_reason
+  const ownReason = o.needs_human ? o.needs_human_reason?.trim() : ''
   const flagged = (): void => {
-    if (blocked.length > 0) attention(o.reply === null ? reasonText : `AI 回复被拦下：${reasonText}`)
+    if (blocked.length === 0) return
+    attention(ownReason || (o.reply === null ? blocked.join('；') : `AI 回复被拦下：${blocked.join('；')}`))
   }
 
   // 8. 档位

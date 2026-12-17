@@ -14,6 +14,13 @@ const ALERTS: Record<string, string> = {
 export function App(): React.JSX.Element {
   const [current, setCurrent] = useState<PageId>('whatsapp')
   const status = useConnectionStatus()
+  // 「需要你处理」的条数：左侧导航「对话」上的红色数字角标
+  const [attention, setAttention] = useState(0)
+  useEffect(() => {
+    const load = (): void => void window.api.flow.pending().then((p) => setAttention(p.attention.length))
+    load()
+    return window.api.flow.onChanged(load)
+  }, [])
   // 人工确认发送时主进程让界面切到 WhatsApp 页
   useEffect(() => window.api.onNavigate((id) => PAGES.some((p) => p.id === id) && setCurrent(id as PageId)), [])
   const page = PAGES.find((p) => p.id === current) ?? PAGES[0]!
@@ -34,6 +41,11 @@ export function App(): React.JSX.Element {
             onClick={() => setCurrent(p.id)}
           >
             {p.label}
+            {p.id === 'conversations' && attention > 0 && (
+              <span className="nav-badge" aria-label={`${attention} 位达人需要你处理`}>
+                {attention > 99 ? '99+' : attention}
+              </span>
+            )}
           </button>
         ))}
         <div className={`conn-status conn-${status?.status ?? 'unknown'}`} role="status" title={status?.detail ?? undefined}>
