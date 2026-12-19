@@ -23,6 +23,7 @@ import {
   type Template
 } from '../../src/core/templates'
 import { createTestDir } from '../helpers/test-dir'
+import { STAGE } from '../../src/core/stages'
 
 function setup() {
   const clock = createManualClock(Date.UTC(2026, 0, 1))
@@ -30,11 +31,11 @@ function setup() {
   return { clock, db }
 }
 
-const STAGES = ['未联系', '已建联', '沟通中']
+const STAGES = [STAGE.uncontacted, STAGE.connected, STAGE.talking]
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
 const PNG_URI = `data:image/png;base64,${Buffer.from(PNG).toString('base64')}`
 
-const creator = { name: 'Amy', tkAccount: '@amy', country: 'US', styleColor: '', wishlistUrl: null, brand: '示例品牌', stage: '未联系' }
+const creator = { name: 'Amy', tkAccount: '@amy', country: 'US', styleColor: '', wishlistUrl: null, brand: '示例品牌', stage: STAGE.uncontacted }
 const brand = {
   id: 1,
   name: '示例品牌',
@@ -87,8 +88,8 @@ describe('话术库', () => {
   it('编号 T1、T2……编辑不改编号，删除后不复用', () => {
     const { db, clock } = setup()
     const a = saveTemplate(db, clock, null, { name: '开场 A', purpose: 'opener', body: 'Hi {客户名}' })
-    const b = saveTemplate(db, clock, null, { name: '跟进', purpose: 'example', stages: ['已建联'], body: 'Hello again' })
-    expect([a.code, b.code, b.stages]).toEqual(['T1', 'T2', ['已建联']])
+    const b = saveTemplate(db, clock, null, { name: '跟进', purpose: 'example', stages: [STAGE.connected], body: 'Hello again' })
+    expect([a.code, b.code, b.stages]).toEqual(['T1', 'T2', [STAGE.connected]])
     expect(saveTemplate(db, clock, a.id, { name: '开场 A2', purpose: 'opener', body: 'Hey' }).code).toBe('T1')
     deleteTemplate(db, b.id)
     expect(saveTemplate(db, clock, null, { name: 'c', purpose: 'example', body: 'c' })).toMatchObject({ code: 'T3', stages: [] })
@@ -111,11 +112,11 @@ describe('话术库', () => {
       ...over
     })
     const list = [t(1, {}), t(2, { brands: ['示例品牌'] }), t(3, { enabled: false, brands: ['示例品牌'] }), t(4, { purpose: 'product_images' })]
-    expect(pickTemplate(list, 'opener', { stage: '未联系', brand: '示例品牌' })?.id).toBe(2)
-    expect(pickTemplate(list, 'opener', { stage: '未联系', brand: '别的' })?.id).toBe(1)
-    expect(pickTemplate([t(1, { stages: ['沟通中'] })], 'opener', { stage: '未联系', brand: null })).toBeNull()
-    expect(pickTemplate(list, 'product_images', { stage: '沟通中', brand: null })?.id).toBe(4)
-    expect(pickTemplate(list, 'example', { stage: '沟通中', brand: null })).toBeNull()
+    expect(pickTemplate(list, 'opener', { stage: STAGE.uncontacted, brand: '示例品牌' })?.id).toBe(2)
+    expect(pickTemplate(list, 'opener', { stage: STAGE.uncontacted, brand: '别的' })?.id).toBe(1)
+    expect(pickTemplate([t(1, { stages: [STAGE.talking] })], 'opener', { stage: STAGE.uncontacted, brand: null })).toBeNull()
+    expect(pickTemplate(list, 'product_images', { stage: STAGE.talking, brand: null })?.id).toBe(4)
+    expect(pickTemplate(list, 'example', { stage: STAGE.talking, brand: null })).toBeNull()
   })
 
   it('图片按内容哈希保存，只接受图片', () => {
@@ -160,7 +161,7 @@ describe('按格式导入话术', () => {
       category: '示例分类',
       name: '开场白 - 寄样邀请',
       purpose: 'opener',
-      stages: ['未联系', '沟通中'],
+      stages: [STAGE.uncontacted, STAGE.talking],
       brands: ['示例品牌'],
       body: 'Hi {客户名}! Want a free sample?',
       images: [PNG_URI],

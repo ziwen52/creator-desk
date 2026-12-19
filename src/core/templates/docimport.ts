@@ -12,22 +12,10 @@
  */
 import mammoth from 'mammoth'
 import { blocksFromHtml, blocksFromMarkdown, type Block } from './blocks'
-import { MAX_IMAGES, type Purpose } from './types'
+import { LEGACY_STAGE_NAMES } from '../stages'
+import { MAX_IMAGES, type ImportedTemplate, type Purpose } from './model'
+export type { ImportedTemplate } from './model'
 
-export interface ImportedTemplate {
-  category: string
-  name: string
-  purpose: Purpose
-  /** 适用阶段（范例按这个挑给 AI 参考） */
-  stages: string[]
-  brands: string[]
-  body: string
-  note: string
-  /** data URI，确认导入时才存成文件 */
-  images: string[]
-  enabled: boolean
-  warnings: string[]
-}
 
 /** 读取文档 → 块 */
 export async function readDocument(fileName: string, bytes: Uint8Array): Promise<{ blocks: Block[]; messages: string[] }> {
@@ -91,7 +79,7 @@ function applyAttr(item: ImportedTemplate, line: string, stages: readonly string
     const value = m[2]!.trim()
     if (key === 'stages') {
       // 旧文档里的「已回复」「有意向」已合并为「沟通中」
-      const list = [...new Set(splitList(value).map((s) => (s === '已回复' || s === '有意向' ? '沟通中' : s)))]
+      const list = [...new Set(splitList(value).map((s) => LEGACY_STAGE_NAMES[s] ?? s))]
       const unknown = list.filter((s) => !stages.includes(s))
       item.stages = list.filter((s) => stages.includes(s))
       if (unknown.length) item.warnings.push(`不认识的阶段：${unknown.join('、')}`)

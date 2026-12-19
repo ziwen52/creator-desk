@@ -2,7 +2,7 @@
  * 测试用适配器：按预设顺序返回固定内容，能模拟所有错误类型；记录每次调用。
  * 所有自动化测试都用它，不调用真实模型。
  */
-import type { AdapterErrorKind, AdapterRequest, AdapterResult, ModelAdapter } from '../types'
+import type { AdapterErrorKind, AdapterRequest, AdapterResult, ModelAdapter } from '../model'
 
 export type FakeStep =
   | { text: string; delayMs?: number }

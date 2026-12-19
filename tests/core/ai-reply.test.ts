@@ -4,6 +4,7 @@ import { getCreatorByPhone, updateCreators } from '../../src/core/creators'
 import { listTasks } from '../../src/core/outbox'
 import { out, setupAi } from '../helpers/ai-setup'
 import { HOUR, MIN } from '../helpers/flow-setup'
+import { STAGE } from '../../src/core/stages'
 
 const SEC = 1000
 
@@ -11,7 +12,7 @@ describe('回复：新消息 → 合并等待 → 调用 → 按档位处理', (
   it('影子档：只记录，不发送、不出草稿', async () => {
     const s = setupAi()
     s.primary.push({ text: out() })
-    const c = s.creator('15550001', { stage: '沟通中' })
+    const c = s.creator('15550001', { stage: STAGE.talking })
     s.conn.simulateReply(c.phone, 'hello, tell me more')
     await s.advanceAi(30 * SEC, 10 * SEC)
     expect(s.primary.calls).toHaveLength(0)
@@ -29,7 +30,7 @@ describe('回复：新消息 → 合并等待 → 调用 → 按档位处理', (
   it('草稿档：出草稿；发送走发件箱（source = AI），记录改动程度', async () => {
     const s = setupAi({ settings: { tierGlobal: 'draft' } })
     s.primary.push({ text: out() })
-    const c = s.creator('15550002', { stage: '沟通中' })
+    const c = s.creator('15550002', { stage: STAGE.talking })
     s.conn.simulateReply(c.phone, 'hi')
     await s.advanceAi(2 * MIN)
     const [d] = s.drafts(c.id)
@@ -44,13 +45,13 @@ describe('回复：新消息 → 合并等待 → 调用 → 按档位处理', (
     expect(s.aiTasks(c.id)).toHaveLength(1)
     expect(getRun(s.db, d!.id)).toMatchObject({ outcome: 'edited', finalText: 'Thanks for your message! (edited by me)' })
     // 草稿档执行判断：意向备注只记录，阶段不变
-    expect(s.get(c.id)).toMatchObject({ intentNote: '测试意向备注', intentSource: 'AI', stage: '沟通中' })
+    expect(s.get(c.id)).toMatchObject({ intentNote: '测试意向备注', intentSource: 'AI', stage: STAGE.talking })
   })
 
   it('自动档：没被拦下的进发件箱并发出', async () => {
     const s = setupAi({ settings: { tierGlobal: 'auto' } })
     s.primary.push({ text: out() })
-    const c = s.creator('15550003', { stage: '沟通中' })
+    const c = s.creator('15550003', { stage: STAGE.talking })
     s.conn.simulateReply(c.phone, 'hi')
     await s.advanceAi(2 * MIN)
     expect(s.sentTo(c.phone).map((m) => m.text)).toEqual(['Thanks for your message! (test reply)'])
@@ -61,7 +62,7 @@ describe('回复：新消息 → 合并等待 → 调用 → 按档位处理', (
   it('连发三条只调用一次，三条都在聊天记录里', async () => {
     const s = setupAi({ settings: { tierGlobal: 'auto' } })
     s.primary.push({ text: out() })
-    const c = s.creator('15550004', { stage: '沟通中' })
+    const c = s.creator('15550004', { stage: STAGE.talking })
     s.conn.simulateReply(c.phone, 'first line')
     await s.advanceAi(20 * SEC, 10 * SEC)
     s.conn.simulateReply(c.phone, 'second line')
@@ -77,7 +78,7 @@ describe('回复：新消息 → 合并等待 → 调用 → 按档位处理', (
   it('调用期间来了新消息：这次作废，重新调用', async () => {
     const s = setupAi({ settings: { tierGlobal: 'auto' } })
     s.primary.push({ hold: true }, { text: out({ reply: 'answer to both' }) })
-    const c = s.creator('15550005', { stage: '沟通中' })
+    const c = s.creator('15550005', { stage: STAGE.talking })
     s.conn.simulateReply(c.phone, 'question one')
     s.clock.advance(61 * SEC)
     const first = s.ai.tick()
@@ -97,7 +98,7 @@ describe('回复：新消息 → 合并等待 → 调用 → 按档位处理', (
   it('我已经手动回复过：不调用', async () => {
     const s = setupAi({ settings: { tierGlobal: 'auto' } })
     s.primary.push({ text: out() })
-    const c = s.creator('15550006', { stage: '沟通中' })
+    const c = s.creator('15550006', { stage: STAGE.talking })
     s.conn.simulateReply(c.phone, 'hi')
     s.clock.advance(10 * SEC)
     s.conn.simulateManualSend(c.phone, 'my own answer')
@@ -109,12 +110,12 @@ describe('回复：新消息 → 合并等待 → 调用 → 按档位处理', (
   it('暂停 AI、黑名单、骗子、产品讲解：不调用', async () => {
     const s = setupAi({ settings: { tierGlobal: 'auto' } })
     s.primary.push({ text: out() })
-    const a = s.creator('15550011', { stage: '沟通中', aiPaused: true })
-    const b = s.creator('15550012', { stage: '沟通中' })
+    const a = s.creator('15550011', { stage: STAGE.talking, aiPaused: true })
+    const b = s.creator('15550012', { stage: STAGE.talking })
     updateCreators(s.db, s.clock, [b.id], { blacklisted: true })
-    const sc = s.creator('15550013', { stage: '沟通中' })
+    const sc = s.creator('15550013', { stage: STAGE.talking })
     updateCreators(s.db, s.clock, [sc.id], { scammer: true, blacklisted: true })
-    const p = s.creator('15550014', { stage: '产品讲解' })
+    const p = s.creator('15550014', { stage: STAGE.explain })
     for (const c of [a, b, sc, p]) s.conn.simulateReply(c.phone, 'hello?')
     await s.advanceAi(3 * MIN)
     expect(s.primary.calls).toHaveLength(0)
@@ -127,7 +128,7 @@ describe('回复：新消息 → 合并等待 → 调用 → 按档位处理', (
     s.conn.addContact('15550020')
     s.conn.simulateReply('15550020', 'Hi, I saw your product')
     const c = getCreatorByPhone(s.db, '15550020')!
-    expect(c.stage).toBe('沟通中')
+    expect(c.stage).toBe(STAGE.talking)
     await s.advanceAi(2 * MIN)
     expect(s.primary.calls).toHaveLength(1)
     expect(s.drafts(c.id)).toHaveLength(1)
@@ -136,7 +137,7 @@ describe('回复：新消息 → 合并等待 → 调用 → 按档位处理', (
   it('图片 / 语音 / 视频：只告诉 AI 类型', async () => {
     const s = setupAi()
     s.primary.push({ text: out() })
-    const c = s.creator('15550007', { stage: '沟通中' })
+    const c = s.creator('15550007', { stage: STAGE.talking })
     s.conn.simulateReply(c.phone, '', { type: 'video', mediaFileName: 'clip.mp4' })
     await s.advanceAi(2 * MIN)
     const user = s.primary.calls[0]!.user
@@ -149,7 +150,7 @@ describe('回复：新消息 → 合并等待 → 调用 → 按档位处理', (
   it('同一个触发来 100 次只调用 1 次', async () => {
     const s = setupAi({ settings: { tierGlobal: 'auto' } })
     s.primary.push({ text: out() })
-    const c = s.creator('15550008', { stage: '沟通中' })
+    const c = s.creator('15550008', { stage: STAGE.talking })
     const msg = s.conn.simulateReply(c.phone, 'hi')
     const incoming = { id: msg.id, chatId: msg.chatId, phone: c.phone, direction: 'in' as const, at: s.clock.now(), type: 'chat', text: 'hi' }
     for (let i = 0; i < 100; i++) s.ai.onIncoming(incoming, 'live')
@@ -166,7 +167,7 @@ describe('回复：新消息 → 合并等待 → 调用 → 按档位处理', (
   it('AI 总开关关闭：完全不调用', async () => {
     const s = setupAi({ settings: { enabled: false } })
     s.primary.push({ text: out() })
-    const c = s.creator('15550009', { stage: '沟通中' })
+    const c = s.creator('15550009', { stage: STAGE.talking })
     s.conn.simulateReply(c.phone, 'hi')
     await s.advanceAi(3 * MIN)
     expect(s.primary.calls).toHaveLength(0)

@@ -3,37 +3,9 @@ import { creatorNames } from '../creators'
 import type { Db } from '../db'
 import type { InboundMessage, SentResult } from './port'
 
-export type MessageSource = 'incoming' | 'app' | 'manual'
-export type CapturedBy = 'live' | 'catchup' | 'send'
-export type RecordOutcome = 'inserted' | 'duplicate' | 'upgraded'
+import type { CapturedBy, Conversation, MessageSource, RecordOutcome, StoredMessage } from './model'
 
-export interface StoredMessage {
-  id: number
-  waId: string
-  chatId: string
-  phone: string | null
-  direction: 'in' | 'out'
-  sentAt: number
-  type: string
-  body: string
-  mediaFileName: string | null
-  source: MessageSource
-  templateId: number | null
-  outboxTaskId: number | null
-  capturedBy: CapturedBy
-}
-
-export interface Conversation {
-  /** 手机号；只有 LID 且还没换算出号码时用 chat_id */
-  key: string
-  phone: string | null
-  chatId: string
-  name: string | null
-  lastAt: number
-  lastBody: string
-  lastDirection: 'in' | 'out'
-  count: number
-}
+export type { CapturedBy, Conversation, MessageSource, RecordOutcome, StoredMessage }
 
 interface MessageRow {
   id: number

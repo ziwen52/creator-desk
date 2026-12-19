@@ -4,39 +4,89 @@
 
 ```
 ┌──────────────── 主进程 src/main ────────────────┐
-│ index.ts  启动、单实例、生命周期                 │
-│ window.ts 主窗口（sandbox / contextIsolation）   │
-│ tray.ts   托盘（打开 / 退出）                    │
-│ ipc.ts    IPC 处理（zod 校验入参）               │
-│ updater.ts 自动更新（默认关闭）                  │
+│ index.ts   启动、单实例、生命周期、事件总线装配  │
+│ window.ts  主窗口（sandbox / contextIsolation）  │
+│ tray.ts    托盘                                  │
+│ ipc/       按功能注册 IPC（按契约校验入参）      │
+│ settings-catalog.ts 设置总目录                   │
+│ updater.ts 自动更新                              │
 │        │ 调用                                    │
 │        ▼                                         │
 │ src/core  纯 TS 业务逻辑（不依赖 Electron）      │
 └──────────────────────────────────────────────────┘
-          ▲ ipcRenderer.invoke（白名单）
+          ▲ ipcRenderer.invoke（只有契约里的通道）
 ┌─ preload src/preload ─┐      ┌─ 界面 src/renderer ─┐
-│ contextBridge → api   │ ───▶ │ React，window.api   │
+│ 按契约生成 window.api │ ───▶ │ React，window.api   │
 └───────────────────────┘      └─────────────────────┘
+        ▲ 都引用 src/contract（IPC 契约）
 ```
 
-`src/preload/api.ts` 只含类型和通道名常量，三方共用。
+- `src/contract/`：IPC 契约，按功能分文件（app、settings、connection、creators、templates、outbox、flow、ai）。每条是「入参 zod schema + 返回类型」，通道名按路径生成（如 `creators:list`）。只依赖 zod 和 core 的 `model.ts`。
+- `src/main/ipc/`：处理函数，按功能分文件，`handle(contract.creators.list, (filter) => …)`；入参已按契约校验，启动时检查契约里每条都有处理函数。
+- `src/preload/index.ts` 按契约生成 `window.api`（只转发契约里的通道）；`src/preload/api.ts` 只有类型别名（`CreatorDeskApi = ApiOf<Contract>`）。
+- preload 打包时带上 zod（沙箱里不能 require node_modules）。
+
+## 分层
+
+只允许上层调用下层；同层只允许表里列出的几条（`tests/core/boundaries.test.ts` 检查，反方向 import 直接失败）。
+
+```
+AI        ai
+          ▲
+流程      flow
+          ▲
+发送      safety ◀── outbox ──▶ connection
+          ▲
+数据      creators ◀── messages      templates
+          ▲
+基础      stages   clock ◀── db   events
+```
+
+- 下层要通知上层时发事件（`core/events`，事件名和内容类型集中在 `CoreEvents`）：`message.stored`（新消息入库）、`phone.resolved`（LID 换算出号码）、`outbox.sent`（任务发出）。flow 先订阅（`subscribeFlow`），ai 后订阅（`subscribeAi`）。
+- 需要返回值的回调（AI 的 `AiHooks`、发送前检查 `preSendCheck`）仍是注入的接口。
+- 各模块的 `model.ts` 是数据结构定义，只依赖 zod、`core/stages` 和别的 `model.ts`，不受分层限制；界面、preload 用 `import type` 引用。
 
 ## core 模块
 
-| 模块 | 职责 |
-| --- | --- |
-| clock | 可注入时钟，core 所有时间从这里取 |
-| db | 连接、迁移、迁移前备份、settings 表 |
-| connection | WhatsApp 连接层；发送函数只给 outbox 用 |
-| outbox | 发件箱，唯一的发送出口 |
-| messages | 消息记录 |
-| safety | 频率与合规检查 |
-| flow | 合作流程状态机 |
-| creators / templates / review | 达人、素材库（开场白 / 产品图片 / 范例、品牌事实卡、链接白名单）、复盘 |
-| scheduler | 定时任务 |
-| ai | AI 回复：拼提示词、调模型、校验输出、拦截、按档位处理（M4） |
+| 层 | 模块 | 职责 |
+| --- | --- | --- |
+| 基础 | stages | 阶段配置表：所有阶段、顺序和属性（人工、结束、AI 可处理、可发产品图……）、允许的变化 |
+| 基础 | clock | 可注入时钟、本地日期换算，core 所有时间从这里取 |
+| 基础 | db | 连接、迁移、迁移前备份、settings 表、设置注册表 |
+| 基础 | events | 事件总线 |
+| 数据 | creators / messages / templates | 达人、消息记录、素材库（开场白 / 产品图片 / 范例、品牌事实卡、链接白名单） |
+| 发送 | safety / outbox / connection | 安全阀；发件箱（唯一的发送出口）；WhatsApp 连接层（发送函数只给 outbox 用） |
+| 流程 | flow | 合作流程状态机、发送开场白 |
+| AI | ai | AI 回复：拼提示词、调模型、校验输出、拦截、按档位处理 |
+| （占位） | review / scheduler | 复盘、定时任务 |
 
-模块间只通过 `index.ts` 导出的函数调用，不读写别的模块的表。
+模块间只通过 `index.ts`（或 `model.ts`）引用，不读写别的模块的表。
+
+## 一份定义，处处复用
+
+- 对外的数据结构在各模块的 `model.ts` 里定义一次：会经过 IPC 的用 zod 定义、类型用 `z.infer` 推出；纯输出的视图（如 `WhyView`）是 TS 类型。
+- IPC 校验直接用这些 schema；preload 和界面用 `import type` 引用，不再手写 View 类型。
+- 阶段名只在 `core/stages` 里出现（和迁移脚本）；其他地方用 `STAGE.talking`、`stageIs(stage, 'manual')`、`stagesWhere('aiActive')`。`tests/core/stage-literals.test.ts` 检查源代码和测试里没有阶段名字面量。
+
+## 设置注册表
+
+- 每个模块用 `defineSettings`（一组）/ `defineSetting`（单个值）登记：键、默认值、中文名称、说明、单位、所属页面、是否高级、修改记录写法，以及自己的旧数据兼容（`read`）、整理（`normalize`）、校验（`problems`）。
+- 读取、保存、修改记录统一走 `readSettings` / `saveSettings`（`core/db/registry.ts`）。
+- `src/main/settings-catalog.ts` 列出所有登记过的设置（v0.6.2 的设置页按它生成）；不在里面的键是运行状态（`safety.state`、`templates.nextCode`、`flow.rulesSeeded`）。
+
+## 速查：一个小改动要改哪里
+
+| 改动 | 要改的地方 |
+| --- | --- |
+| 给达人加一个字段 | 迁移 `NNN_xxx.sql` + `core/creators/model.ts` 的 `creatorSchema` 加一行（列名、布尔列、可编辑字段、IPC 校验、界面类型都自动推出）；要在界面显示 / 编辑时再改界面 |
+| 新增一个阶段 | `core/stages/index.ts`（加一项和它的属性；AI 能建议的变化写进 `AI_TRANSITIONS`）；`flow-ai-suggestions` 测试里的「每个阶段允许的变化」表要加上新阶段 |
+| 阶段改名 | `core/stages/index.ts` 改文字 + 迁移改数据；旧名写进 `LEGACY_STAGE_NAMES`（旧设置、旧导入文件照常认）；界面按钮 / 提示里用文字写到阶段名的地方要一起改（字面量检查管不到句子里的阶段名） |
+| 改阶段属性（如某阶段能不能发产品图） | `core/stages/index.ts` 的属性表 |
+| 新增一个流程设置 | `core/flow/model.ts` 的 `flowSettingsSchema` 加一行 + `core/flow/settings.ts` 的默认值和中文名称各一行（保存入参、读取、修改记录自动跟上） |
+| 新增一个发送 / AI 设置 | 所在模块 `model.ts` 的 schema、保存入参 schema 各一行 + 设置登记里的默认值、中文名称（这两组的保存入参只校验类型、比存储 schema 宽，所以还是分开写） |
+| 新增一个设置组 | 模块里 `defineSettings` / `defineSetting`，在 `main/settings-catalog.ts` 加一行 |
+| 新增一个 IPC 接口 | `src/contract/<功能>.ts` 加一条 + `src/main/ipc/<功能>.ts` 里 `handle(...)` |
+| 下层通知上层一件新的事 | `core/events` 的 `CoreEvents` 加一项；下层 `emit`、上层 `on` |
 
 ## 数据库迁移
 

@@ -1,32 +1,9 @@
 /**
  * AI 返回的格式（zod 校验）。输出不是合法 JSON 或不符合格式时由调用方重试 1 次，还不行按 needs_human 处理。
  */
-import { z } from 'zod'
-import type { AiTrigger } from './types'
+import { type AiOutput, aiOutputSchema, type AiTrigger } from './model'
 
-const nullableText = (max: number) => z.string().trim().max(max).nullable()
-
-export const aiOutputSchema = z.object({
-  reply: z.string().max(5000).nullable(),
-  reply_language: z.string().max(40).nullable().default(null),
-  /** 意向备注：一句话（只记录，不触发任何动作） */
-  intent_note: nullableText(500).default(null),
-  extracted: z
-    .object({
-      tk_account: nullableText(200).default(null),
-      amazon_profile_url: nullableText(1000).default(null),
-      recontact_date: nullableText(20).default(null)
-    })
-    .default({ tk_account: null, amazon_profile_url: null, recontact_date: null }),
-  /** 一个，或几个（同时到了几项清单） */
-  suggested_stage: z.union([z.string().max(40), z.array(z.string().max(40)).max(5)]).nullable().default(null),
-  product_image_template_id: z.union([z.number().int(), z.string().regex(/^\d+$/).transform(Number)]).nullable().default(null),
-  involves_money_or_promise: z.boolean(),
-  needs_human: z.boolean(),
-  needs_human_reason: z.string().max(1000).nullable().default(null),
-  confidence: z.number().min(0).max(1)
-})
-export type AiOutput = z.infer<typeof aiOutputSchema>
+export { aiOutputSchema, type AiOutput }
 
 /** 从模型输出里取出 JSON 对象（允许外面包了 ```json 代码块或前后有说明文字） */
 export function extractJson(text: string): unknown {

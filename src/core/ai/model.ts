@@ -1,0 +1,286 @@
+/** ai 模块共用的类型和常量，以及对外的数据结构（只依赖 zod 和阶段配置表，界面也用 import type 引用）。 */
+import { z } from 'zod'
+import { STAGES } from '../stages'
+
+/** 四种触发：回复 / 跟进（含停留提醒）/ 阶段通知 / 再次联系 */
+export const AI_TRIGGERS = ['reply', 'followup', 'stage_notice', 'recontact'] as const
+export type AiTrigger = (typeof AI_TRIGGERS)[number]
+export const AI_TRIGGER_LABELS: Record<AiTrigger, string> = { reply: '回复', followup: '跟进', stage_notice: '阶段通知', recontact: '再次联系' }
+
+/** 档位：影子（只记录）/ 草稿（我审核后发）/ 自动（没被拦截的直接进发件箱） */
+export const TIERS = ['shadow', 'draft', 'auto'] as const
+export type Tier = (typeof TIERS)[number]
+export const TIER_LABELS: Record<Tier, string> = { shadow: '影子', draft: '草稿', auto: '自动' }
+
+/** 五种模型适配器（fake 只给测试用） */
+export const ADAPTER_KINDS = ['anthropic', 'openai', 'ollama', 'claude_cli', 'codex_cli', 'fake'] as const
+export type AdapterKind = (typeof ADAPTER_KINDS)[number]
+export const ADAPTER_LABELS: Record<AdapterKind, string> = {
+  anthropic: 'Anthropic API',
+  openai: 'OpenAI 兼容 API',
+  ollama: 'Ollama',
+  claude_cli: 'Claude Code CLI',
+  codex_cli: 'Codex CLI',
+  fake: '测试用'
+}
+export const isCliKind = (k: AdapterKind): boolean => k === 'claude_cli' || k === 'codex_cli'
+
+/** 错误类型：超时、限流或额度用完、认证失败、格式错误、其他 */
+export type AdapterErrorKind = 'timeout' | 'rate_limit' | 'auth' | 'format' | 'other'
+export const ERROR_LABELS: Record<AdapterErrorKind, string> = {
+  timeout: '超时',
+  rate_limit: '限流或额度用完',
+  auth: '认证失败',
+  format: '格式错误',
+  other: '其他错误'
+}
+
+export interface AdapterRequest {
+  system: string
+  user: string
+  timeoutMs: number
+}
+
+export interface AdapterResult {
+  ok: boolean
+  text: string
+  durationMs: number
+  tokensIn: number | null
+  tokensOut: number | null
+  /** 实际用的模型名 */
+  model: string | null
+  errorKind: AdapterErrorKind | null
+  /** 给人看的错误说明（不含密钥） */
+  error: string | null
+}
+
+export interface ModelAdapter {
+  kind: AdapterKind
+  call(req: AdapterRequest): Promise<AdapterResult>
+}
+
+export interface AdapterConfig {
+  kind: AdapterKind
+  /** 模型名；CLI 可以留空用默认 */
+  model: string
+  /** API 地址（OpenAI 兼容 / Ollama；Anthropic 留空用官方地址） */
+  baseUrl: string | null
+  /** CLI 命令或可执行文件路径（留空用 claude / codex） */
+  command: string | null
+}
+
+/** 按触发类型和阶段单独设置档位的键：`触发|阶段`，`*` 表示全部 */
+export type TierKey = `${AiTrigger | '*'}|${string}`
+
+// ---------- AI 设置 ----------
+
+const adapterSchema = z
+  .object({
+    kind: z.enum(ADAPTER_KINDS),
+    model: z.string().trim().max(200),
+    baseUrl: z.string().trim().max(500).nullable(),
+    command: z.string().trim().max(500).nullable()
+  })
+  .strict()
+
+const tierKey = z.string().regex(/^(\*|reply|followup|stage_notice|recontact)\|.{1,40}$/)
+
+export const aiSettingsSchema = z
+  .object({
+    enabled: z.boolean(),
+    primary: adapterSchema.nullable(),
+    backup: adapterSchema.nullable(),
+    /** 回复规则：默认一份，可以按合作类型分开写（为空的类型用默认） */
+    rules: z.object({ default: z.string().max(20_000), byCoopType: z.record(z.string().max(40), z.string().max(20_000)) }).strict(),
+    baselineEnabled: z.boolean(),
+    baselineText: z.string().max(5000),
+    allowedStages: z.array(z.string().max(40)).max(STAGES.length),
+    tierGlobal: z.enum(TIERS),
+    /** 按触发类型和阶段单独设置：键为「触发|阶段」，* 表示全部 */
+    tierOverrides: z.record(tierKey, z.enum(TIERS)),
+    confidenceThreshold: z.number().min(0).max(1),
+    mergeWaitSec: z.number().int().min(0).max(3600),
+    dailyCallLimit: z.number().int().min(1).max(100_000),
+    perCreatorDaily: z.number().int().min(1).max(100),
+    retentionDays: z.number().int().min(1).max(3650),
+    timeoutSec: z.number().int().min(5).max(900)
+  })
+  .strict()
+export type AiSettings = z.infer<typeof aiSettingsSchema>
+
+/** 界面上能选的适配器（测试用的 fake 不出现在界面上） */
+export const UI_ADAPTER_KINDS = ['anthropic', 'openai', 'ollama', 'claude_cli', 'codex_cli'] as const
+export type UiAdapterKind = (typeof UI_ADAPTER_KINDS)[number]
+export type UiAdapterConfig = Omit<AdapterConfig, 'kind'> & { kind: UiAdapterKind }
+/** 界面看到的 AI 设置（适配器不会是 fake） */
+export type AiSettingsData = Omit<AiSettings, 'primary' | 'backup'> & { primary: UiAdapterConfig | null; backup: UiAdapterConfig | null }
+
+/** 两个密钥槽：主用 / 备用 */
+export type KeySlot = 'primary' | 'backup'
+
+export interface AiSettingsView {
+  settings: AiSettingsData
+  /** 已保存密钥（只告诉有没有，不回传内容） */
+  keys: Record<KeySlot, boolean>
+  encryptionAvailable: boolean
+  /** 正在用备用模型（到期时间） */
+  backupUntil: number | null
+  stageChoices: string[]
+  coopTypes: string[]
+  defaultBaseline: string
+  techRules: string
+  adapterLabels: Record<UiAdapterKind, string>
+  today: { calls: number; limit: number }
+  /** 没有任何品牌事实卡（设置页提示「AI 回答产品问题容易编造」） */
+  factsMissing: boolean
+}
+
+// ---------- AI 的输出 ----------
+
+const nullableText = (max: number) => z.string().trim().max(max).nullable()
+
+export const aiOutputSchema = z.object({
+  reply: z.string().max(5000).nullable(),
+  reply_language: z.string().max(40).nullable().default(null),
+  /** 意向备注：一句话（只记录，不触发任何动作） */
+  intent_note: nullableText(500).default(null),
+  extracted: z
+    .object({
+      tk_account: nullableText(200).default(null),
+      amazon_profile_url: nullableText(1000).default(null),
+      recontact_date: nullableText(20).default(null)
+    })
+    .default({ tk_account: null, amazon_profile_url: null, recontact_date: null }),
+  /** 一个，或几个（同时到了几项清单） */
+  suggested_stage: z.union([z.string().max(40), z.array(z.string().max(40)).max(5)]).nullable().default(null),
+  product_image_template_id: z.union([z.number().int(), z.string().regex(/^\d+$/).transform(Number)]).nullable().default(null),
+  involves_money_or_promise: z.boolean(),
+  needs_human: z.boolean(),
+  needs_human_reason: z.string().max(1000).nullable().default(null),
+  confidence: z.number().min(0).max(1)
+})
+export type AiOutput = z.infer<typeof aiOutputSchema>
+
+/** 「试一试」的结果 */
+export interface TryResult {
+  ok: boolean
+  error: string | null
+  output: AiOutput | null
+  raw: string
+  blocked: string[]
+  adapter: string | null
+  model: string | null
+  durationMs: number
+}
+
+/** 连接测试的结果 */
+export interface AiTestView {
+  ok: boolean
+  error: string | null
+  model: string | null
+  durationMs: number
+  text: string
+}
+
+// ---------- 建议 ----------
+
+export type SuggestionKind = 'intent' | 'tk' | 'amazon' | 'stage'
+
+/**
+ * pending 等我勾选 / queued 我点了发送、等文字发出后应用 / applied 已应用 / skipped 应用前重新检查不允许，跳过 /
+ * discarded 我没勾选或丢弃了 / void 草稿作废（对方又来新消息、我手动回复等）/ shadow 影子档只记录
+ */
+export type SuggestionStatus = 'pending' | 'queued' | 'applied' | 'skipped' | 'discarded' | 'void' | 'shadow'
+
+export interface Suggestion {
+  /** 在这次调用里唯一，如 intent、tk、stage:已收货 */
+  id: string
+  kind: SuggestionKind
+  /** 给我看的说明，如「阶段：已寄样 → 已收货」 */
+  label: string
+  /** 意向备注文字 / 账号 / 链接 / 建议的阶段 */
+  value: string
+  /** 暂不感兴趣：再联系日期 */
+  recontactOn: string | null
+  status: SuggestionStatus
+  /** 应用的结果或跳过的原因 */
+  note: string | null
+}
+
+// ---------- 调用记录 ----------
+
+/** 界面看到的一次 AI 调用 */
+export interface AiRunView {
+  id: number
+  creatorId: number
+  creatorName: string | null
+  /** 打开对话用 */
+  creatorPhone: string | null
+  trigger: AiTrigger
+  triggerLabel: string
+  tier: Tier
+  status: string
+  outcome: string | null
+  stage: string | null
+  intentNote: string | null
+  confidence: number | null
+  blocked: string[]
+  actions: string[]
+  /** AI 的建议（我确认前不写入资料） */
+  suggestions: Suggestion[]
+  /** AI 写的「需要你处理」原因 */
+  needsHumanReason: string | null
+  error: string | null
+  draftText: string | null
+  finalText: string | null
+  editRatio: number | null
+  adapter: string | null
+  model: string | null
+  durationMs: number | null
+  createdAt: number
+}
+
+export interface AiRunDetailView extends AiRunView {
+  prompt: string | null
+  rawOutput: string | null
+}
+
+/** 切自动档前看的采纳率 */
+export interface AiAdoptionView {
+  samples: number
+  adopted: number
+  rate: number | null
+  ok: boolean
+}
+
+// ---------- 界面提交的入参 ----------
+
+export const keySlotSchema = z.enum(['primary', 'backup'])
+/** 界面提交的适配器配置 */
+export const uiAdapterSchema = z
+  .object({ kind: z.enum(UI_ADAPTER_KINDS), model: z.string().max(200), baseUrl: z.string().max(500).nullable(), command: z.string().max(500).nullable() })
+  .strict()
+/** 「AI 设置」保存时提交的部分修改：只校验类型，数值是否合理由 core 检查（给出中文提示） */
+export const aiSettingsPatchSchema = z
+  .object({
+    enabled: z.boolean(),
+    primary: uiAdapterSchema.nullable(),
+    backup: uiAdapterSchema.nullable(),
+    rules: z.object({ default: z.string().max(20_000), byCoopType: z.record(z.string().max(40), z.string().max(20_000)) }).strict(),
+    baselineEnabled: z.boolean(),
+    baselineText: z.string().max(5000),
+    allowedStages: z.array(z.string().max(40)).max(30),
+    tierGlobal: z.enum(TIERS),
+    tierOverrides: z.record(z.string().max(80), z.enum(TIERS)),
+    confidenceThreshold: z.number(),
+    mergeWaitSec: z.number(),
+    dailyCallLimit: z.number(),
+    perCreatorDaily: z.number(),
+    retentionDays: z.number(),
+    timeoutSec: z.number()
+  })
+  .partial()
+  .strict()
+
+/** 预览提示词 / 试一试的入参 */
+export const aiPreviewInputSchema = z.object({ creatorId: z.number().int().positive(), trigger: z.enum(AI_TRIGGERS), rules: z.string().max(20_000).nullable().optional() }).strict()

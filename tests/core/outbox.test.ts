@@ -4,9 +4,11 @@ import { createFakeConnection } from '../../src/core/connection'
 import { getCreator, updateCreators, upsertCreator } from '../../src/core/creators'
 import { openDatabase } from '../../src/core/db'
 import { getMessageByWaId, listMessages } from '../../src/core/messages'
-import { createOutbox, enqueue, enqueueOpeners, getTask, listTasks, requeueTask, type Notice, type OutboxTask, type TickOutcome } from '../../src/core/outbox'
+import { enqueueOpeners } from '../../src/core/flow'
+import { createOutbox, enqueue, getTask, listTasks, requeueTask, type Notice, type OutboxTask, type TickOutcome } from '../../src/core/outbox'
 import { emergencyStop, getSafetyState, resume, saveSafetyConfig } from '../../src/core/safety'
 import { saveTemplate } from '../../src/core/templates'
+import { STAGE } from '../../src/core/stages'
 
 /** 本地时间 2026-12-09 hh:mm */
 const at = (h: number, m = 0, day = 9) => new Date(2026, 11, day, h, m).getTime()
@@ -272,7 +274,7 @@ describe('开场白', () => {
     const [a, b, c, d] = ['15550001', '15550002', '15550003', '15550004'].map((p) => creator(p))
     updateCreators(db, clock, [b!.id], { blacklisted: true })
     updateCreators(db, clock, [c!.id], { fromHistory: true })
-    updateCreators(db, clock, [d!.id], { stage: '已建联' })
+    updateCreators(db, clock, [d!.id], { stage: STAGE.connected })
     const r = enqueueOpeners(db, clock, [a!.id, b!.id, c!.id, d!.id], 'auto')
     expect(r.added).toBe(1)
     expect(r.skipped.map((s) => s.reason)).toEqual(['在黑名单里', '来自历史数据（先「纳入自动流程」）', '已经联系过（已建联）'])
@@ -280,7 +282,7 @@ describe('开场白', () => {
     expect(listTasks(db)[0]).toMatchObject({ key: `open:${a!.id}`, body: 'Hi 达人01!', source: '开场白' })
     await run(2)
     expect(conn.sent.map((m) => m.text)).toEqual(['Hi 达人01!'])
-    expect(getCreator(db, a!.id)!.stage).toBe('已建联')
+    expect(getCreator(db, a!.id)!.stage).toBe(STAGE.connected)
   })
 
   it('号码没注册 WhatsApp：标为失败，计入失败率', async () => {
@@ -308,7 +310,7 @@ describe('开场白', () => {
     const msg = conn.simulateManualSend('15550001', 'Hi 达人01 :)')
     expect(listTasks(db, { statuses: ['sent'] })).toHaveLength(1)
     expect(getMessageByWaId(db, msg.id)).toMatchObject({ source: 'app' })
-    expect(getCreator(db, a.id)!.stage).toBe('已建联')
+    expect(getCreator(db, a.id)!.stage).toBe(STAGE.connected)
     expect((await outbox.tick()).outcome).toBe('waiting') // 随机间隔
     clock.advance(61_000)
     expect((await outbox.tick()).outcome).toBe('presented')

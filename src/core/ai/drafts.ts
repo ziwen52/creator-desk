@@ -10,7 +10,7 @@ import { enqueue, getTaskByKey, type OutboxTask } from '../outbox'
 import { decidedDrafts, getRun, openDrafts, releaseRefs, runsWithQueued, updateRun, type AiRun } from './store'
 import { applySuggestions, markSuggestions } from './suggestions'
 import { editRatio, SMALL_EDIT } from './text'
-import type { AiTrigger } from './types'
+import type { AiTrigger } from './model'
 
 export const FOLLOWUP_DRAFT_TTL_MS = 12 * 3_600_000
 export const ADOPTION_SAMPLES = 30

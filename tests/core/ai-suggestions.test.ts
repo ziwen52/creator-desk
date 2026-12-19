@@ -8,6 +8,7 @@ import { checklistOf, listLog, pauseAi, setStageManually, undoLog } from '../../
 import { cancelTask, getTaskByKey } from '../../src/core/outbox'
 import { out, setupAi } from '../helpers/ai-setup'
 import { MIN } from '../helpers/flow-setup'
+import { STAGE } from '../../src/core/stages'
 
 /** 一条带全部种类建议的输出 */
 const rich = () =>
@@ -20,7 +21,7 @@ const rich = () =>
 
 async function draftFor(s: ReturnType<typeof setupAi>, phone: string) {
   s.primary.push({ text: rich() })
-  const c = s.creator(phone, { stage: '合作准备中' })
+  const c = s.creator(phone, { stage: STAGE.prep })
   s.conn.simulateReply(c.phone, 'here is my profile and video (test)')
   await s.advanceAi(2 * MIN)
   const [d] = s.drafts(c.id)
@@ -37,7 +38,7 @@ describe('草稿档：建议确认前不写入资料', () => {
   it('不点发送：资料、阶段、清单都不变；草稿上每条建议一个（默认勾上的）选项', async () => {
     const s = setupAi({ settings: { tierGlobal: 'draft' } })
     const before = (() => {
-      const c = s.creator('15556001', { stage: '合作准备中' })
+      const c = s.creator('15556001', { stage: STAGE.prep })
       return { id: c.id, snap: snapshot(s, c.id) }
     })()
     s.primary.push({ text: rich() })
@@ -106,26 +107,26 @@ describe('草稿档：建议确认前不写入资料', () => {
   it('应用前重新检查：阶段已经变了的建议跳过并说明', async () => {
     const s = setupAi({ settings: { tierGlobal: 'draft' } })
     const { c, d } = await draftFor(s, '15556005')
-    setStageManually(s.flowCtx, c.id, '沟通中', '测试：我改了阶段')
+    setStageManually(s.flowCtx, c.id, STAGE.talking, '测试：我改了阶段')
     applyDraftOnly(s.flowCtx, d.id, ['stage:清单:验证视频'])
     const sug = getRun(s.db, d.id)!.suggestions.find((x) => x.id === 'stage:清单:验证视频')!
     expect(sug.status).toBe('skipped')
-    expect(sug.note).toContain('合作准备中')
+    expect(sug.note).toContain(STAGE.prep)
     expect(s.get(c.id).videoStatus).toBe('未收到')
   })
 
   it('reply 为空但有建议：草稿档显示一张只有建议的卡片', async () => {
     const s = setupAi({ settings: { tierGlobal: 'draft' } })
-    s.primary.push({ text: out({ reply: null, suggested_stage: '已收货', intent_note: null }) })
-    const c = s.creator('15556006', { stage: '已寄样' })
+    s.primary.push({ text: out({ reply: null, suggested_stage: STAGE.received, intent_note: null }) })
+    const c = s.creator('15556006', { stage: STAGE.shipped })
     s.conn.simulateReply(c.phone, 'arrived (test)')
     await s.advanceAi(2 * MIN)
     const [d] = s.drafts(c.id)
     expect(d).toMatchObject({ draftText: null, outcome: 'draft' })
-    expect(d!.suggestions.map((x) => x.value)).toEqual(['已收货'])
-    expect(s.get(c.id).stage).toBe('已寄样')
+    expect(d!.suggestions.map((x) => x.value)).toEqual([STAGE.received])
+    expect(s.get(c.id).stage).toBe(STAGE.shipped)
     applyDraftOnly(s.flowCtx, d!.id, ['stage:已收货'])
-    expect(s.get(c.id).stage).toBe('已收货')
+    expect(s.get(c.id).stage).toBe(STAGE.received)
   })
 
   it('对方又来新消息使草稿作废：未应用的建议一起作废；已点发送还没发出的也作废', async () => {
@@ -155,17 +156,17 @@ describe('草稿档：建议确认前不写入资料', () => {
 describe('自动档：只有没问题的才应用，而且要等消息真正发出', () => {
   it('needs_human、低置信度、被拦截：不应用建议，整条转草稿', async () => {
     const cases = [
-      out({ suggested_stage: '已收货', needs_human: true, needs_human_reason: '测试：需要确认' }),
-      out({ suggested_stage: '已收货', confidence: 0.3 }),
-      out({ suggested_stage: '已收货', reply: 'see https://unknown.example.test/x' })
+      out({ suggested_stage: STAGE.received, needs_human: true, needs_human_reason: '测试：需要确认' }),
+      out({ suggested_stage: STAGE.received, confidence: 0.3 }),
+      out({ suggested_stage: STAGE.received, reply: 'see https://unknown.example.test/x' })
     ]
     for (const [i, text] of cases.entries()) {
       const s = setupAi({ settings: { tierGlobal: 'auto' } })
       s.primary.push({ text })
-      const c = s.creator(`1555610${i}`, { stage: '已寄样' })
+      const c = s.creator(`1555610${i}`, { stage: STAGE.shipped })
       s.conn.simulateReply(c.phone, 'arrived (test)')
       await s.advanceAi(2 * MIN)
-      expect(s.get(c.id).stage).toBe('已寄样')
+      expect(s.get(c.id).stage).toBe(STAGE.shipped)
       expect(s.sentTo(c.phone)).toHaveLength(0)
       const [d] = s.drafts(c.id)
       expect(d!.suggestions.map((x) => x.status)).toEqual(['pending', 'pending'])
@@ -174,18 +175,18 @@ describe('自动档：只有没问题的才应用，而且要等消息真正发�
 
   it('没问题：自动发出并应用', async () => {
     const s = setupAi({ settings: { tierGlobal: 'auto' } })
-    s.primary.push({ text: out({ suggested_stage: '已收货' }) })
-    const c = s.creator('15556110', { stage: '已寄样' })
+    s.primary.push({ text: out({ suggested_stage: STAGE.received }) })
+    const c = s.creator('15556110', { stage: STAGE.shipped })
     s.conn.simulateReply(c.phone, 'arrived (test)')
     await s.advanceAi(2 * MIN)
-    expect(s.get(c.id).stage).toBe('已收货')
+    expect(s.get(c.id).stage).toBe(STAGE.received)
     expect(s.sentTo(c.phone)).toHaveLength(1)
   })
 
   /** 自动档排队、还没发出：只跑 AI，不让发件箱发 */
   async function queuedAuto(s: ReturnType<typeof setupAi>, phone: string) {
     s.primary.push({ text: rich() })
-    const c = s.creator(phone, { stage: '合作准备中' })
+    const c = s.creator(phone, { stage: STAGE.prep })
     const before = snapshot(s, c.id)
     s.conn.simulateReply(c.phone, 'here is my profile (test)')
     s.clock.advance(2 * MIN)
@@ -247,22 +248,22 @@ describe('自动档：只有没问题的才应用，而且要等消息真正发�
 
   it('AI 建议明确拒绝：自动档也不自动发，转草稿等我确认', async () => {
     const s = setupAi({ settings: { tierGlobal: 'auto' } })
-    s.primary.push({ text: out({ suggested_stage: '明确拒绝' }) })
-    const c = s.creator('15556124', { stage: '沟通中' })
+    s.primary.push({ text: out({ suggested_stage: STAGE.refused }) })
+    const c = s.creator('15556124', { stage: STAGE.talking })
     s.conn.simulateReply(c.phone, 'no thanks (test)')
     await s.advanceAi(2 * MIN)
     expect(s.sentTo(c.phone)).toHaveLength(0)
-    expect(s.get(c.id).stage).toBe('沟通中')
+    expect(s.get(c.id).stage).toBe(STAGE.talking)
     expect(s.drafts(c.id)[0]!.suggestions.every((x) => x.status === 'pending')).toBe(true)
   })
 
   it('影子档：只记录', async () => {
     const s = setupAi({ settings: { tierGlobal: 'shadow' } })
-    s.primary.push({ text: out({ suggested_stage: '已收货' }) })
-    const c = s.creator('15556111', { stage: '已寄样' })
+    s.primary.push({ text: out({ suggested_stage: STAGE.received }) })
+    const c = s.creator('15556111', { stage: STAGE.shipped })
     s.conn.simulateReply(c.phone, 'arrived (test)')
     await s.advanceAi(2 * MIN)
-    expect(s.get(c.id).stage).toBe('已寄样')
+    expect(s.get(c.id).stage).toBe(STAGE.shipped)
     expect(s.called(c.id)[0]!.suggestions.map((x) => x.status)).toEqual(['shadow', 'shadow'])
   })
 })

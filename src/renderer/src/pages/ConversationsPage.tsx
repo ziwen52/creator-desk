@@ -8,6 +8,7 @@ import { AiStatus } from './creators/AiStatus'
 import { CreatorDetail, ProductImagesButton } from './creators/CreatorDetail'
 import { promptText, useFlowAction } from './creators/flow-ui'
 import { onOpenRequest } from '../open-request'
+import { STAGE } from '../../../core/stages'
 
 const SOURCE_LABELS: Record<MessageSourceName, string> = {
   incoming: '达人',
@@ -64,7 +65,7 @@ export function ConversationsPage(): React.JSX.Element {
   const urgent = (c: ConversationView): boolean => attention.has(c.key) || (c.phone !== null && attention.has(c.phone))
   const sorted = [...conversations.filter(urgent), ...conversations.filter((c) => !urgent(c))]
   const { run, busy, error } = useFlowAction(() => reload())
-  const feedbackAllowed = creator !== null && creator.coopType === '私下反馈' && creator.stage === '已收货'
+  const feedbackAllowed = creator !== null && creator.coopType === '私下反馈' && creator.stage === STAGE.received
 
   const runCatchUp = (): void => {
     setCatchUp({ running: true, result: null, error: null })

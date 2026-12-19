@@ -8,17 +8,22 @@ Windows 桌面应用（Electron + TypeScript + React + SQLite），用于管理 
 ## 架构
 
 - `src/core/` 是纯 TypeScript 业务逻辑，**不能 import electron**（`tests/core/boundaries.test.ts` 会检查）。
-- core 模块：`db`、`messages`、`outbox`、`safety`、`flow`、`ai`、`creators`、`templates`、`review`、`scheduler`、`connection`、`clock`。
-  - 模块之间**只能调用对方 `index.ts` 导出的函数**，不能 import 对方内部文件。
+- core 模块分层（只允许上层调用下层，`boundaries.test.ts` 检查；下层通知上层用 `core/events` 的事件）：
+  - 基础：`stages`（阶段配置表）、`clock`、`db`（含设置注册表）、`events` → 数据：`creators`、`messages`、`templates` → 发送：`safety`、`outbox`、`connection` → 流程：`flow` → AI：`ai`（`review`、`scheduler` 是占位）。
+  - 模块之间**只能调用对方 `index.ts` 导出的函数**，不能 import 对方内部文件；数据结构可以引用对方的 `model.ts`。
+  - **对外的数据结构只在各模块的 `model.ts` 里定义一次**（经过 IPC 的用 zod，类型用 `z.infer`）；preload 和界面只 `import type`，不手写 View 类型。
+  - **阶段名只写在 `core/stages`（和迁移）里**，其他地方用 `STAGE.xxx` / `stageIs()` / `stagesWhere()`（`stage-literals.test.ts` 检查）。
+  - **设置项登记在设置注册表里**（`defineSettings` / `defineSetting`），读写、校验、修改记录走 `readSettings` / `saveSettings`。
   - **不能直接读写别的模块的表**；每张表归一个模块所有（如 `settings` 表归 `db`）。
 - **只有 `outbox` 能调用 `connection` 的发送函数**。其他模块要发消息只能往发件箱加任务。
 - **时间一律从 core 的时钟（`Clock.now()`）取**，不要在 core 里用 `Date.now()` / `new Date()`；测试用 `createManualClock()` 快进。
-- `src/main/` 主进程只做装配：窗口、托盘、IPC、更新。IPC 入参一律用 zod 校验。
-- `src/preload/api.ts` 是主进程与界面的通信契约；新增 IPC 先改这里。界面窗口必须保持 `contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`。
+- `src/main/` 主进程只做装配：窗口、托盘、IPC、更新。
+- **IPC 契约在 `src/contract/`**（按功能分文件，入参 zod schema + 返回类型）：新增接口只改「契约 + `src/main/ipc/<功能>.ts` 的处理函数」两处，入参由契约统一校验，preload 按契约自动生成。界面窗口必须保持 `contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`。
 - 数据库结构变更只能新增 `src/core/db/migrations/NNN_name.sql`（编号递增），不能修改已发布的迁移。
 
 ## 代码质量
 
+- **一个小改动（加字段、加设置、改文字）应该只动一个功能目录**；要改的文件超过 8 个时，先说明原因再动手（速查表见 `docs/architecture.md`「一个小改动要改哪里」）。
 - 单个文件尽量不超过 300 行。
 - TypeScript strict，不用 `any` 绕过类型。
 - **新功能必须带测试**（Vitest，放在 `tests/`）。

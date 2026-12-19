@@ -38,3 +38,5 @@ export function createManualClock(startEpochMs = 0): ManualClock {
 function assertFiniteTime(value: number): void {
   if (!Number.isFinite(value)) throw new RangeError(`无效的时间值：${value}`)
 }
+
+export { addLocalDays, localDate, localDateStart, nextLocalDay, startOfLocalDay } from './days'

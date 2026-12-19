@@ -6,9 +6,10 @@
 import type { Clock } from '../clock'
 import type { Db } from '../db'
 import { getSafetyConfig, getSafetyState, setSafetyState, type SafetyConfig } from './config'
-import { nextLocalDay, startOfLocalDay } from './days'
+import { nextLocalDay, startOfLocalDay } from '../clock'
 
-export { localDate, nextLocalDay, startOfLocalDay } from './days'
+/** 以前从 safety 导出，保留兼容 */
+export { localDate, nextLocalDay, startOfLocalDay } from '../clock'
 
 export type SendKind = 'open' | 'follow' | 'other'
 export type GateReason = 'stopped' | 'window' | 'interval' | 'daily' | 'per_creator'

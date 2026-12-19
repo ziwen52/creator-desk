@@ -3,19 +3,9 @@
  * 所以这里按结构声明自己要用的部分；主进程把真实 Connection（或测试里的 FakeConnection）直接传进来。
  * 这里没有任何发送函数，messages 从类型上就调不到发送。
  */
-export type Direction = 'in' | 'out'
+import type { Direction, InboundMessage } from './model'
 
-/** 与 connection 的 WaMessage 结构一致 */
-export interface InboundMessage {
-  id: string
-  chatId: string
-  phone: string | null
-  direction: Direction
-  at: number
-  type: string
-  text: string
-  mediaFileName: string | null
-}
+export type { Direction, InboundMessage }
 
 /** 与 connection 的 SendResult 结构一致 */
 export interface SentResult {

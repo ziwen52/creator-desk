@@ -10,6 +10,7 @@ import {
   saveFlowSettings,
   saveRule
 } from '../../src/core/flow'
+import { STAGE } from '../../src/core/stages'
 
 describe('流程规则与设置', () => {
   const setup = () => {
@@ -32,10 +33,10 @@ describe('流程规则与设置', () => {
   it('关口和人工阶段只能「只提醒我」；重复的规则不能保存', () => {
     const { db, clock } = setup()
     const base = { coopType: null, trigger: 'stay' as const, waitMinutes: 60, round: 5, enabled: true }
-    expect(() => saveRule(db, clock, null, { ...base, stage: '合作准备中', trigger: 'review_due', action: 'send' })).toThrow('清单项待审核')
-    expect(() => saveRule(db, clock, null, { ...base, stage: '产品讲解', action: 'send' })).toThrow('全程人工')
-    expect(() => saveRule(db, clock, null, { ...base, stage: '已收货', action: 'send', round: 1 })).toThrow('已经有一条')
-    expect(saveRule(db, clock, null, { ...base, stage: '已收货', action: 'send', waitMinutes: 3 })).toMatchObject({ waitMinutes: 3, round: 5 })
+    expect(() => saveRule(db, clock, null, { ...base, stage: STAGE.prep, trigger: 'review_due', action: 'send' })).toThrow('清单项待审核')
+    expect(() => saveRule(db, clock, null, { ...base, stage: STAGE.explain, action: 'send' })).toThrow('全程人工')
+    expect(() => saveRule(db, clock, null, { ...base, stage: STAGE.received, action: 'send', round: 1 })).toThrow('已经有一条')
+    expect(saveRule(db, clock, null, { ...base, stage: STAGE.received, action: 'send', waitMinutes: 3 })).toMatchObject({ waitMinutes: 3, round: 5 })
   })
 
   it('流程设置：默认值、保存、校验', () => {

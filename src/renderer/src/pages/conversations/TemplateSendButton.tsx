@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { CreatorView, FlowAction, TemplateView } from '../../../../preload/api'
 import { PURPOSE_LABELS } from '../templates/TemplateEditor'
+import { stageIs } from '../../../../core/stages'
 
 /** 对话页「选素材发送」：我从素材库手动选一条（开场白、产品图片或范例），走发件箱；阶段不变。 */
 export function TemplateSendButton(props: { creator: CreatorView; run: (a: FlowAction, confirmText?: string) => void; busy: boolean }): React.JSX.Element | null {
@@ -10,7 +11,7 @@ export function TemplateSendButton(props: { creator: CreatorView; run: (a: FlowA
     void window.api.templates.list().then((all) => setList(all.filter((t) => t.enabled)))
   }, [])
   const c = props.creator
-  if (c.blacklisted || c.phonePending || c.stage === '明确拒绝' || c.stage === '不符合要求') return null
+  if (c.blacklisted || c.phonePending || stageIs(c.stage, 'neverSend')) return null
   const chosen = list.find((t) => t.id === pick)
   return (
     <span className="inline">

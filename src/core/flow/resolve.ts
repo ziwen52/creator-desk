@@ -10,6 +10,7 @@ import { moveTasks } from '../outbox'
 import { changed, type FlowContext } from './context'
 import { addIgnored, addLog, isIgnored, moveFlowData } from './store'
 import { cancelFlowTasks, changeStage } from './transitions'
+import { STAGE } from '../stages'
 
 /** 合并时，目标记录为空的这些字段从 LID 记录补上 */
 const FILL_FIELDS = ['name', 'tkAccount', 'amazonUrl', 'policy', 'policyAt', 'intent', 'intentProducts', 'intentReason', 'note'] as const
@@ -28,7 +29,7 @@ function fillPatch(target: Creator, from: Creator): CreatorPatch {
     if ((t === null || t === '') && v !== null && v !== '') patch[f] = v
   }
   // 目标记录还没联系过：采用 LID 记录走到的阶段（对方是主动来联系的）
-  if (target.stage === '未联系' && from.stage !== '未联系') {
+  if (target.stage === STAGE.uncontacted && from.stage !== STAGE.uncontacted) {
     patch.stage = from.stage
     patch.source = target.source ?? from.source
   }
@@ -69,7 +70,7 @@ export function resolvePendingPhone(ctx: FlowContext, chatId: string, phone: str
     result = getCreator(ctx.db, existing.id)!
     // LID 那边收到的是这位达人的回复：照常取消还没发的跟进，已建联的转为沟通中
     cancelFlowTasks(ctx, existing.id, '达人回复了')
-    if (result.stage === '已建联' && !result.fromHistory && !result.blacklisted) result = changeStage(ctx, result, '沟通中', { reason: '达人回复了（号码解析后合并）', auto: true })
+    if (result.stage === STAGE.connected && !result.fromHistory && !result.blacklisted) result = changeStage(ctx, result, STAGE.talking, { reason: '达人回复了（号码解析后合并）', auto: true })
   })()
   changed(ctx)
   return result!

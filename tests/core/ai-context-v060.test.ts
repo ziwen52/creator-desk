@@ -9,13 +9,14 @@ import { approveItem, markArrived } from '../../src/core/flow'
 import { saveBrand } from '../../src/core/templates'
 import { out, setupAi } from '../helpers/ai-setup'
 import { MIN } from '../helpers/flow-setup'
+import { STAGE } from '../../src/core/stages'
 
 const reply = { primary: 'reply' as const }
 
 describe('技术规则', () => {
   it('新文字生效；关闭内容底线不影响技术规则', () => {
     const s = setupAi({ settings: { baselineEnabled: false } })
-    const c = s.creator('15559001', { stage: '沟通中' })
+    const c = s.creator('15559001', { stage: STAGE.talking })
     const p = buildPrompt(s.db, c, reply, getAiSettings(s.db), 'n')
     expect(p.system).toContain('协助品牌方在 WhatsApp 上接待新老合作伙伴的写手')
     expect(p.system).toContain('不要默认对方是 TikTok 达人')
@@ -32,7 +33,7 @@ describe('阶段通知', () => {
   it('写成内部事件，不再要求告诉达人下一步；清单缺项标明内部参考', async () => {
     const s = setupAi({ settings: { tierGlobal: 'draft' } })
     s.primary.push({ text: out() })
-    const c = s.creator('15559002', { stage: '合作准备中' })
+    const c = s.creator('15559002', { stage: STAGE.prep })
     markArrived(s.flowCtx, c.id, 'video')
     approveItem(s.flowCtx, c.id, 'video')
     await s.advanceAi(2 * MIN)
@@ -47,7 +48,7 @@ describe('阶段通知', () => {
 describe('上下文', () => {
   it('可以对外说的政策在普通回复里也带上；没有时写明交给我；完整政策从不出现', () => {
     const s = setupAi()
-    const c = s.creator('15559003', { stage: '沟通中' })
+    const c = s.creator('15559003', { stage: STAGE.talking })
     const none = buildPrompt(s.db, c, reply, getAiSettings(s.db), 'n').user
     expect(none).toContain('没有可对外说的政策，被问到就交给我')
     updateCreators(s.db, s.clock, [c.id], { policy: '内部：测试保密 XYZ', policyShare: '可以说：寄样一件（测试）' })
@@ -59,7 +60,7 @@ describe('上下文', () => {
   it('品牌：绑定了只给这一个；没绑定时只有一个就用它；有多个就都不给并写明交给我', () => {
     const s = setupAi()
     saveBrand(s.db, s.clock, null, { name: '示例品牌甲', facts: '测试事实甲' })
-    const c = s.creator('15559004', { stage: '沟通中' })
+    const c = s.creator('15559004', { stage: STAGE.talking })
     const one = buildPrompt(s.db, c, reply, getAiSettings(s.db), 'n').user
     expect(one).toContain('测试事实甲')
     saveBrand(s.db, s.clock, null, { name: '示例品牌乙', facts: '测试事实乙' })
@@ -109,7 +110,7 @@ describe('上下文', () => {
     expect(maskPrivate('call 12345678 or 1234567 / a.b-c@example.test ok')).toBe('call [号码] or 1234567 / [邮箱] ok')
     const s = setupAi({ settings: { tierGlobal: 'draft' } })
     s.primary.push({ text: out() })
-    const c = s.creator('15559005', { stage: '沟通中' })
+    const c = s.creator('15559005', { stage: STAGE.talking })
     s.conn.simulateReply(c.phone, 'my number is +123456789, mail me: someone@example.test')
     await s.advanceAi(2 * MIN)
     const user = s.primary.calls[0]!.user

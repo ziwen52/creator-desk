@@ -1,8 +1,8 @@
 /** ai 自己的表：ai_runs（每次调用的记录、草稿）、ai_triggers（已经调用过的触发，保证同一条只调用一次）。 */
 import type { Clock } from '../clock'
 import type { Db } from '../db'
-import type { Suggestion } from './suggestion-types'
-import type { AiTrigger, Tier } from './types'
+import type { Suggestion } from './model'
+import type { AiTrigger, Tier } from './model'
 
 export type RunStatus = 'running' | 'done' | 'superseded' | 'skipped'
 /** applied：草稿只应用了建议、没有回复 */

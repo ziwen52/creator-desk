@@ -8,38 +8,44 @@
  * 这些变化都写变化记录（来源 AI，可撤销）。
  */
 import type { Creator } from '../creators'
+import { AI_EXIT_STAGES, AI_TRANSITIONS, STAGE, stageIs, type Stage } from '../stages'
 import { alert, changed, mustGetCreator, who, type FlowContext } from './context'
 import { ITEM_LABELS, itemState, markArrived, type ReceivedItem } from './checklist'
 import { getFlowSettings } from './settings'
-import { addLocalDays, isEndStage, isManualStage, isTkVideo, PREP_STAGE, stamp } from './stages'
+import { addLocalDays } from '../clock'
+import { isTkVideo, PREP_STAGE, stamp } from './stages'
 import type { NewAlert } from './store'
 import { changeStage, patchWithLog } from './transitions'
 
 /** AI 可以建议的阶段变化（发给 AI 的说明和程序执行共用） */
-export const AI_SUGGESTIONS = ['合作准备中', '沟通中', '暂不感兴趣', '明确拒绝', '已收货', '视频已发布', '已收到反馈', '清单:亚马逊主页', '清单:验证视频', '清单:报名填表'] as const
+export const AI_SUGGESTIONS = [
+  STAGE.prep,
+  STAGE.talking,
+  STAGE.notNow,
+  STAGE.refused,
+  STAGE.received,
+  STAGE.videoPosted,
+  STAGE.feedback,
+  '清单:亚马逊主页',
+  '清单:验证视频',
+  '清单:报名填表'
+] as const
 
 /** 推进中的阶段：AI 可以建议转为暂不感兴趣 / 明确拒绝（产品讲解、待下单由我人工处理，除外） */
-export function isActiveForAi(stage: string): boolean {
-  return stage !== '未联系' && stage !== '暂不感兴趣' && !isEndStage(stage) && !isManualStage(stage)
+export const isActiveForAi = (stage: string): boolean => stageIs(stage, 'aiActive')
+
+/** 这位达人当前阶段 AI 可以建议的变化（按合作类型筛过；不含转为暂不感兴趣 / 明确拒绝） */
+export function aiTransitionsFor(stage: string, coopType: string | null): readonly { to: Stage; hint: string }[] {
+  const list = AI_TRANSITIONS[stage as Stage] ?? []
+  return list.filter((t) => t.coop === undefined || (t.coop === 'tk') === isTkVideo(coopType))
 }
 
 const ITEM_OF: Record<string, ReceivedItem> = { '清单:亚马逊主页': 'profile', '清单:验证视频': 'video', '清单:报名填表': 'form' }
 
 /** 当前阶段 → 允许 AI 推进到的阶段 */
 function allowedTarget(c: Creator, to: string): boolean {
-  if ((to === '暂不感兴趣' || to === '明确拒绝') && isActiveForAi(c.stage)) return true
-  switch (c.stage) {
-    case '沟通中':
-      return to === PREP_STAGE
-    case '暂不感兴趣':
-      return to === '沟通中'
-    case '已寄样':
-      return to === '已收货'
-    case '已收货':
-      return to === (isTkVideo(c.coopType) ? '视频已发布' : '已收到反馈')
-    default:
-      return false
-  }
+  if ((AI_EXIT_STAGES as readonly string[]).includes(to) && isActiveForAi(c.stage)) return true
+  return aiTransitionsFor(c.stage, c.coopType).some((t) => t.to === to)
 }
 
 /**
@@ -80,12 +86,12 @@ export function applyAiSuggestion(ctx: FlowContext, id: number, suggestion: stri
     }
   }
   const why = `AI 判断：${reason}`.slice(0, 500)
-  if (suggestion === '暂不感兴趣') {
+  if (suggestion === STAGE.notNow) {
     const date = opts.recontactOn && /^\d{4}-\d{2}-\d{2}$/.test(opts.recontactOn) ? opts.recontactOn : addLocalDays(ctx.clock.now(), getFlowSettings(ctx.db).recontactDays)
     changeStage(ctx, c, suggestion, { reason: `${why}；${date} 再联系`, auto: true, undoable: true, cancel: 'all', patch: { recontactOn: date } })
     return { applied: true, note: `阶段 ${c.stage} → 暂不感兴趣，${date} 再联系（AI，可撤销）` }
   }
-  if (suggestion === '明确拒绝') {
+  if (suggestion === STAGE.refused) {
     changeStage(ctx, c, suggestion, { reason: why, auto: true, undoable: true, cancel: 'all' })
     alert(ctx, {
       key: `refused:${c.id}:${stamp(ctx.clock.now())}`,

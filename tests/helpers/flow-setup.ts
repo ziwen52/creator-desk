@@ -11,6 +11,7 @@ import { createMessageSync } from '../../src/core/messages'
 import { createOutbox, listTasks, saveOutboxSettings, type OutboxTask } from '../../src/core/outbox'
 import { saveSafetyConfig } from '../../src/core/safety'
 import { saveTemplate, type Purpose } from '../../src/core/templates'
+import { STAGE } from '../../src/core/stages'
 
 export const HOUR = 3_600_000
 export const DAY = 24 * HOUR
@@ -78,8 +79,8 @@ export function setupFlow(
     const t = (name: string, purpose: Purpose, stages: string[] = []) => saveTemplate(db, clock, null, { name, purpose, stages, body: `测试话术：${name} {客户名}` })
     t('开场', 'opener')
     t('范例-通用', 'example')
-    t('范例-沟通中', 'example', ['沟通中'])
-    t('范例-合作准备中', 'example', ['合作准备中'])
+    t('范例-沟通中', 'example', [STAGE.talking])
+    t('范例-合作准备中', 'example', [STAGE.prep])
     t('产品图', 'product_images')
   }
 

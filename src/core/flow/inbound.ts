@@ -16,6 +16,7 @@ import { getFlowSettings } from './settings'
 import { addLog, isIgnored } from './store'
 import { isEndStage, TAKEOVER_FOREVER } from './stages'
 import { cancelFlowTasks, changeStage, patchWithLog } from './transitions'
+import { STAGE } from '../stages'
 
 export interface IncomingMessage {
   id: string
@@ -47,11 +48,11 @@ export function shouldAutoCreate(ctx: FlowContext, msg: IncomingMessage): boolea
 
 function autoCreate(ctx: FlowContext, msg: IncomingMessage): Creator | null {
   if (!shouldAutoCreate(ctx, msg)) return null
-  const fields = { stage: '沟通中', source: '主动联系' }
+  const fields = { stage: STAGE.talking, source: '主动联系' }
   const c = msg.phone !== null ? insertCreator(ctx.db, ctx.clock, { phone: msg.phone, ...fields }) : insertPendingCreator(ctx.db, ctx.clock, msg.chatId, fields)
   if (!c) return null
   const reason = c.phonePending ? '陌生号码（只有 LID，号码待解析）主动发来消息，自动建档' : '陌生号码主动发来消息，自动建档'
-  addLog(ctx.db, ctx.clock, { creatorId: c.id, kind: 'stage', from: null, to: '沟通中', reason, auto: true })
+  addLog(ctx.db, ctx.clock, { creatorId: c.id, kind: 'stage', from: null, to: STAGE.talking, reason, auto: true })
   alert(ctx, { key: `inbound:${c.id}`, creatorId: c.id, kind: 'new_inbound', title: '新达人主动联系', body: `${who(c)} 主动发来消息，已自动建档（沟通中）。` })
   changed(ctx)
   return c
@@ -76,7 +77,7 @@ export function handleIncoming(ctx: FlowContext, msg: IncomingMessage, capturedB
   // 骗子（黑名单）、历史数据、结束状态（含明确拒绝）：消息照常入库、进「达人有新回复」，但不再自动推进
   if (c.blacklisted || c.fromHistory || isEndStage(c.stage)) return
 
-  if (c.stage === '已建联') changeStage(ctx, c, '沟通中', { reason: '达人回复了', auto: true })
+  if (c.stage === STAGE.connected) changeStage(ctx, c, STAGE.talking, { reason: '达人回复了', auto: true })
 }
 
 /** 手动发的消息超过这么久才拿到（补抓到的旧消息）不算人工参与 */

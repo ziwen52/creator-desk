@@ -1,5 +1,5 @@
 import { toCsv } from './table'
-import type { Creator } from './types'
+import type { Creator } from './model'
 
 const COLUMNS: [string, (c: Creator, fmt: (ms: number) => string) => string][] = [
   ['手机号', (c) => c.phone],

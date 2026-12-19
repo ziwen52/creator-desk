@@ -2,26 +2,22 @@ import { join } from 'node:path'
 import { app, BrowserWindow, session } from 'electron'
 import { systemClock } from '../core/clock'
 import { openDatabase, type Db } from '../core/db'
-import { getAiSettings, saveAiSettings } from '../core/ai'
-import { listAttention } from '../core/flow'
+import { getAiSettings, saveAiSettings, subscribeAi } from '../core/ai'
+import { createEventBus } from '../core/events'
+import { listAttention, subscribeFlow } from '../core/flow'
 import { startAiRunner, type AiRunner } from './ai-runner'
-import { registerAiIpc } from './ipc-ai'
 import { startMessaging, type Messaging } from './messaging'
 import { startFlowRunner, type FlowRunner } from './flow-runner'
-import { registerCreatorsIpc } from './ipc-creators'
-import { registerFlowIpc } from './ipc-flow'
-import { registerOutboxIpc } from './ipc-outbox'
-import { registerSettingsIpc } from './ipc-settings'
 import { startOutboxRunner, type OutboxRunner } from './outbox-runner'
 import { configureDataDir, dataDir, dbFile } from './paths'
-import { registerIpc } from './ipc'
+import { registerAllIpc } from './ipc'
+import { pushTo } from './ipc/handle'
 import { createTray, type AppTray } from './tray'
 import { initUpdater } from './updater'
-import { registerUpdateIpc } from './ipc-update'
 import type { UpdateControl } from './update-control'
 import { countByStatus } from '../core/outbox'
 import { createMainWindow } from './window'
-import { IPC } from '../preload/api'
+import { contract } from '../contract'
 import { attachWhatsAppView, flushWhatsAppStorage } from './whatsapp/view'
 
 configureDataDir() // 必须在 ready 之前
@@ -56,32 +52,25 @@ function start(): void {
     console.info('[db] 已执行迁移', opened.migration.applied, '备份：', opened.migration.backupPath ?? '无')
   }
 
-  const push = (channel: string, data: unknown): void => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, data)
-  }
-  // 流程引擎先建好：消息同步和发件箱都要把事件交给它
+  const push = pushTo(() => mainWindow?.webContents ?? null)
+  // 下层（消息同步、发件箱）只发事件；上层按顺序订阅：流程引擎先（建档、推进），AI 后
+  const events = createEventBus()
   const flowRunner = startFlowRunner({ db, clock: systemClock, push, show: showWindow, onChange: () => tray?.refresh() })
   flow = flowRunner
-  // AI 接在流程引擎上（AiHooks）：新消息先交给流程（建档、推进），再交给 AI
+  subscribeFlow(events, flowRunner.engine)
+  // AI 接在流程引擎上（AiHooks）
   const ai = startAiRunner({ ctx: flowRunner.ctx, clock: systemClock })
   aiRunner = ai
+  subscribeAi(events, ai.service)
   messaging = startMessaging(db, systemClock, () => mainWindow, {
-    onStored: (msg, capturedBy) => {
-      flowRunner.engine.onStored(msg, capturedBy)
-      try {
-        ai.service.onIncoming(msg, capturedBy)
-      } catch (error) {
-        console.warn('[ai] 处理新消息出错：', error instanceof Error ? error.message : String(error))
-      }
-    },
-    onPhoneResolved: (chatId, phone) => flowRunner.engine.onPhoneResolved(chatId, phone)
+    onStored: (msg, capturedBy) => events.emit('message.stored', { msg, capturedBy }),
+    onPhoneResolved: (chatId, phone) => events.emit('phone.resolved', { chatId, phone })
   })
-  registerIpc({ db, clock: systemClock, connection: messaging.connection, messageSync: messaging.messageSync })
 
   const imagesDir = join(dataDir(), 'images')
   const changed = (): void => {
-    push(IPC.evtCreatorsChanged, null)
-    push(IPC.evtOutboxChanged, null)
+    push(contract.creators.onChanged, undefined)
+    push(contract.outbox.onChanged, undefined)
   }
   runner = startOutboxRunner({
     db,
@@ -90,21 +79,22 @@ function start(): void {
     imagesDir,
     push,
     onStopChange: () => tray?.refresh(),
-    onSent: (task) => {
-      flowRunner.engine.onSent(task)
-      try {
-        ai.service.onSent(task)
-      } catch (error) {
-        console.warn('[ai] 应用草稿建议出错：', error instanceof Error ? error.message : String(error))
-      }
-    },
+    onSent: (task) => events.emit('outbox.sent', { task }),
     preSendCheck: (task) => ai.service.checkBeforeSend(task)
   })
-  registerCreatorsIpc({ db, clock: systemClock, getWindow: () => mainWindow, changed, flow: flowRunner.ctx, forgetAi: (id) => ai.service.forget(id) })
-  registerFlowIpc(flowRunner.ctx)
-  registerOutboxIpc({ db, clock: systemClock, imagesDir, runner, changed })
-  registerSettingsIpc({ db, clock: systemClock, runner, changed })
-  registerAiIpc({ db, clock: systemClock, ctx: flowRunner.ctx, ai, onEnabledChange: () => tray?.refresh() })
+  const updateView = registerAllIpc({
+    db,
+    clock: systemClock,
+    imagesDir,
+    getWindow: () => mainWindow,
+    changed,
+    messaging,
+    runner,
+    flow: flowRunner.ctx,
+    ai,
+    onAiEnabledChange: () => tray?.refresh(),
+    updates: () => updates
+  })
 
   mainWindow = createWindowWithTrayBehaviour()
   const r = runner
@@ -127,17 +117,16 @@ function start(): void {
       saveAiSettings(db, systemClock, { enabled: on })
       console.info(`[ai] 托盘：AI 总开关 → ${on ? '开' : '关'}`)
       flowRunner.ctx.onChange?.()
-      push(IPC.evtFlowChanged, null)
+      push(contract.flow.onChanged, undefined)
     }
   })
   const d = db
-  const updateView = registerUpdateIpc({ db, clock: systemClock, control: () => updates })
   updates = initUpdater({
     db,
     // 正在发送时不重启：等这条发完
     isSending: () => countByStatus(d).sending > 0,
     onState: () => {
-      push(IPC.evtUpdateState, updateView())
+      push(contract.onUpdateState, updateView())
       tray?.refresh()
     },
     beforeInstall: () => {

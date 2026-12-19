@@ -5,7 +5,8 @@ import type { BrowserWindow } from 'electron'
 import type { Clock } from '../core/clock'
 import type { Db } from '../core/db'
 import { CATCH_UP_INTERVAL_MS, createMessageSync, type MessageSync, type MessageSyncOptions } from '../core/messages'
-import { IPC } from '../preload/api'
+import { contract } from '../contract'
+import { pushTo } from './ipc/handle'
 import { createRealConnection, type RealConnection } from './whatsapp/real-connection'
 import { statusView } from './whatsapp/self-check'
 
@@ -24,10 +25,7 @@ export function startMessaging(
   /** 新消息入库后、LID 换算出手机号后（交给流程引擎） */
   hooks: Pick<MessageSyncOptions, 'onStored' | 'onPhoneResolved'> = {}
 ): Messaging {
-  const push = (channel: string, data: unknown): void => {
-    const win = getWindow()
-    if (win && !win.isDestroyed()) win.webContents.send(channel, data)
-  }
+  const push = pushTo(() => getWindow()?.webContents ?? null)
   const log = (msg: string, err?: unknown): void => {
     // 只记录状态和错误说明，不记录消息内容和号码
     if (err === undefined) console.info(`[whatsapp] ${msg}`)
@@ -35,13 +33,13 @@ export function startMessaging(
   }
 
   const connection = createRealConnection(clock, log)
-  connection.onStatus(() => push(IPC.evtConnectionStatus, statusView(connection)))
+  connection.onStatus(() => push(contract.connection.onStatus, statusView(connection)))
 
   const messageSync = createMessageSync({
     db,
     clock,
     connection,
-    onChange: () => push(IPC.evtMessagesChanged, null),
+    onChange: () => push(contract.messages.onChanged, undefined),
     ...hooks,
     onError: (context, error) => log(context, error)
   })

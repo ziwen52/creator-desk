@@ -4,19 +4,20 @@
  * 模型只负责写；发送一律经过发件箱（source = AI）。
  */
 import { getCreator, type Creator } from '../creators'
+import { stageIs } from '../stages'
 import { isEndStage, needsAttention, notifyMe, sendProductImages, type FlowContext } from '../flow'
 import { lastOutgoingAt } from '../messages'
 import { enqueue } from '../outbox'
-import { startOfLocalDay } from '../safety'
+import { startOfLocalDay } from '../clock'
 import type { AdapterRouter } from './adapters'
 import { buildPrompt, type PromptTrigger } from './context'
 import { intercept } from './intercept'
 import { parseAiOutput, type AiOutput } from './schema'
 import { getAiSettings, stageAllowed, stricterTier, tierFor, type AiSettings } from './settings'
 import { callsSince, claimRefs, insertRun, messagesSince, releaseRefs, updateRun, type AiRun } from './store'
-import type { Suggestion } from './suggestion-types'
+import type { Suggestion } from './model'
 import { applySuggestions, markSuggestions, suggestionsFrom } from './suggestions'
-import { AI_TRIGGER_LABELS, type AiTrigger, type Tier } from './types'
+import { AI_TRIGGER_LABELS, type AiTrigger, type Tier } from './model'
 
 export interface RunnerDeps {
   ctx: FlowContext
@@ -206,7 +207,7 @@ export async function executeJob(deps: RunnerDeps, j: JobInput, current: () => C
   if (o.confidence < s1.confidenceThreshold) flags.push(`置信度 ${o.confidence} 低于阈值 ${s1.confidenceThreshold}`)
   const blocked = o.reply === null ? flags : intercept({ text: o.reply, output: o, settings: s1, whitelist: built.whitelist, recentOutgoing: built.recentOutgoing })
   if (o.reply !== null) {
-    if (c.stage === '明确拒绝' || c.stage === '不符合要求') blocked.push(`达人阶段是「${c.stage}」，不自动发消息`)
+    if (stageIs(c.stage, 'neverSend')) blocked.push(`达人阶段是「${c.stage}」，不自动发消息`)
     if (messagesSince(db, c.id, startOfLocalDay(clock.now())) >= s1.perCreatorDaily) blocked.push(`这位达人今天的 AI 消息已到上限（${s1.perCreatorDaily} 条）`)
   }
   // 原因优先用 AI 自己写的 needs_human_reason
@@ -254,7 +255,7 @@ export async function executeJob(deps: RunnerDeps, j: JobInput, current: () => C
     return { kind: 'done', run }
   }
   // 自动档：建议要改成明确拒绝 / 不符合要求的不自动发，整条转草稿（由我确认）
-  const ending = found.find((x) => x.kind === 'stage' && (x.value === '明确拒绝' || x.value === '不符合要求'))
+  const ending = found.find((x) => x.kind === 'stage' && stageIs(x.value, 'neverSend'))
   if (ending) {
     blocked.push(`AI 建议改为「${ending.value}」，不自动发消息`)
     updateRun(db, clock, run.id, { ...meta, tier, info, status: 'done', parsed, actions, blocked, suggestions: found, outcome: 'draft', draftText: o.reply, taskKey })

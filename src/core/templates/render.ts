@@ -4,7 +4,7 @@
  * - {客户名} 为空时用「默认称呼」；其他变量为空时替换成空字符串；
  * - 不认识的 {xxx} 原样保留，方便发现写错的变量名。
  */
-import type { Brand, Purpose, Template } from './types'
+import type { Brand, Purpose, Template } from './model'
 
 export const CREATOR_VARS = ['客户名', 'TK 账号', '国家', '款式颜色', '心愿单链接'] as const
 export const BRAND_VARS = ['品牌名', '品牌账号', '品牌标签', '视频要求', '品牌链接', '合作标注'] as const

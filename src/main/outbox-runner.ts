@@ -6,7 +6,9 @@ import type { Clock } from '../core/clock'
 import type { Db } from '../core/db'
 import { createOutbox, type Notice, type Outbox, type OutboxTask, type TickResult } from '../core/outbox'
 import { emergencyStop, isStopped, resume } from '../core/safety'
-import { IPC, type OutboxStatusView } from '../preload/api'
+import type { OutboxStatusView } from '../core/outbox'
+import { contract } from '../contract'
+import type { Push } from './ipc/handle'
 import { presentInWhatsApp } from './whatsapp/manual'
 import type { RealConnection } from './whatsapp/real-connection'
 
@@ -27,7 +29,7 @@ export function startOutboxRunner(opts: {
   clock: Clock
   connection: RealConnection
   imagesDir: string
-  push: (channel: string, data: unknown) => void
+  push: Push
   /** 急停状态变化（托盘菜单刷新用） */
   onStopChange: () => void
   /** 任务发出后（交给流程引擎和 AI） */
@@ -44,8 +46,8 @@ export function startOutboxRunner(opts: {
     if (Notification.isSupported()) new Notification({ title: n.title, body: n.body }).show()
   }
   const changed = (): void => {
-    push(IPC.evtOutboxChanged, null)
-    push(IPC.evtCreatorsChanged, null)
+    push(contract.outbox.onChanged, undefined)
+    push(contract.creators.onChanged, undefined)
   }
 
   const outbox = createOutbox({
@@ -61,7 +63,7 @@ export function startOutboxRunner(opts: {
     onSent: opts.onSent,
     preSendCheck: opts.preSendCheck,
     presentManual: async (task) => {
-      await presentInWhatsApp(task, () => push(IPC.evtNavigate, 'whatsapp'))
+      await presentInWhatsApp(task, () => push(contract.onNavigate, 'whatsapp'))
       notify({
         level: 'info',
         title: '请确认发送',
@@ -77,7 +79,7 @@ export function startOutboxRunner(opts: {
     if (r.outcome === 'busy') return
     const changedOutcome = !last || last.outcome !== r.outcome || last.reason !== (r.reason ?? null)
     last = { outcome: r.outcome, reason: r.reason ?? null, at: clock.now() }
-    if (changedOutcome) push(IPC.evtOutboxChanged, null)
+    if (changedOutcome) push(contract.outbox.onChanged, undefined)
   }
   const timer = setInterval(() => {
     outbox

@@ -7,13 +7,14 @@
  * 品牌：达人绑定了品牌只给这一个；没绑定时只有一个品牌就用它，多个就都不给（写明产品问题交给我）。
  */
 import type { Creator } from '../creators'
+import { AI_EXIT_STAGES, STAGE } from '../stages'
 import type { Db } from '../db'
-import { AI_SUGGESTIONS, checklistOf, isActiveForAi, isTkVideo, ITEM_LABELS, missingFromCreator, PREP_STAGE } from '../flow'
+import { AI_SUGGESTIONS, aiTransitionsFor, checklistOf, isActiveForAi, ITEM_LABELS, missingFromCreator, PREP_STAGE } from '../flow'
 import { listMessages, type StoredMessage } from '../messages'
 import { appliesTo, getBrandByName, getLinkWhitelist, listBrands, listTemplates, type Brand, type Template } from '../templates'
 import { OUTPUT_FORMAT_DOC } from './schema'
 import { rulesFor, type AiSettings } from './settings'
-import { AI_TRIGGER_LABELS, type AiTrigger } from './types'
+import { AI_TRIGGER_LABELS, type AiTrigger } from './model'
 import { maskPrivate } from './mask'
 
 export const MAX_EXAMPLES = 5
@@ -88,17 +89,16 @@ function examplesFor(all: Template[], c: Creator): Template[] {
   return [...own, ...general].slice(0, MAX_EXAMPLES)
 }
 
+/** 推进中的阶段都可以建议转为暂不感兴趣 / 明确拒绝：给 AI 的说明 */
+const EXIT_HINTS: Record<string, string> = {
+  [STAGE.notNow]: '对方现在不方便或不需要，但没说以后也别联系；对方说了时间就在 extracted.recontact_date 填再联系日期',
+  [STAGE.refused]: '对方明确表示不合作、不要再联系'
+}
+
 function suggestionsText(c: Creator): string {
-  const own: string[] = []
-  if (c.stage === '沟通中') own.push('合作准备中（对方同意按流程提供资料、开始合作）')
-  if (c.stage === '暂不感兴趣') own.push('沟通中（对方回心转意）')
-  if (c.stage === '已寄样') own.push('已收货（对方用任何说法表示收到了货）')
-  if (c.stage === '已收货') own.push(isTkVideo(c.coopType) ? '视频已发布（对方说视频发了）' : '已收到反馈（对方给了使用反馈）')
+  const own: string[] = aiTransitionsFor(c.stage, c.coopType).map((t) => `${t.to}（${t.hint}）`)
   if (c.stage === PREP_STAGE) own.push('清单:亚马逊主页（对方发来亚马逊主页和 TK 账号）、清单:验证视频（对方发来验证视频）、清单:报名填表（对方说填好了报名表）；可以同时建议几项')
-  if (isActiveForAi(c.stage)) {
-    own.push('暂不感兴趣（对方现在不方便或不需要，但没说以后也别联系；对方说了时间就在 extracted.recontact_date 填再联系日期）')
-    own.push('明确拒绝（对方明确表示不合作、不要再联系）')
-  }
+  if (isActiveForAi(c.stage)) for (const s of AI_EXIT_STAGES) own.push(`${s}（${EXIT_HINTS[s]}）`)
   return [
     own.length ? `当前阶段「${c.stage}」可以建议：\n${own.map((x) => `- ${x}`).join('\n')}` : `当前阶段「${c.stage}」没有可以建议的变化，suggested_stage 填 null。`,
     `suggested_stage 只能取这些值：${AI_SUGGESTIONS.join('、')}。其他建议只会被记录，不会执行；审核通过、产品讲解、待下单只能由我操作。`

@@ -24,9 +24,11 @@ import {
   undoLog
 } from '../../src/core/flow'
 import { listConversations, listMessages } from '../../src/core/messages'
-import { enqueue, enqueueOpeners, listTasks } from '../../src/core/outbox'
+import { enqueueOpeners } from '../../src/core/flow'
+import { enqueue, listTasks } from '../../src/core/outbox'
 import { DAY, HOUR, setupFlow } from '../helpers/flow-setup'
 import { createTestDir } from '../helpers/test-dir'
+import { STAGE } from '../../src/core/stages'
 
 /** 让异步的号码换算跑完 */
 const settle = () => new Promise((r) => setTimeout(r, 0))
@@ -35,7 +37,7 @@ async function opened(s: ReturnType<typeof setupFlow>, phone: string) {
   const c = s.creator(phone)
   enqueueOpeners(s.db, s.clock, [c.id], 'auto')
   await s.flush()
-  expect(s.get(c.id).stage).toBe('已建联')
+  expect(s.get(c.id).stage).toBe(STAGE.connected)
   return c
 }
 
@@ -46,7 +48,7 @@ describe('明确拒绝（我点按钮）', () => {
     await s.advance(48 * HOUR + 20 * 60_000) // 第 2 轮已发
     enqueue(s.db, s.clock, { key: `follow:${c.id}:x`, creatorId: c.id, phone: c.phone, scheduledAt: s.clock.now() + DAY, body: 'x', images: [], templateId: null, source: '测试', mode: 'auto' })
     refuseExplicitly(s.ctx, c.id, '对方说不需要')
-    expect(s.get(c.id)).toMatchObject({ stage: '明确拒绝', blacklisted: false, scammer: false })
+    expect(s.get(c.id)).toMatchObject({ stage: STAGE.refused, blacklisted: false, scammer: false })
     expect(s.tasksFor(c.id).filter((t) => t.status === 'pending')).toHaveLength(0)
     const sentBefore = s.sentTo(c.phone).length
     await s.advance(30 * DAY, 6 * HOUR)
@@ -54,15 +56,15 @@ describe('明确拒绝（我点按钮）', () => {
     expect(s.tasksFor(c.id).filter((t) => t.status === 'pending')).toHaveLength(0)
 
     s.conn.simulateReply(c.phone, 'actually, what do you have?')
-    expect(s.get(c.id).stage).toBe('明确拒绝')
+    expect(s.get(c.id).stage).toBe(STAGE.refused)
     expect(listMessages(s.db, c.phone).at(-1)?.body).toBe('actually, what do you have?')
     expect(pendingReplies(s.ctx).map((r) => r.creatorId)).toContain(c.id)
     expect(s.tasksFor(c.id).filter((t) => t.status === 'pending')).toHaveLength(0)
 
-    const log = listLog(s.db, c.id, 10).find((l) => l.to === '明确拒绝')!
+    const log = listLog(s.db, c.id, 10).find((l) => l.to === STAGE.refused)!
     expect(log.undoable).toBe(true)
     undoLog(s.ctx, log.id)
-    expect(s.get(c.id).stage).toBe('已建联')
+    expect(s.get(c.id).stage).toBe(STAGE.connected)
   })
 
   it('开场白不会发给明确拒绝、不符合要求的达人；发件箱发送前也按阶段拦住', async () => {
@@ -70,7 +72,7 @@ describe('明确拒绝（我点按钮）', () => {
     const a = s.creator('15550402')
     const b = s.creator('15550403')
     refuseExplicitly(s.ctx, a.id, '')
-    setStageManually(s.ctx, b.id, '不符合要求', '')
+    setStageManually(s.ctx, b.id, STAGE.unqualified, '')
     const r = enqueueOpeners(s.db, s.clock, [a.id, b.id], 'auto')
     expect(r.added).toBe(0)
     expect(r.skipped.map((x) => x.reason)).toEqual(['阶段是「明确拒绝」，不发开场白', '阶段是「不符合要求」，不发开场白'])
@@ -85,11 +87,11 @@ describe('明确拒绝（我点按钮）', () => {
 describe('黑名单只放骗子', () => {
   it('明确拒绝、AI 建议明确拒绝、暂不感兴趣、手动改阶段都不进黑名单；只有「标记为骗子」会', () => {
     const s = setupFlow()
-    const [a, b, c, d, e] = ['15550411', '15550412', '15550413', '15550414', '15550415'].map((p) => s.creator(p, { stage: '沟通中' }))
+    const [a, b, c, d, e] = ['15550411', '15550412', '15550413', '15550414', '15550415'].map((p) => s.creator(p, { stage: STAGE.talking }))
     refuseExplicitly(s.ctx, a!.id, '')
-    applyAiSuggestion(s.ctx, b!.id, '明确拒绝', '测试')
-    setStageManually(s.ctx, c!.id, '暂不感兴趣', '')
-    setStageManually(s.ctx, d!.id, '明确拒绝', '')
+    applyAiSuggestion(s.ctx, b!.id, STAGE.refused, '测试')
+    setStageManually(s.ctx, c!.id, STAGE.notNow, '')
+    setStageManually(s.ctx, d!.id, STAGE.refused, '')
     expect(listCreators(s.db, { blacklisted: true })).toHaveLength(0)
     markScammer(s.ctx, e!.id, '要求先付款')
     expect(listCreators(s.db, { blacklisted: true }).map((x) => x.id)).toEqual([e!.id])
@@ -110,10 +112,10 @@ describe('迁移 006：原黑名单', () => {
     const upTo5 = builtinMigrations().filter((m) => m.version <= 5)
     const first = openDatabase({ file, clock, migrations: upTo5 })
     const mk = (phone: string, stage: string) => insertCreator(first.db, clock, { phone, stage })!.id
-    const quit = mk('15550421', '沟通中')
-    const refused = mk('15550422', '明确拒绝')
-    const scam = mk('15550423', '不符合要求')
-    const normal = mk('15550424', '已建联')
+    const quit = mk('15550421', STAGE.talking)
+    const refused = mk('15550422', STAGE.refused)
+    const scam = mk('15550423', STAGE.unqualified)
+    const normal = mk('15550424', STAGE.connected)
     updateCreators(first.db, clock, [quit, refused], { blacklisted: true, blacklistReason: '退订' })
     updateCreators(first.db, clock, [scam], { blacklisted: true, scammer: true, blacklistReason: '骗子：示例' })
     first.db.close()
@@ -122,11 +124,11 @@ describe('迁移 006：原黑名单', () => {
     expect(second.migration.applied).toContain(6)
     expect(second.migration.backupPath).not.toBeNull()
     const db = second.db
-    expect(getCreator(db, quit)).toMatchObject({ stage: '明确拒绝', blacklisted: false, blacklistReason: null })
-    expect(getCreator(db, refused)).toMatchObject({ stage: '明确拒绝', blacklisted: false })
-    expect(getCreator(db, scam)).toMatchObject({ stage: '不符合要求', blacklisted: true, scammer: true, blacklistReason: '骗子：示例' })
-    expect(getCreator(db, normal)).toMatchObject({ stage: '已建联', blacklisted: false, phonePending: false })
-    expect(listLog(db, quit, 5)[0]).toMatchObject({ kind: 'stage', from: '沟通中', to: '明确拒绝', reason: '迁移：原黑名单' })
+    expect(getCreator(db, quit)).toMatchObject({ stage: STAGE.refused, blacklisted: false, blacklistReason: null })
+    expect(getCreator(db, refused)).toMatchObject({ stage: STAGE.refused, blacklisted: false })
+    expect(getCreator(db, scam)).toMatchObject({ stage: STAGE.unqualified, blacklisted: true, scammer: true, blacklistReason: '骗子：示例' })
+    expect(getCreator(db, normal)).toMatchObject({ stage: STAGE.connected, blacklisted: false, phonePending: false })
+    expect(listLog(db, quit, 5)[0]).toMatchObject({ kind: 'stage', from: STAGE.talking, to: STAGE.refused, reason: '迁移：原黑名单' })
     expect(listLog(db, scam, 5)).toHaveLength(0)
     db.close()
   })
@@ -139,19 +141,19 @@ describe('LID 陌生号码', () => {
     s.conn.simulateReply('15550431', 'hi, I saw your post')
     await settle()
     const [c] = listCreators(s.db, { origin: 'inbound' })
-    expect(c).toMatchObject({ phone: '900431@lid', phonePending: true, stage: '沟通中', source: '主动联系' })
+    expect(c).toMatchObject({ phone: '900431@lid', phonePending: true, stage: STAGE.talking, source: '主动联系' })
     expect(s.alertsFor(c!.id).some((a) => a.kind === 'new_inbound')).toBe(true)
     expect(pendingReplies(s.ctx).map((r) => r.creatorId)).toEqual([c!.id])
     expect(explain(s.ctx, c!.id).recent.some((l) => l.reason.includes('号码待解析'))).toBe(true)
     // 号码待解析期间，合作准备中的停留提醒也不发
     advance(s.ctx, c!.id)
-    expect(s.get(c!.id).stage).toBe('合作准备中')
+    expect(s.get(c!.id).stage).toBe(STAGE.prep)
     expect(explain(s.ctx, c!.id).blockers).toContain('号码待解析：换算出手机号后才能发送')
 
     s.conn.setLidResolvable('15550431', true)
     await s.sync.resolvePendingPhones()
     const after = s.get(c!.id)
-    expect(after).toMatchObject({ phone: '15550431', phonePending: false, stage: '合作准备中' })
+    expect(after).toMatchObject({ phone: '15550431', phonePending: false, stage: STAGE.prep })
     expect(listCreators(s.db)).toHaveLength(1)
     expect(listMessages(s.db, '15550431')).toHaveLength(1)
     expect(listLog(s.db, c!.id, 5)[0]).toMatchObject({ kind: 'merge', from: '900431@lid', to: '15550431' })
@@ -165,13 +167,13 @@ describe('LID 陌生号码', () => {
     s.conn.simulateReply('15550432', `my tiktok https://www.tiktok.com/@sample.merge`)
     await settle()
     const pending = listCreators(s.db).find((c) => c.phonePending)!
-    expect(pending).toMatchObject({ phone: '900432@lid', stage: '沟通中', tkAccount: null }) // 不从消息里识别
+    expect(pending).toMatchObject({ phone: '900432@lid', stage: STAGE.talking, tkAccount: null }) // 不从消息里识别
     updateCreators(s.db, s.clock, [pending.id], { tkAccount: '@sample.merge' }) // 我在号码待解析的记录上手填
 
     s.conn.setLidResolvable('15550432', true)
     await s.sync.resolvePendingPhones()
     expect(listCreators(s.db).map((c) => c.id)).toEqual([known.id])
-    expect(s.get(known.id)).toMatchObject({ phone: '15550432', stage: '沟通中', tkAccount: '@sample.merge', phonePending: false })
+    expect(s.get(known.id)).toMatchObject({ phone: '15550432', stage: STAGE.talking, tkAccount: '@sample.merge', phonePending: false })
     const log = listLog(s.db, known.id, 20)
     expect(log.some((l) => l.kind === 'merge' && l.from === '900432@lid')).toBe(true)
     expect(log.some((l) => l.reason.includes('号码待解析') && l.kind === 'stage')).toBe(true) // LID 记录上的阶段记录移过来了
@@ -188,18 +190,18 @@ describe('LID 陌生号码', () => {
     s.conn.simulateReply('15550433', 'hello')
     await settle()
     expect(listCreators(s.db).map((c) => c.id)).toEqual([known.id])
-    expect(s.get(known.id).stage).toBe('沟通中')
+    expect(s.get(known.id).stage).toBe(STAGE.talking)
   })
 })
 
 describe('主动联系的号码和表里的号码一样处理', () => {
   it('建档后阶段是沟通中；之后停留提醒、清单、人工接管和表里的号码完全一致；对方发链接、发视频清单和阶段都不会自己变', async () => {
     const s = setupFlow()
-    const table = s.creator('15550440', { stage: '沟通中' })
+    const table = s.creator('15550440', { stage: STAGE.talking })
     s.conn.addContact('15550441')
     s.conn.simulateReply('15550441', 'Hi! I want to collaborate')
     const inbound = listCreators(s.db, { origin: 'inbound' })[0]!
-    expect(inbound).toMatchObject({ stage: '沟通中', source: '主动联系' })
+    expect(inbound).toMatchObject({ stage: STAGE.talking, source: '主动联系' })
     expect(listCreators(s.db, { origin: 'outreach' }).map((c) => c.id)).toEqual([table.id])
     const both = [table, inbound]
     const same = <T>(f: (id: number) => T) => expect(f(inbound.id)).toEqual(f(table.id))
@@ -212,12 +214,12 @@ describe('主动联系的号码和表里的号码一样处理', () => {
 
     for (const c of both) {
       advance(s.ctx, c.id)
-      expect(s.get(c.id).stage).toBe('合作准备中')
+      expect(s.get(c.id).stage).toBe(STAGE.prep)
     }
     same(alertKinds)
     for (const c of both) s.conn.simulateReply(c.phone, 'https://www.amazon.com/shop/sample.x @sample.x')
     for (const c of both) s.conn.simulateReply(c.phone, '', { type: 'video', mediaFileName: 'clip.mp4' })
-    for (const c of both) expect(s.get(c.id)).toMatchObject({ stage: '合作准备中', profileStatus: '未收到', videoStatus: '未收到', amazonUrl: null })
+    for (const c of both) expect(s.get(c.id)).toMatchObject({ stage: STAGE.prep, profileStatus: '未收到', videoStatus: '未收到', amazonUrl: null })
     await s.advance(2 * DAY + 20 * 60_000)
     // AI 关闭：停留超时只通知我，两边一样，都不发
     same(sentTexts)
@@ -237,9 +239,9 @@ describe('主动联系的号码和表里的号码一样处理', () => {
       approveItem(s.ctx, c.id, 'video')
       setPolicy(s.ctx, c.id, '示例政策：寄样 1 件')
       skipItem(s.ctx, c.id, 'form', '这次不用填表')
-      expect(s.get(c.id).stage).toBe('合作准备中') // 软件不会自动进入产品讲解
+      expect(s.get(c.id).stage).toBe(STAGE.prep) // 软件不会自动进入产品讲解
       enterExplain(s.ctx, c.id, false)
-      expect(s.get(c.id).stage).toBe('产品讲解')
+      expect(s.get(c.id).stage).toBe(STAGE.explain)
     }
     same(alertKinds)
 

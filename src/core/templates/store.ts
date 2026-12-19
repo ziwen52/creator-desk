@@ -9,7 +9,7 @@ import {
   type Purpose,
   type Template,
   type TemplateInput
-} from './types'
+} from './model'
 
 const json = (v: string): string[] => {
   const parsed = JSON.parse(v) as unknown

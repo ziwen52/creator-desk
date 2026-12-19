@@ -10,43 +10,11 @@ import type { Clock } from '../clock'
 import { STAGES } from '../creators'
 import { getSetting, setSetting, type Db } from '../db'
 import { FlowError, isManualStage, PREP_STAGE } from './stages'
+import { STAGE } from '../stages'
+import { ACTION_LABELS, ACTIONS, ruleInputSchema, TRIGGER_LABELS, TRIGGERS, type FlowRule, type RuleAction, type RuleInput, type Trigger } from './model'
 
-export const TRIGGERS = ['no_reply', 'stay', 'recontact_due', 'review_due'] as const
-export type Trigger = (typeof TRIGGERS)[number]
-export const TRIGGER_LABELS: Record<Trigger, string> = {
-  no_reply: '对方没回复',
-  stay: '阶段停留',
-  recontact_due: '到了再联系日期',
-  review_due: '清单项待审核'
-}
-export const ACTIONS = ['send', 'remind_me'] as const
-export type RuleAction = (typeof ACTIONS)[number]
-export const ACTION_LABELS: Record<RuleAction, string> = { send: '让 AI 给达人写消息', remind_me: '只提醒我' }
+export { ACTION_LABELS, ACTIONS, ruleInputSchema, TRIGGER_LABELS, TRIGGERS, type FlowRule, type RuleAction, type RuleInput, type Trigger }
 
-export interface FlowRule {
-  id: number
-  /** 为空 = 全部合作类型 */
-  coopType: string | null
-  stage: string
-  trigger: Trigger
-  waitMinutes: number
-  round: number
-  action: RuleAction
-  enabled: boolean
-}
-
-export const ruleInputSchema = z
-  .object({
-    coopType: z.string().trim().max(40).nullable(),
-    stage: z.enum(STAGES),
-    trigger: z.enum(TRIGGERS),
-    waitMinutes: z.number().int().min(0).max(60 * 24 * 365),
-    round: z.number().int().min(1).max(20),
-    action: z.enum(ACTIONS),
-    enabled: z.boolean()
-  })
-  .strict()
-export type RuleInput = z.infer<typeof ruleInputSchema>
 
 const H = 60
 const D = 24 * H
@@ -56,17 +24,17 @@ const remind = (stage: string, waitMinutes: number): RuleInput =>
   ({ coopType: null, stage, trigger: 'stay', waitMinutes, round: 1, action: 'remind_me', enabled: true }) as RuleInput
 
 export const DEFAULT_RULES: readonly RuleInput[] = [
-  send('已建联', 'no_reply', 48 * H, 2),
-  send('已建联', 'no_reply', 72 * H, 3),
+  send(STAGE.connected, 'no_reply', 48 * H, 2),
+  send(STAGE.connected, 'no_reply', 72 * H, 3),
   // 合作准备中：停留 2 天且还有缺项 → AI 写停留提醒（带上缺项），最多 2 次；清单项待审核超过 12 小时 → 只提醒我
-  send('合作准备中', 'stay', 2 * D, 1),
-  send('合作准备中', 'stay', 2 * D, 2),
-  { coopType: null, stage: '合作准备中', trigger: 'review_due', waitMinutes: 12 * H, round: 1, action: 'remind_me', enabled: true } as RuleInput,
-  remind('产品讲解', 3 * D),
-  remind('待下单', 3 * D),
-  send('已收货', 'stay', 5 * D, 1),
-  send('已收货', 'stay', 3 * D, 2),
-  send('暂不感兴趣', 'recontact_due', 0, 1)
+  send(STAGE.prep, 'stay', 2 * D, 1),
+  send(STAGE.prep, 'stay', 2 * D, 2),
+  { coopType: null, stage: STAGE.prep, trigger: 'review_due', waitMinutes: 12 * H, round: 1, action: 'remind_me', enabled: true } as RuleInput,
+  remind(STAGE.explain, 3 * D),
+  remind(STAGE.toOrder, 3 * D),
+  send(STAGE.received, 'stay', 5 * D, 1),
+  send(STAGE.received, 'stay', 3 * D, 2),
+  send(STAGE.notNow, 'recontact_due', 0, 1)
 ]
 
 interface RuleRow {
@@ -135,9 +103,9 @@ export function rulesFor(db: Db, stage: string, coopType: string | null): FlowRu
 export function ruleProblems(r: RuleInput, others: readonly FlowRule[]): string[] {
   const p: string[] = []
   if (r.action === 'send' && isManualStage(r.stage)) p.push(`「${r.stage}」全程人工，只能「只提醒我」`)
-  if (r.trigger === 'recontact_due' && r.stage !== '暂不感兴趣') p.push('「到了再联系日期」只用于「暂不感兴趣」阶段')
+  if (r.trigger === 'recontact_due' && r.stage !== STAGE.notNow) p.push('「到了再联系日期」只用于「暂不感兴趣」阶段')
   if (r.trigger === 'review_due' && (r.stage !== PREP_STAGE || r.action !== 'remind_me')) p.push('「清单项待审核」只用于「合作准备中」，而且只能「只提醒我」')
-  if (r.trigger === 'no_reply' && r.stage !== '已建联') p.push('「对方没回复」只用于「已建联」阶段（其他阶段用「阶段停留」）')
+  if (r.trigger === 'no_reply' && r.stage !== STAGE.connected) p.push('「对方没回复」只用于「已建联」阶段（其他阶段用「阶段停留」）')
   if (others.some((o) => o.stage === r.stage && o.trigger === r.trigger && o.round === r.round && (o.coopType ?? '') === (r.coopType ?? ''))) {
     p.push(`已经有一条「${r.stage} / ${TRIGGER_LABELS[r.trigger]} / 第 ${r.round} 次」的规则`)
   }

@@ -9,23 +9,9 @@ import { TRIGGER_LABELS, ACTION_LABELS } from './rules'
 import { checklistOf, isAwaitingReview, type ItemState } from './checklist'
 import { PREP_STAGE } from './stages'
 import { addLog, listLog, type FlowLogEntry } from './store'
+import { type EnrollPreviewRow, type PendingReply, type PendingReview, type WhyView } from './model'
 
-export interface WhyView {
-  creatorId: number
-  stage: string
-  stayMs: number
-  /** 合作清单四项：状态、备注（打回 / 跳过的原因）、更新时间 */
-  checklist: ItemState[]
-  intent: { note: string | null; source: string | null; updatedAt: number | null; recontactOn: string | null }
-  next: { label: string; at: number; queued: boolean; rule: string } | null
-  /** 不会自动发送的原因 */
-  blockers: string[]
-  note: string | null
-  takeoverUntil: number | null
-  /** 暂停 AI（只能我点恢复） */
-  aiPaused: boolean
-  recent: FlowLogEntry[]
-}
+export { type EnrollPreviewRow, type PendingReply, type PendingReview, type WhyView }
 
 function describePlan(plan: Plan): WhyView['next'] {
   const n = plan.next
@@ -64,27 +50,6 @@ export function explain(ctx: FlowContext, id: number): WhyView {
   }
 }
 
-export interface PendingReply {
-  creatorId: number
-  phone: string
-  name: string | null
-  stage: string
-  lastAt: number
-  lastBody: string
-  scammer: boolean
-}
-
-/** 「等你审核」的一项：某达人 · 某清单项待审核（一位达人可以同时有好几项） */
-export interface PendingReview {
-  creatorId: number
-  phone: string
-  name: string | null
-  item: ItemState['item']
-  label: string
-  status: string
-  waitingMs: number
-}
-
 /** 「达人有新回复」：最后一条消息是对方发的（我还没回），按回复时间排，新的在前 */
 export function pendingReplies(ctx: FlowContext): PendingReply[] {
   const byPhone = new Map(listCreators(ctx.db).map((c) => [c.phone, c]))
@@ -110,16 +75,6 @@ export function pendingReviews(ctx: FlowContext): PendingReview[] {
     }
   }
   return out.sort((a, b) => b.waitingMs - a.waitingMs)
-}
-
-export interface EnrollPreviewRow {
-  creatorId: number
-  phone: string
-  name: string | null
-  stage: string
-  next: string | null
-  at: number | null
-  note: string | null
 }
 
 /** 历史达人纳入预览：假设现在纳入，每人下一步和大概时间（计时从纳入时刻算起） */

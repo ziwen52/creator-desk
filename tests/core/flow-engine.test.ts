@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { enqueueOpeners, listTasks } from '../../src/core/outbox'
+import { enqueueOpeners } from '../../src/core/flow'
+import { listTasks } from '../../src/core/outbox'
 import { evaluateCreator, explain, handleIncoming, ignoreCreator, listLog, pendingReplies, planFor, setStageManually } from '../../src/core/flow'
 import { listCreators } from '../../src/core/creators'
 import { DAY, HOUR, MIN, setupFlow } from '../helpers/flow-setup'
+import { STAGE } from '../../src/core/stages'
 
 const todos = (s: ReturnType<typeof setupFlow>, id: number) => s.alertsFor(id).filter((a) => a.kind === 'todo')
 
@@ -11,7 +13,7 @@ async function opened(s: ReturnType<typeof setupFlow>, phone = '15550001') {
   const c = s.creator(phone)
   enqueueOpeners(s.db, s.clock, [c.id], 'auto')
   await s.flush()
-  expect(s.get(c.id).stage).toBe('已建联')
+  expect(s.get(c.id).stage).toBe(STAGE.connected)
   return c
 }
 
@@ -43,12 +45,12 @@ describe('已建联：对方没回复的跟进', () => {
     const c = await opened(s)
     await s.advance(20 * HOUR)
     s.conn.simulateReply(c.phone, 'hi, tell me more')
-    expect(s.get(c.id).stage).toBe('沟通中')
+    expect(s.get(c.id).stage).toBe(STAGE.talking)
     expect(pendingReplies(s.ctx).map((r) => r.creatorId)).toEqual([c.id])
     await s.advance(7 * DAY, HOUR)
     expect(s.sentTo(c.phone)).toHaveLength(1)
     const log = listLog(s.db, c.id)
-    expect(log[0]).toMatchObject({ kind: 'stage', from: '已建联', to: '沟通中', auto: true, undoable: true })
+    expect(log[0]).toMatchObject({ kind: 'stage', from: STAGE.connected, to: STAGE.talking, auto: true, undoable: true })
   })
 
   it('同一达人重复计算 100 次不产生重复任务', async () => {
@@ -73,7 +75,7 @@ describe('达人主动联系', () => {
     s.conn.addContact('15559999')
     s.conn.simulateReply('15559999', 'Hi, I saw your post https://www.amazon.com/shop/sample.x')
     const c = listCreators(s.db)[0]!
-    expect(c).toMatchObject({ phone: '15559999', stage: '沟通中', source: '主动联系', amazonUrl: null })
+    expect(c).toMatchObject({ phone: '15559999', stage: STAGE.talking, source: '主动联系', amazonUrl: null })
     expect(pendingReplies(s.ctx).map((r) => r.creatorId)).toEqual([c.id])
     expect(s.alertsFor(c.id).map((a) => a.kind)).toEqual(['new_inbound'])
     await s.advance(10 * DAY, HOUR)
@@ -109,23 +111,23 @@ describe('暂不感兴趣与再次联系', () => {
     const s = setupFlow()
     const c = await opened(s)
     s.conn.simulateReply(c.phone, 'not now, maybe later')
-    setStageManually(s.ctx, c.id, '暂不感兴趣', '对方说以后再说', '2026-12-05')
-    expect(s.get(c.id)).toMatchObject({ stage: '暂不感兴趣', recontactOn: '2026-12-05' })
+    setStageManually(s.ctx, c.id, STAGE.notNow, '对方说以后再说', '2026-12-05')
+    expect(s.get(c.id)).toMatchObject({ stage: STAGE.notNow, recontactOn: '2026-12-05' })
     await s.advance(3 * DAY, HOUR)
     expect(todos(s, c.id)).toHaveLength(0)
     await s.advance(2 * DAY, HOUR)
     expect(todos(s, c.id).map((a) => a.title)).toEqual(['该再次联系 达人01 了'])
     expect(s.sentTo(c.phone)).toHaveLength(1)
-    expect(s.get(c.id).stage).toBe('暂不感兴趣')
+    expect(s.get(c.id).stage).toBe(STAGE.notNow)
     await s.advance(10 * DAY, HOUR)
     expect(todos(s, c.id)).toHaveLength(1)
   })
 
   it('暂不感兴趣不填日期 → 默认 60 天后；日期格式不对拒绝', () => {
     const s = setupFlow()
-    const c = s.creator('15550002', { stage: '沟通中' })
-    expect(() => setStageManually(s.ctx, c.id, '暂不感兴趣', '', '下个月')).toThrow('YYYY-MM-DD')
-    setStageManually(s.ctx, c.id, '暂不感兴趣', '')
+    const c = s.creator('15550002', { stage: STAGE.talking })
+    expect(() => setStageManually(s.ctx, c.id, STAGE.notNow, '', '下个月')).toThrow('YYYY-MM-DD')
+    setStageManually(s.ctx, c.id, STAGE.notNow, '')
     expect(s.get(c.id).recontactOn).toBe('2027-01-30')
   })
 })
@@ -135,7 +137,7 @@ describe('不用关键词判断回复', () => {
     const s = setupFlow()
     const a = await opened(s, '15550011')
     s.conn.simulateReply(a.phone, 'STOP')
-    expect(s.get(a.id)).toMatchObject({ stage: '沟通中', blacklisted: false })
+    expect(s.get(a.id)).toMatchObject({ stage: STAGE.talking, blacklisted: false })
     expect(s.tasksFor(a.id).filter((t) => t.status === 'pending')).toHaveLength(0)
   })
 })
@@ -168,8 +170,8 @@ describe('人工参与', () => {
 describe('产品讲解（人工阶段）', () => {
   it('不产生任何给达人的自动任务，停留 3 天只提醒我', async () => {
     const s = setupFlow()
-    const c = s.creator('15550003', { stage: '沟通中' })
-    setStageManually(s.ctx, c.id, '产品讲解', '测试')
+    const c = s.creator('15550003', { stage: STAGE.talking })
+    setStageManually(s.ctx, c.id, STAGE.explain, '测试')
     await s.advance(10 * DAY, HOUR)
     expect(s.tasksFor(c.id)).toHaveLength(0)
     expect(s.alertsFor(c.id).map((a) => a.kind)).toEqual(['stay'])

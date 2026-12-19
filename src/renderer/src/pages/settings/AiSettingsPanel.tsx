@@ -3,6 +3,7 @@ import type { AiSettingsData, AiSettingsView, AiTriggerName, TierName } from '..
 import { errorText } from '../../ui'
 import { AiAdapters } from './AiAdapters'
 import { AiRules } from './AiRules'
+import { stageIs } from '../../../../core/stages'
 
 const TIER_LABELS: Record<TierName, string> = { shadow: '影子（只记录）', draft: '草稿（我审核后发）', auto: '自动（没被拦下的直接进发件箱）' }
 const TRIGGER_LABELS: Record<AiTriggerName, string> = { reply: '回复', followup: '跟进', stage_notice: '阶段通知', recontact: '再次联系' }
@@ -86,7 +87,7 @@ export function AiSettingsPanel(): React.JSX.Element {
             <label key={s} className="chip">
               <input type="checkbox" checked={form.allowedStages.includes(s)} onChange={(e) => set('allowedStages', e.target.checked ? [...form.allowedStages, s] : form.allowedStages.filter((x) => x !== s))} />
               {s}
-              {s === '已建联' ? '（只跟进）' : ''}
+              {stageIs(s, 'aiFollowupOnly') ? '（只跟进）' : ''}
             </label>
           ))}
         </fieldset>

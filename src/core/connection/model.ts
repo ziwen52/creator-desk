@@ -95,3 +95,10 @@ export class ConnectionError extends Error {
     this.name = 'ConnectionError'
   }
 }
+
+/** 界面看到的连接状态（带中文名） */
+export interface ConnectionStatusView {
+  status: ConnectionStatus
+  label: string
+  detail: string | null
+}

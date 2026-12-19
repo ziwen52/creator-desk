@@ -11,25 +11,13 @@ import { FlowError, PREP_STAGE, stamp } from './stages'
 import { resolveAlertsFor } from './store'
 import { notifyStage } from './notice'
 import { changeStage, patchWithLog } from './transitions'
+import { STAGE } from '../stages'
+import { CHECK_ITEMS, ITEM_LABELS, RECEIVED_ITEMS, type CheckItem, type ItemState, type ReceivedItem } from './model'
 
-export const CHECK_ITEMS = ['profile', 'policy', 'video', 'form'] as const
-export type CheckItem = (typeof CHECK_ITEMS)[number]
-/** 需要达人提供、由我审核的三项（合作政策是我定的） */
-export const RECEIVED_ITEMS = ['profile', 'video', 'form'] as const
-export type ReceivedItem = (typeof RECEIVED_ITEMS)[number]
-
-export const ITEM_LABELS: Record<CheckItem, string> = { profile: '亚马逊主页', policy: '合作政策', video: '验证视频', form: '报名填表' }
+export { CHECK_ITEMS, ITEM_LABELS, RECEIVED_ITEMS, type CheckItem, type ItemState, type ReceivedItem }
 
 const EMPTY: Record<ReceivedItem, string> = { profile: '未收到', video: '未收到', form: '未填' }
 const ARRIVED: Record<ReceivedItem, string> = { profile: '待审核', video: '待审核', form: '待核对' }
-
-export interface ItemState {
-  item: CheckItem
-  label: string
-  status: string
-  note: string | null
-  at: number | null
-}
 
 const fields = (item: ReceivedItem) =>
   (({
@@ -160,11 +148,11 @@ export function setPolicy(ctx: FlowContext, id: number, policy: string): Creator
  */
 export function enterExplain(ctx: FlowContext, id: number, confirmed: boolean): Creator {
   const c = mustGetCreator(ctx, id)
-  if (!['沟通中', PREP_STAGE].includes(c.stage)) throw new FlowError(`当前阶段是「${c.stage}」，不能进入产品讲解`)
+  if (!([STAGE.talking, PREP_STAGE] as readonly string[]).includes(c.stage)) throw new FlowError(`当前阶段是「${c.stage}」，不能进入产品讲解`)
   const left = unfinishedItems(c)
   if (left.length > 0 && !confirmed) throw new FlowError(`清单还有没处理完的项：${left.join('、')}。确认后再进入产品讲解。`)
   resolveAlertsFor(ctx.db, ctx.clock, c.id, ['review', 'ready'])
-  return changeStage(ctx, c, '产品讲解', {
+  return changeStage(ctx, c, STAGE.explain, {
     reason: left.length > 0 ? `我确认进入产品讲解（未处理完：${left.join('、')}）` : '我点了「进入产品讲解」',
     auto: false,
     undoable: true

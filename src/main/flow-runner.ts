@@ -7,7 +7,8 @@ import type { Clock } from '../core/clock'
 import type { Db } from '../core/db'
 import { getCreator } from '../core/creators'
 import { createFlowEngine, FLOW_TICK_MS, getFlowSettings, remindAttention, type FlowContext, type FlowEngine } from '../core/flow'
-import { IPC } from '../preload/api'
+import { contract } from '../contract'
+import type { Push } from './ipc/handle'
 
 export interface FlowRunner {
   engine: FlowEngine
@@ -19,7 +20,7 @@ export interface FlowRunner {
 export function startFlowRunner(opts: {
   db: Db
   clock: Clock
-  push: (channel: string, data: unknown) => void
+  push: Push
   show: () => void
   /** 流程有变化（托盘角标刷新用） */
   onChange?: () => void
@@ -41,16 +42,16 @@ export function startFlowRunner(opts: {
       if (phone) {
         note.on('click', () => {
           opts.show()
-          push(IPC.evtNavigate, 'conversations')
-          push(IPC.evtOpenConversation, phone)
+          push(contract.onNavigate, 'conversations')
+          push(contract.onOpenConversation, phone)
         })
       }
       note.show()
     },
     onChange: () => {
-      push(IPC.evtFlowChanged, null)
-      push(IPC.evtCreatorsChanged, null)
-      push(IPC.evtOutboxChanged, null)
+      push(contract.flow.onChanged, undefined)
+      push(contract.creators.onChanged, undefined)
+      push(contract.outbox.onChanged, undefined)
       opts.onChange?.()
     }
   }

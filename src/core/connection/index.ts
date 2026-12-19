@@ -3,14 +3,15 @@ export type {
   Connection,
   ConnectionErrorCode,
   ConnectionStatus,
+  ConnectionStatusView,
   MessageDirection,
   NumberCheck,
   SendResult,
   StatusInfo,
   Unsubscribe,
   WaMessage
-} from './types'
-export { ConnectionError, STATUS_LABELS } from './types'
+} from './model'
+export { ConnectionError, STATUS_LABELS } from './model'
 export { deriveStatus, type RawConnectionSnapshot } from './status'
 export { isPersonalChat, normalizePhone, phoneFromChatId } from './phone'
 export { createFakeConnection, type FakeConnection } from './fake'

@@ -1,4 +1,4 @@
-import type { AdapterErrorKind, AdapterResult } from '../types'
+import type { AdapterErrorKind, AdapterResult } from '../model'
 
 export const failure = (errorKind: AdapterErrorKind, error: string): AdapterResult => ({
   ok: false,

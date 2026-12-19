@@ -1,0 +1,68 @@
+/** WhatsApp 视图、连接状态、消息中心。 */
+import { z } from 'zod'
+import type { ConnectionStatusView } from '../core/connection/model'
+import type { CatchUpResult, Conversation, StoredMessage } from '../core/messages/model'
+import { call, event, returns } from './define'
+
+const pixel = z.number().int().min(0).max(20_000)
+/** WhatsApp 区域在窗口里的位置（CSS 像素，整数）；null = 隐藏。 */
+export const viewBoundsSchema = z.object({ x: pixel, y: pixel, width: pixel, height: pixel }).nullable()
+export type ViewBounds = NonNullable<z.infer<typeof viewBoundsSchema>>
+
+const conversationKeySchema = z.string().min(1).max(200)
+
+export interface EventStat {
+  name: string
+  /** 本次页面加载以来触发次数 */
+  count: number
+  lastAt: number | null
+  /** 只对 chat.new_message：其中自己发出的条数 */
+  fromMe?: number
+  /** 只对 chat.new_message：其中系统提示（不入库）的条数 */
+  system?: number
+}
+
+/** 「连接自检」结果。 */
+export interface ConnectionSelfCheck {
+  checkedAt: number
+  status: ConnectionStatusView
+  userAgent: string
+  electronChrome: string
+  wajs: { version: string; sha256: string; hashOk: boolean }
+  /** 注入前已写入 WPPConfig 关闭 wa-js 的统计上报和第三方链接预览 */
+  analyticsDisabled: boolean
+  page: { state: 'not-created' | 'loading' | 'loaded' | 'failed'; url: string; title: string; error: string | null }
+  injected: boolean
+  injectError: string | null
+  readyAfterMs: number | null
+  wppReady: boolean
+  wppVersion: string | null
+  loggedIn: boolean | null
+  streamMode: string | null
+  streamInfo: string | null
+  /** 启动自检缺少的函数 / 事件；null = 还没检查（WPP 未就绪） */
+  missing: string[] | null
+  required: { functions: string[]; events: string[] }
+  events: EventStat[]
+  chatFunctions: string[]
+  contactFunctions: string[]
+  probeError: string | null
+}
+
+export const connectionContract = {
+  whatsapp: {
+    setBounds: call(z.tuple([viewBoundsSchema]), returns<void>())
+  },
+  connection: {
+    status: call(z.tuple([]), returns<ConnectionStatusView>()),
+    selfCheck: call(z.tuple([]), returns<ConnectionSelfCheck>()),
+    /** 订阅状态变化，返回取消订阅函数 */
+    onStatus: event<ConnectionStatusView>()
+  },
+  messages: {
+    conversations: call(z.tuple([]), returns<Conversation[]>()),
+    list: call(z.tuple([conversationKeySchema]), returns<StoredMessage[]>()),
+    catchUp: call(z.tuple([]), returns<CatchUpResult>()),
+    onChanged: event<void>()
+  }
+}

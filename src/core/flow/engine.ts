@@ -3,6 +3,7 @@
  * 给达人的消息一律交给 AI 写（经 AiHooks）；AI 没有接手（关闭、影子档、不在可处理的阶段）时只通知我，软件不发范例。
  * 任务编号固定，重复计算不会产生重复任务或重复通知。
  */
+import type { EventBus } from '../events'
 import { getCreator, getCreatorByPhone, listCreators, type Creator } from '../creators'
 import type { OutboxTask } from '../outbox'
 import { ITEM_LABELS } from './checklist'
@@ -14,6 +15,7 @@ import { ensureDefaultRules } from './rules'
 import { isEndStage } from './stages'
 import { addLog } from './store'
 import { changeStage } from './transitions'
+import { STAGE } from '../stages'
 
 export const FLOW_TICK_MS = 10 * 60_000
 /** 自己发出的消息入库后等这么久再判断是不是手动发的（发件箱的发送结果可能晚一点到） */
@@ -86,10 +88,10 @@ export function handleSent(ctx: FlowContext, task: OutboxTask): void {
   if (task.creatorId === null) return
   const c = getCreator(ctx.db, task.creatorId)
   if (!c) return
-  if (task.key.startsWith('open:') && c.stage === '已建联') {
-    addLog(ctx.db, ctx.clock, { creatorId: c.id, kind: 'stage', from: '未联系', to: '已建联', reason: '开场白已发出', auto: true })
-  } else if (task.key.startsWith('recontact:') && c.stage === '暂不感兴趣') {
-    changeStage(ctx, c, '已建联', { reason: '「再次联系」已发出，按已建联的规则继续', auto: true })
+  if (task.key.startsWith('open:') && c.stage === STAGE.connected) {
+    addLog(ctx.db, ctx.clock, { creatorId: c.id, kind: 'stage', from: STAGE.uncontacted, to: STAGE.connected, reason: '开场白已发出', auto: true })
+  } else if (task.key.startsWith('recontact:') && c.stage === STAGE.notNow) {
+    changeStage(ctx, c, STAGE.connected, { reason: '「再次联系」已发出，按已建联的规则继续', auto: true })
   }
 }
 
@@ -152,3 +154,13 @@ export function createFlowEngine(opts: FlowEngineOptions): FlowEngine {
   }
 }
 
+
+/** 流程引擎订阅下层事件：新消息、号码换算、发件箱发出（要在 AI 之前订阅） */
+export function subscribeFlow(events: EventBus, engine: FlowEngine): () => void {
+  const offs = [
+    events.on('message.stored', ({ msg, capturedBy }) => engine.onStored(msg, capturedBy)),
+    events.on('phone.resolved', ({ chatId, phone }) => engine.onPhoneResolved(chatId, phone)),
+    events.on('outbox.sent', ({ task }) => engine.onSent(task))
+  ]
+  return () => offs.forEach((off) => off())
+}

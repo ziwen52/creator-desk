@@ -27,17 +27,26 @@ export {
 } from './store'
 export { EXPIRE_AFTER_MS, MAX_ATTEMPTS, NEVER_SEND_STAGES, type Notice, type SenderOptions, type TickOutcome, type TickResult } from './sender'
 export { matchSentParts, partsOf, type Part } from './parts'
-export { enqueueOpeners, type OpenerResult } from './openers'
+export type { OpenerResult } from './model'
 export {
   DEFAULT_NAME_KEY,
   DEFAULT_OUTBOX_SETTINGS,
   getOutboxSettings,
   MAX_EXPIRE_HOURS,
+  OUTBOX_SETTINGS,
   outboxSettingsProblems,
   saveOutboxSettings,
   type OutboxSettings
 } from './settings'
 export { estimateNextSend, type NextSend } from './estimate'
+export {
+  outboxSettingsSchema,
+  outboxTaskSchema,
+  SEND_MODES,
+  type OutboxStatusView,
+  type SendSettingsPatch,
+  type SendSettingsView
+} from './model'
 
 export interface Outbox extends Sender {
   /** 订阅连接事件：自己发出的消息（完成人工确认）、被封禁（急停）、连上后核对发送中的任务。 */

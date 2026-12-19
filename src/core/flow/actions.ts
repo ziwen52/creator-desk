@@ -9,6 +9,7 @@ import { changed, mustGetCreator, renderFor, type FlowContext } from './context'
 import { beforeExplain, FlowError, stamp } from './stages'
 import { addIgnored, addLog, deleteFlowDataFor, getAlert, getLogWithUndo, markUndone, removeIgnored, resolveAlert, resolveAlertsFor } from './store'
 import { cancelFlowTasks, changeStage, patchWithLog } from './transitions'
+import { STAGE } from '../stages'
 
 /** 写意向备注（一句话；AI 写或我手改）。只记录，不改阶段、不取消任务。 */
 export function setIntentNote(ctx: FlowContext, id: number, note: string | null, source: '手动' | 'AI'): Creator {
@@ -31,7 +32,7 @@ export function markScammer(ctx: FlowContext, id: number, reason: string): Creat
   if (!text) throw new FlowError('请填写原因')
   const c = mustGetCreator(ctx, id)
   addLog(ctx.db, ctx.clock, { creatorId: c.id, kind: 'scammer', from: null, to: '骗子', reason: text, auto: false })
-  return changeStage(ctx, c, '不符合要求', {
+  return changeStage(ctx, c, STAGE.unqualified, {
     reason: `标记为骗子：${text}`,
     auto: false,
     cancel: 'all',
