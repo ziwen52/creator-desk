@@ -4,13 +4,22 @@ import { listConversations, listMessages, mediaDataUri, type MessageSync } from 
 import { contract } from '../../contract'
 import type { RealConnection } from '../whatsapp/real-connection'
 import { runSelfCheck, statusView } from '../whatsapp/self-check'
-import { setWhatsAppViewBounds } from '../whatsapp/view'
+import { setWhatsAppViewBounds, viewState } from '../whatsapp/view'
+import { activeChat } from '../whatsapp/active-chat-state'
+import { z } from 'zod'
 import type { Db } from '../../core/db'
 import { handle } from './handle'
 
 export function registerConnectionIpc(deps: { db: Db; clock: Clock; connection: RealConnection; messageSync: MessageSync; mediaDir: string }): void {
   const { db, clock, connection, messageSync } = deps
   handle(contract.whatsapp.setBounds, (bounds) => setWhatsAppViewBounds(bounds))
+  handle(contract.whatsapp.activeChat, () => activeChat())
+  handle(contract.whatsapp.openChat, async (phone) => {
+    const client = viewState.client
+    if (!client || connection.status().status !== 'connected') throw new Error('WhatsApp 还没连接，打不开对话')
+    const r = z.union([z.object({ ok: z.literal(true) }), z.object({ error: z.string() })]).parse(await client.request('openChat', { phone }, 30_000))
+    if ('error' in r) throw new Error('这个号码没有注册 WhatsApp')
+  })
   handle(contract.connection.status, () => statusView(connection))
   handle(contract.connection.selfCheck, () => runSelfCheck(connection, clock.now()))
   handle(contract.messages.conversations, () => listConversations(db))

@@ -246,7 +246,13 @@ export function installPageBridge(w: BridgeHost, tag: string, req: BridgeRequire
     },
     /** 人工确认发送：在 WhatsApp 里打开这个对话（不发送）。WPP.chat.openChatBottom 不在必需列表里，缺少时报错。 */
     async openChat(p) {
-      const t = await target(String(p['phone']))
+      // 号码待解析的达人：phone 就是 LID 对话标识，直接打开
+      const raw = String(p['phone'])
+      if (/^[^@]+@(c\.us|lid)$/.test(raw)) {
+        await call('WPP.chat.openChatBottom', raw)
+        return { ok: true }
+      }
+      const t = await target(raw)
       if (!t.exists) return { error: 'NOT_REGISTERED' }
       await call('WPP.chat.openChatBottom', t.id)
       return { ok: true }

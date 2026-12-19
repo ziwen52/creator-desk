@@ -72,6 +72,10 @@ export function SelfCheckPanel(): React.JSX.Element {
             <dd className={result.mediaDownload === false ? 'error' : ''}>
               {result.mediaDownload === null ? '尚未检查' : result.mediaDownload ? '可用' : '不可用（对方发来的图片不会下载和识别）'}
             </dd>
+            <dt>当前对话</dt>
+            <dd className={result.activeChatMode === 'unavailable' ? 'error' : ''}>
+              {result.activeChatMode === null ? '尚未检查' : result.activeChatMode === 'event' ? '用切换事件监听' : result.activeChatMode === 'poll' ? '事件不可用，每秒查一次' : '不可用（助手栏不会跟着切换）'}
+            </dd>
             <dt>wa-js</dt>
             <dd>
               {result.wajs.version}，哈希{result.wajs.hashOk ? '一致' : '不一致'}，已注入：{yesNo(result.injected)}
