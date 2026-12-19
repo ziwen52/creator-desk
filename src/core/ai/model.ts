@@ -54,9 +54,18 @@ export interface AdapterResult {
   error: string | null
 }
 
+/** 看图请求：一张已缩好的 JPEG（长边不超过 1568 像素） */
+export interface VisionRequest extends AdapterRequest {
+  image: { base64: string; mimetype: 'image/jpeg' }
+}
+
 export interface ModelAdapter {
   kind: AdapterKind
   call(req: AdapterRequest): Promise<AdapterResult>
+  /** 支持看图吗（Ollama 要问模型）；没有这个方法 = 不支持 */
+  supportsVision?(): Promise<boolean>
+  /** 看图（每张图只调用一次） */
+  see?(req: VisionRequest): Promise<AdapterResult>
 }
 
 export interface AdapterConfig {

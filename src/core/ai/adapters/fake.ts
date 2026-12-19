@@ -2,7 +2,7 @@
  * 测试用适配器：按预设顺序返回固定内容，能模拟所有错误类型；记录每次调用。
  * 所有自动化测试都用它，不调用真实模型。
  */
-import type { AdapterErrorKind, AdapterRequest, AdapterResult, ModelAdapter } from '../model'
+import type { AdapterErrorKind, AdapterRequest, AdapterResult, ModelAdapter, VisionRequest } from '../model'
 
 export type FakeStep =
   | { text: string; delayMs?: number }
@@ -17,13 +17,17 @@ export interface FakeAdapter extends ModelAdapter {
   /** 放行挂起的调用 */
   release(step: Exclude<FakeStep, { hold: true }>): void
   readonly pending: number
+  /** 看图调用（see）；也会记进 calls。vision 为 false 时不支持看图 */
+  seen: VisionRequest[]
+  vision: boolean
 }
 
-export function createFakeAdapter(kind: 'fake' = 'fake', model = 'fake-model'): FakeAdapter {
+export function createFakeAdapter(kind: 'fake' = 'fake', model = 'fake-model', options: { vision?: boolean } = {}): FakeAdapter {
   const queue: FakeStep[] = []
   let last: FakeStep | null = null
   const waiting: ((s: Exclude<FakeStep, { hold: true }>) => void)[] = []
   const calls: AdapterRequest[] = []
+  const seen: VisionRequest[] = []
 
   const result = (s: Exclude<FakeStep, { hold: true }>, req: AdapterRequest): AdapterResult => {
     if ('error' in s) {
@@ -32,9 +36,16 @@ export function createFakeAdapter(kind: 'fake' = 'fake', model = 'fake-model'): 
     return { ok: true, text: s.text, durationMs: 1, tokensIn: req.system.length + req.user.length, tokensOut: s.text.length, model, errorKind: null, error: null }
   }
 
-  return {
+  const fake: FakeAdapter = {
     kind,
     calls,
+    seen,
+    vision: options.vision ?? true,
+    supportsVision: async () => fake.vision,
+    async see(req) {
+      seen.push(req)
+      return fake.call(req)
+    },
     push: (...steps) => void queue.push(...steps),
     release(step) {
       const w = waiting.shift()
@@ -53,4 +64,5 @@ export function createFakeAdapter(kind: 'fake' = 'fake', model = 'fake-model'): 
       return result(step, req)
     }
   }
+  return fake
 }

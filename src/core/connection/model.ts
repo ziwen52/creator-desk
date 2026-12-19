@@ -51,6 +51,11 @@ export interface SendResult {
   at: number
 }
 
+/** 下载一条媒体消息的结果。too_large：超过上限没下载；unavailable：当前 wa-js 没有下载函数或媒体已过期 */
+export type MediaDownload =
+  | { ok: true; bytes: Uint8Array; mimetype: string }
+  | { ok: false; reason: 'too_large' | 'unavailable' | 'failed'; message: string; size?: number }
+
 export type NumberCheck = 'registered' | 'not_registered'
 
 export type Unsubscribe = () => void
@@ -69,6 +74,8 @@ export interface Connection {
   checkNumber(phone: string): Promise<NumberCheck>
   /** 把 LID 等对话标识换算成手机号；换算不出返回 null */
   resolvePhone(chatId: string): Promise<string | null>
+  /** 下载媒体消息（超过 maxBytes 不下载）；连接不可用时抛 ConnectionError */
+  downloadMedia(messageId: string, maxBytes: number): Promise<MediaDownload>
   onIncoming(cb: (msg: WaMessage) => void): Unsubscribe
   /** 自己发出的消息，包括在手机或网页上手动发的 */
   onOutgoing(cb: (msg: WaMessage) => void): Unsubscribe

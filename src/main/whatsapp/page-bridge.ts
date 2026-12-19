@@ -10,6 +10,7 @@
  * - WPP.on('conn.stream_mode_changed' / 'conn.stream_info_changed' / 'conn.authenticated' / 'conn.logout' / 'conn.require_auth')
  * - WPP.conn.getStreamData() 返回 { mode, info }
  * - WPP.chat.sendTextMessage / sendFileMessage 默认 linkPreview、markIsRead 为 true，这里显式关掉
+ * - WPP.chat.downloadMedia(id) 返回 Blob（4.8.6 已核对）；WPP.chat.getMessageById 用来先看大小。不在必需列表里：缺少时只是不下载图片
  */
 
 export interface BridgeRequirements {
@@ -47,6 +48,7 @@ export interface BridgeHost {
   setInterval(cb: () => void, ms: number): unknown
   clearInterval(id: unknown): void
   atob(data: string): string
+  btoa(data: string): string
   Blob: new (parts: Uint8Array[], options: { type: string }) => unknown
   document: { title: string }
 }
@@ -203,6 +205,7 @@ export function installPageBridge(w: BridgeHost, tag: string, req: BridgeRequire
         events: eventStats,
         chatFunctions: fnNames(wpp().chat),
         contactFunctions: fnNames(wpp().contact),
+        mediaDownload: Boolean(fnAt('WPP.chat.downloadMedia')),
         title: w.document.title
       }
     },
@@ -247,6 +250,26 @@ export function installPageBridge(w: BridgeHost, tag: string, req: BridgeRequire
       if (!t.exists) return { error: 'NOT_REGISTERED' }
       await call('WPP.chat.openChatBottom', t.id)
       return { ok: true }
+    },
+    /** 下载对方发来的图片：先看大小，超过 maxBytes 不下载；返回 base64 */
+    async downloadMedia(p) {
+      const id = String(p['id'])
+      const max = Number(p['maxBytes'])
+      if (!fnAt('WPP.chat.downloadMedia')) return { error: 'unavailable', message: '当前 wa-js 没有下载函数' }
+      try {
+        const m = await call<{ size?: unknown; mediaData?: { size?: unknown } } | null>('WPP.chat.getMessageById', id)
+        const size = Number(m?.size ?? m?.mediaData?.size ?? 0)
+        if (size > max) return { error: 'too_large', size }
+      } catch {
+        // 拿不到大小：下载后再看
+      }
+      const blob = await call<{ size: number; type: string; arrayBuffer(): Promise<ArrayBuffer> } | null>('WPP.chat.downloadMedia', id)
+      if (!blob) return { error: 'failed', message: '没有拿到图片' }
+      if (blob.size > max) return { error: 'too_large', size: blob.size }
+      const buf = new Uint8Array(await blob.arrayBuffer())
+      let bin = ''
+      for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, Array.from(buf.subarray(i, i + 0x8000)))
+      return { base64: w.btoa(bin), mimetype: blob.type || 'application/octet-stream' }
     },
     async getMessages(p) {
       const phone = String(p['phone'])

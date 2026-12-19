@@ -23,7 +23,7 @@ export function startMessaging(
   clock: Clock,
   getWindow: () => BrowserWindow | null,
   /** 新消息入库后、LID 换算出手机号后（交给流程引擎） */
-  hooks: Pick<MessageSyncOptions, 'onStored' | 'onPhoneResolved'> = {}
+  hooks: Pick<MessageSyncOptions, 'onStored' | 'onPhoneResolved' | 'media'> = {}
 ): Messaging {
   const push = pushTo(() => getWindow()?.webContents ?? null)
   const log = (msg: string, err?: unknown): void => {

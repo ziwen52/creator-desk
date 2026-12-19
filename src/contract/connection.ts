@@ -46,6 +46,8 @@ export interface ConnectionSelfCheck {
   events: EventStat[]
   chatFunctions: string[]
   contactFunctions: string[]
+  /** 能不能下载对方发来的图片（WPP.chat.downloadMedia 在不在；null = 尚未检查） */
+  mediaDownload: boolean | null
   probeError: string | null
 }
 

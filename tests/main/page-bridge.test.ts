@@ -31,7 +31,10 @@ function makeHost(overrides: { lidPhone?: string | null; omit?: string[] } = {})
       getMessages: rec('getMessages', async () => [
         { id: { _serialized: 'm1', fromMe: false, remote: LID }, t: 100, type: 'chat', body: '你好' },
         { id: { _serialized: 'm2', fromMe: true, remote: LID }, t: 200, type: 'image', body: 'base64…', caption: '图', filename: 'a.jpg' }
-      ])
+      ]),
+      // 图片：small 3 字节；big 声明 11MB（不该下载）
+      getMessageById: rec('getMessageById', async (id: unknown) => ({ size: id === 'big' ? 11 * 1024 * 1024 : 3 })),
+      downloadMedia: rec('downloadMedia', async () => ({ size: 3, type: 'image/png', arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer }))
     },
     contact: {
       queryExists: rec('queryExists', async (id: unknown) => (String(id).startsWith(PHONE) ? { wid: { _serialized: `${PHONE}@c.us` } } : null)),
@@ -57,6 +60,7 @@ function makeHost(overrides: { lidPhone?: string | null; omit?: string[] } = {})
     setInterval: (cb) => ((tick = cb), 1),
     clearInterval: () => {},
     atob: (s) => Buffer.from(s, 'base64').toString('binary'),
+    btoa: (s) => Buffer.from(s, 'binary').toString('base64'),
     Blob: class {
       constructor(readonly parts: Uint8Array[], readonly options: { type: string }) {}
     } as unknown as BridgeHost['Blob'],
@@ -168,6 +172,19 @@ describe('页面桥', () => {
       ['m1', PHONE, 'in', '你好', null],
       ['m2', PHONE, 'out', '图', 'a.jpg']
     ])
+  })
+
+  it('下载图片：返回 base64；先看大小，超过上限不下载；没有下载函数时报不可用', async () => {
+    const h = makeHost()
+    const ok = (await h.request('downloadMedia', { id: 'small', maxBytes: 10 * 1024 * 1024 }))['result']
+    expect(ok).toEqual({ base64: Buffer.from([1, 2, 3]).toString('base64'), mimetype: 'image/png' })
+    const big = (await h.request('downloadMedia', { id: 'big', maxBytes: 10 * 1024 * 1024 }))['result']
+    expect(big).toEqual({ error: 'too_large', size: 11 * 1024 * 1024 })
+    expect(h.calls.filter((c) => c.fn === 'downloadMedia')).toHaveLength(1)
+    expect(((await h.request('status'))['result'] as { mediaDownload: boolean }).mediaDownload).toBe(true)
+    const none = makeHost({ omit: ['WPP.chat.downloadMedia'] })
+    expect((await none.request('downloadMedia', { id: 'small', maxBytes: 100 }))['result']).toMatchObject({ error: 'unavailable' })
+    expect(((await none.request('status'))['result'] as { mediaDownload: boolean }).mediaDownload).toBe(false)
   })
 
   it('只处理带固定标识、来自本页面的请求', async () => {

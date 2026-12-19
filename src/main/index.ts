@@ -62,9 +62,12 @@ function start(): void {
   const ai = startAiRunner({ ctx: flowRunner.ctx, clock: systemClock })
   aiRunner = ai
   subscribeAi(events, ai.service)
+  // 对方发来的图片（跟 AI 记录保留天数一致，到期清理）
+  const mediaDir = join(dataDir(), 'media')
   messaging = startMessaging(db, systemClock, () => mainWindow, {
     onStored: (msg, capturedBy) => events.emit('message.stored', { msg, capturedBy }),
-    onPhoneResolved: (chatId, phone) => events.emit('phone.resolved', { chatId, phone })
+    onPhoneResolved: (chatId, phone) => events.emit('phone.resolved', { chatId, phone }),
+    media: { dir: mediaDir, onReady: (msg) => events.emit('media.ready', { msg }) }
   })
 
   const imagesDir = join(dataDir(), 'images')
