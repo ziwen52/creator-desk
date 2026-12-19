@@ -6,9 +6,9 @@ import { STAGES } from '../stages'
 export const AI_TRIGGERS = ['reply', 'followup', 'stage_notice', 'recontact'] as const
 export type AiTrigger = (typeof AI_TRIGGERS)[number]
 export const AI_TRIGGER_LABELS: Record<AiTrigger, string> = { reply: '回复', followup: '跟进', stage_notice: '阶段通知', recontact: '再次联系' }
-/** ai_runs 里的触发类型：四种回复触发 + 看图（看图不参与档位和采纳统计） */
-export type RunTrigger = AiTrigger | 'vision'
-export const RUN_TRIGGER_LABELS: Record<RunTrigger, string> = { ...AI_TRIGGER_LABELS, vision: '看图' }
+/** ai_runs 里的触发类型：四种回复触发 + 我的临时指令 + 看图（指令、看图不参与档位和采纳统计） */
+export type RunTrigger = AiTrigger | 'instruction' | 'vision'
+export const RUN_TRIGGER_LABELS: Record<RunTrigger, string> = { ...AI_TRIGGER_LABELS, instruction: '指令', vision: '看图' }
 /** 看图用哪个适配器：auto = 主用支持就用主用，否则用备用 */
 export const VISION_ADAPTERS = ['auto', 'primary', 'backup'] as const
 export type VisionAdapterChoice = (typeof VISION_ADAPTERS)[number]
@@ -252,6 +252,10 @@ export interface AiRunView {
   /** AI 写的「需要你处理」原因 */
   needsHumanReason: string | null
   error: string | null
+  /** 「让 AI 写」时我写的指令 */
+  instruction: string | null
+  /** 草稿要一起发的产品图片素材编号 */
+  productImageId: number | null
   draftText: string | null
   finalText: string | null
   editRatio: number | null
@@ -305,6 +309,23 @@ export const aiSettingsPatchSchema = z
   })
   .partial()
   .strict()
+
+/** 「让 AI 写」：我的一句临时指令。sendNow = 生成后直接发送（只对这一次有效）；confirmedEnd = 明确拒绝的达人，我已确认要发 */
+export const instructInputSchema = z
+  .object({
+    creatorId: z.number().int().positive(),
+    instruction: z.string().trim().min(1).max(1000),
+    sendNow: z.boolean(),
+    confirmedEnd: z.boolean().optional()
+  })
+  .strict()
+export type InstructInput = z.infer<typeof instructInputSchema>
+
+/** 「让 AI 写」的结果：draft = 放进草稿（含命中拦截没直接发的原因）；queued = 已进发件箱；needConfirm = 要我先确认（明确拒绝的达人） */
+export type InstructResult = { kind: 'draft'; runId: number; reasons: string[] } | { kind: 'queued'; runId: number } | { kind: 'needConfirm'; message: string }
+
+/** 常用指令（设置里可编辑删除） */
+export const quickInstructionsSchema = z.array(z.string().trim().min(1).max(200)).max(30)
 
 /** 预览提示词 / 试一试的入参 */
 export const aiPreviewInputSchema = z.object({ creatorId: z.number().int().positive(), trigger: z.enum(AI_TRIGGERS), rules: z.string().max(20_000).nullable().optional() }).strict()

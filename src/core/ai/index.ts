@@ -29,6 +29,7 @@ export { adoption, ADOPTION_MIN, ADOPTION_SAMPLES, applyDraftOnly, discardDraft,
 export { intercept, REPEAT_SIMILARITY, type InterceptInput } from './intercept'
 export type { Suggestion, SuggestionKind, SuggestionStatus } from './model'
 export { suggestionsFrom } from './suggestions'
+export { instruct, instructBlock, InstructError, regenerate } from './instruct'
 export { previewPrompt, tryRules, type PreviewInput, type TryResult } from './preview'
 export { executeJob, isEngaged, skipReason, type Current, type JobInput, type RunEnd } from './runner'
 export { aiOutputSchema, OUTPUT_FORMAT_DOC, parseAiOutput, type AiOutput } from './schema'
@@ -41,6 +42,10 @@ export {
   DEFAULT_AI_SETTINGS,
   DEFAULT_BASELINE,
   getAiSettings,
+  getQuickInstructions,
+  DEFAULT_QUICK_INSTRUCTIONS,
+  QUICK_INSTRUCTIONS_SETTING,
+  saveQuickInstructions,
   NEVER_AI_STAGES,
   saveAiSettings,
   stageAllowed,
@@ -66,6 +71,10 @@ export {
   type AdapterRequest,
   type AdapterResult,
   type AiTrigger,
+  type InstructInput,
+  type InstructResult,
+  instructInputSchema,
+  quickInstructionsSchema,
   type RunTrigger,
   type VisionAdapterChoice,
   type ModelAdapter,

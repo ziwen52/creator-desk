@@ -41,8 +41,9 @@ export function sendDraft(ctx: FlowContext, id: number, text: string, selected: 
   // 跟进 / 再次联系用原来的任务编号（流程据此判断这一轮已处理）；其余（和编号被占用时）用「手动」编号
   const keep = (r.trigger === 'followup' || r.trigger === 'recontact') && r.taskKey && !getTaskByKey(ctx.db, r.taskKey)
   const key = keep ? r.taskKey! : `manual:ai:${r.id}`
-  // approved：我确认过的，人工参与期间照常发
-  enqueue(ctx.db, ctx.clock, { key, creatorId: c.id, phone: c.phone, scheduledAt: now, body, source: 'AI', meta: { aiRunId: r.id, approved: true } })
+  // approved：我确认过的，人工参与期间照常发；confirmedEnd：指令消息，我确认过要发给明确拒绝的达人
+  const confirmedEnd = r.trigger === 'instruction' && r.info?.confirmedEnd === true
+  enqueue(ctx.db, ctx.clock, { key, creatorId: c.id, phone: c.phone, scheduledAt: now, body, source: 'AI', meta: { aiRunId: r.id, approved: true, ...(confirmedEnd ? { confirmedEnd: true } : {}) } })
   const ratio = editRatio(r.draftText ?? '', body)
   const outcome = ratio === 0 ? 'sent' : 'edited'
   const suggestions = markSuggestions(r.suggestions, 'queued', '等这条消息发出后应用', selected)

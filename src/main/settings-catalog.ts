@@ -3,7 +3,7 @@
  * v0.6.2 的设置页按它生成；新增一个模块的设置，在这里加一行。
  * 不在这里的 settings 键是运行状态（safety.state、templates.nextCode、flow.rulesSeeded），不给人改。
  */
-import { AI_SETTINGS } from '../core/ai'
+import { AI_SETTINGS, QUICK_INSTRUCTIONS_SETTING } from '../core/ai'
 import { DEFAULT_COUNTRY_SETTING } from '../core/creators'
 import type { SettingDefinition } from '../core/db'
 import { FLOW_SETTINGS } from '../core/flow'
@@ -17,6 +17,7 @@ export const SETTINGS_CATALOG: readonly SettingDefinition[] = [
   OUTBOX_SETTINGS,
   FLOW_SETTINGS,
   AI_SETTINGS,
+  QUICK_INSTRUCTIONS_SETTING,
   LINK_WHITELIST_SETTING,
   DEFAULT_COUNTRY_SETTING,
   UPDATES_ENABLED_SETTING

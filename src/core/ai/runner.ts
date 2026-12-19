@@ -36,6 +36,8 @@ export interface JobInput {
   notices: { key: string; event: string; detail: string }[]
   /** 只记录：影子档 */
   forceShadow?: boolean
+  /** 最多到草稿（我点了「重新生成」） */
+  maxDraft?: boolean
 }
 
 export type RunEnd = { kind: 'done'; run: AiRun | null } | { kind: 'superseded'; refs: string[] }
@@ -74,7 +76,7 @@ function tierOf(s: AiSettings, j: JobInput, c: Creator, now: number): Tier {
   if (j.forceShadow) return 'shadow'
   let t = tierFor(s, primaryOf(j), c.stage)
   if (j.notices.length) t = stricterTier(t, tierFor(s, 'stage_notice', c.stage))
-  if (isEngaged(c, now)) t = stricterTier(t, 'draft')
+  if (isEngaged(c, now) || j.maxDraft) t = stricterTier(t, 'draft')
   return t
 }
 
@@ -82,7 +84,7 @@ function taskKeyOf(j: JobInput, runId: number): string {
   return j.followup?.key ?? j.notices[0]?.key ?? `ai:${runId}`
 }
 
-async function callModel(deps: RunnerDeps, s: AiSettings, system: string, user: string, trigger: AiTrigger) {
+export async function callModel(deps: RunnerDeps, s: AiSettings, system: string, user: string, trigger: AiTrigger) {
   const timeoutMs = s.timeoutSec * 1000
   let res = await deps.router.call({ system, user, timeoutMs })
   if (!res.ok) return { res, output: null as AiOutput | null, raw: res.text, error: res.error ?? '调用失败' }

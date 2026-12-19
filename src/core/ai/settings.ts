@@ -4,8 +4,8 @@
  */
 import type { Clock } from '../clock'
 import { LEGACY_STAGE_NAMES, STAGES, stageIs, stagesWhere } from '../stages'
-import { defineSettings, readSettings, saveSettings, type Db, type SettingChange } from '../db'
-import { type AdapterConfig, type AiSettings, aiSettingsSchema, type AiTrigger, type Tier, TIERS, type VisionAdapterChoice } from './model'
+import { defineSetting, defineSettings, readSettings, readValue, saveSettings, writeValue, type Db, type SettingChange } from '../db'
+import { type AdapterConfig, type AiSettings, aiSettingsSchema, quickInstructionsSchema, type AiTrigger, type Tier, TIERS, type VisionAdapterChoice } from './model'
 
 export const VISION_ADAPTER_LABELS: Record<VisionAdapterChoice, string> = { auto: '自动（主用支持就用主用，否则用备用）', primary: '主用', backup: '备用' }
 
@@ -176,3 +176,29 @@ export function rulesFor(s: AiSettings, coopType: string | null): string {
   return own || s.rules.default
 }
 
+
+/** 「让 AI 写」的常用指令：先内置 4 条示例，设置里可编辑删除 */
+export const DEFAULT_QUICK_INSTRUCTIONS: readonly string[] = [
+  '问问对方视频大概什么时候能发',
+  '提醒对方填一下报名表',
+  '感谢对方，告诉对方我们会尽快处理',
+  '礼貌地跟进一下，问问还有没有兴趣合作'
+]
+
+export const QUICK_INSTRUCTIONS_SETTING = defineSetting<string[]>({
+  key: 'ai.quickInstructions',
+  page: 'ai',
+  label: '常用指令',
+  description: 'WhatsApp 页助手栏「让 AI 写」里一键选用的指令',
+  schema: quickInstructionsSchema,
+  defaultValue: [...DEFAULT_QUICK_INSTRUCTIONS]
+})
+
+export function getQuickInstructions(db: Db): string[] {
+  return readValue(db, QUICK_INSTRUCTIONS_SETTING)
+}
+
+export function saveQuickInstructions(db: Db, clock: Clock, list: string[]): string[] {
+  const clean = [...new Set(list.map((x) => x.trim()).filter(Boolean))]
+  return writeValue(db, clock, QUICK_INSTRUCTIONS_SETTING, clean)
+}
