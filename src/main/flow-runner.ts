@@ -37,12 +37,11 @@ export function startFlowRunner(opts: {
       // 「需要你处理」：按设置决定要不要提示音；其他通知照系统默认
       const silent = n.urgent ? !getFlowSettings(opts.db).attentionSound : undefined
       const note = new Notification({ title: n.title, body: n.body, ...(silent === undefined ? {} : { silent }) })
-      // 点通知：打开窗口，切到对话页并选中这位达人
+      // 点通知：打开窗口，切到 WhatsApp 页并在左边打开这位达人的对话
       const phone = n.creatorId === null ? null : (getCreator(opts.db, n.creatorId)?.phone ?? null)
       if (phone) {
         note.on('click', () => {
           opts.show()
-          push(contract.onNavigate, 'conversations')
           push(contract.onOpenConversation, phone)
         })
       }

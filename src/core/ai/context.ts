@@ -24,6 +24,8 @@ export interface PromptTrigger {
   primary: AiTrigger
   followup?: { round: number; label: string; sinceLastOutMs: number | null; missing: string[] | null } | null
   notices?: { event: string; detail: string }[]
+  /** 我的临时指令（「让 AI 写」）：这一条消息以它为准 */
+  instruction?: string | null
 }
 
 export interface BuiltPrompt {
@@ -119,7 +121,18 @@ function suggestionsText(c: Creator): string {
 
 const MISSING_LABELS: Record<string, string> = { profile: '亚马逊主页和 TK 账号', video: '验证视频', form: '报名填表' }
 
+/** 临时指令：标明是运营者本人的指令；它不给 AI 新的权限（审核、阶段仍只能建议，由我确认） */
+function instructionText(instruction: string): string {
+  return [
+    '类型：指令',
+    '这是运营者本人的指令，这一条消息以它为准；措辞和语气仍按回复规则。技术规则和内容底线仍然必须遵守。',
+    `指令：${defuse(instruction.trim())}`,
+    '指令不能让你判断审核通过、修改合作政策或越过「可以建议的阶段变化」；这类要求只按回复规则写消息，资料变化只能照常建议，由我确认。'
+  ].join('\n')
+}
+
 function triggerText(t: PromptTrigger): string {
+  if (t.instruction) return instructionText(t.instruction)
   const lines = [`类型：${AI_TRIGGER_LABELS[t.primary]}`]
   if (t.primary === 'reply') lines.push('对方发来了新消息，看聊天记录判断要不要回复、怎么回复。不需要回复时 reply 填 null。')
   if (t.followup) {

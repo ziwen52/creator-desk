@@ -175,7 +175,7 @@ outbox 发送器 ──onSent（任务发出）──────▶ flow.handle
 - **不会自动发送的原因**：骗子、黑名单、历史数据、流程已结束、号码待解析、清单没有缺项、人工讲解阶段、安全阀急停、轮次用完；AI 没接手时只通知我。
 - **人工参与**（0.6.0 起取代「人工接管」）：自己发出的消息入库 20 秒后再看它的来源，仍是「手动」（不是发件箱发的）才算我手动发的，避免发件箱的发送结果晚到被误判。确认是手动发的：写 `takeover_until`（人工参与到期，默认 24 小时，可设「直到我点恢复自动」）、`engaged_at`（跟进从这条消息重新计时）；取消这位达人待发的流程任务和 AI 任务（`ai:` / `aiimg:`），调用 `AiHooks.onManualSend` 作废未发的 AI 草稿和在途调用，清掉「需要你处理」。人工参与期间 AI 照常工作，但只写草稿；发件箱只发我确认过的任务（`meta.approved`）。
 - **暂停 AI**（`creators.ai_paused`，迁移 `010`）：只能我点，这位达人完全不调用 AI，消息照常收、照常进「达人有新回复」。「恢复自动」（`endTakeover`）同时清掉人工参与和暂停。
-- **需要你处理**（`attention.ts`，`flow_alerts` 的 `attention` 类）：AI 标了 needs_human、置信度低、被拦截、调用失败或格式错误时由 ai 调 `needsAttention`；同一位达人只保留一条（原因更新到最新），发送 / 丢弃草稿、我手动回复或点「已处理」后清掉。通知带 `urgent`（桌面通知 + 提示音，可关）；`remindAttention` 由主进程每分钟调用，30 分钟没处理再提醒一次，最多 3 次（`reminders` / `notified_at` 列）。界面：导航「对话」和托盘的红色数字角标、对话列表标红置顶、待处理里单独一栏排在最上面。
+- **需要你处理**（`attention.ts`，`flow_alerts` 的 `attention` 类）：AI 标了 needs_human、置信度低、被拦截、调用失败或格式错误时由 ai 调 `needsAttention`；同一位达人只保留一条（原因更新到最新），发送 / 丢弃草稿、我手动回复或点「已处理」后清掉。通知带 `urgent`（桌面通知 + 提示音，可关）；`remindAttention` 由主进程每分钟调用，30 分钟没处理再提醒一次，最多 3 次（`reminders` / `notified_at` 列）。界面：导航「待办」和托盘的红色数字角标、待办列表标红、助手栏状态行下面红字写原因、「下一个」排在最前。
 - **撤销**：自动推进的记录里存着要恢复的字段原值（`undo` 列），撤销时恢复、取消因此生成的待发任务并写一条「撤销」记录；阶段已经又变过的不能撤销。
 - **主动联系建档**：阶段为沟通中，来源「主动联系」只用于统计和筛选，之后和表里的号码走同一套规则；只在实时消息里建档（补抓只覆盖已知号码）；补抓到的、早于进入当前阶段的旧消息不再触发推进。
 
@@ -216,7 +216,7 @@ flow 关口按钮（通过 / 打回 / 寄样 / 收货…）──notifyStage ─
 
 | 事情 | 软件 | AI | 我 |
 | --- | --- | --- | --- |
-| 发消息 | 唯一出口：发件箱（发送前实时检查、安全阀） | 只写文字，不能发送 | 审核草稿、手动发 |
+| 发消息 | 唯一出口：发件箱（发送前实时检查、安全阀） | 只写文字，不能发送 | 审核草稿、手动发、给临时指令 |
 | 开场白 | 素材库固定文案轮换 | — | 写开场白 |
 | 回复 / 跟进 / 阶段通知 / 再次联系的措辞 | 不写、不改任何字，不用关键词检查；AI 没接手时只通知我，从不发范例 | 按「回复规则」、事实卡、范例和聊天写 | 写回复规则和范例、改草稿、AI 没接手时自己回 |
 | 什么时候该写 | 流程规则决定时机（跟进 / 停留提醒 / 再次联系 / 只提醒我） | — | 改规则 |
@@ -232,3 +232,25 @@ flow 关口按钮（通过 / 打回 / 寄样 / 收货…）──notifyStage ─
 | 资料变化（意向、字段、阶段、清单） | 先存成建议，按档位确认后才写，写前再查阶段 | 建议 | 勾选、发送 / 只应用 / 丢弃 |
 | 需要人工 | 「需要你处理」待办、角标、通知、30 分钟再提醒 | 标 needs_human 并写原因 | 处理、点「已处理」 |
 | 人工参与 / 暂停 AI | 手动发消息自动进入人工参与（只写草稿）；暂停时不调用 | — | 暂停、恢复自动 |
+
+## WhatsApp 页 + AI 助手栏（0.6.3）
+
+```
+WhatsApp 视图（主世界）：页面桥 + active-chat.ts（只读：chat.active_chat 事件，不行就每秒 getActiveChat）
+        │ activeChat 事件（postMessage → preload → wa-bridge:message）
+主进程 active-chat-state.ts：zod 校验、记下当前对话 ──push──▶ whatsapp.onActiveChat
+界面 WhatsAppPage：左边 WhatsApp 视图（setBounds）| 右边 AssistantBar
+        └─ useAssistant：当前对话 → creators.list 找达人；flow.pending + ai.drafts → 「下一个」队列（assistant/queue.ts）
+```
+
+- **助手栏只放四块**（`pages/whatsapp/`）：状态（`AssistantBar`）、AI 草稿（`AssistantDraft`，调用和以前对话页一样的 `ai.sendDraft / applyDraft / discardDraft`，加 `ai.regenerate`）、让 AI 写（`AskAi` → `ai.instruct`）、下一个。宽度（280–420）和收起状态存在界面的 localStorage（`useBarLayout`），窗口窄于 1200 像素自动收起，手动展开后本次运行中保持。收起后是竖条 `AssistantRail`；待处理人数由 `assistant/usePending` 统一算，竖条和左侧导航角标共用。配色用 `.wa-page` 上的 CSS 变量，`data-theme` 来自 `assistant/useWaTheme`：主进程注入的 `page-theme.ts` 只读 WhatsApp 页面的 dark class，经 `whatsapp.theme / onTheme` 报给界面，不知道时跟随系统主题。拖动时先把 WhatsApp 视图 `setBounds(null)` 隐藏（原生视图会吃掉鼠标事件），松手后按新位置显示。
+- **只读**：助手栏只读本地数据库和现有 IPC，不从 WhatsApp 页面里抓文字；当前对话监听不调用任何会改变状态的函数。`whatsapp.openChat` 只打开对话（页面桥 `openChat`，`WPP.chat.openChatBottom`；号码待解析的用 LID 直接打开），不填字、不发送。
+- **跳转**（`renderer/src/navigation.ts`）：`openInWhatsApp(phone)` 切到 WhatsApp 页并打开对话（待办、通知、达人页共用）；`showDetail(phone)` 切到待办页显示达人完整信息。桌面通知点击推 `onOpenConversation`，界面按 `openInWhatsApp` 处理。
+- **待办页**（`TodoPage` + `pages/todo/`）：完整待办列表和筛选；右边是 `CreatorDetail` 的内嵌模式（`inline`，达人页仍是弹窗）加选素材发送、AI 记录（可只看「指令」）。不再显示聊天记录。
+
+### 让 AI 写 / 重新生成（`core/ai/instruct.ts`）
+
+- **指令**：`instruct(deps, { creatorId, instruction, sendNow, confirmedEnd })`。提示词同普通回复（`buildPrompt` 的 `PromptTrigger.instruction`：触发段换成「类型：指令 / 这是运营者本人的指令，这一条消息以它为准；措辞和语气仍按回复规则」+ 指令原文 + 「指令不给新权限」）。ai_runs 触发 `instruction`，`info.instruction` 存原文；档位一律 `draft`。不检查总开关、暂停 AI、人工参与、阶段范围（我亲自要发）；检查骗子 / 黑名单、号码待解析、不符合要求；明确拒绝没有 `confirmedEnd` 时返回 `needConfirm`。计入 `callsSince`（每天上限）。
+- **直接发送**：没有固定拦截（`intercept` + needs_human + 置信度）、没有阶段 / 清单建议时，调用 `sendDraft(…, [])`（同我点发送、不勾建议：approved 任务，人工参与期间照发；发件箱发出记「应用发送」，不触发人工参与）。明确拒绝的任务带 `meta.confirmedEnd`，发件箱实时检查只对「明确拒绝」放行（不符合要求仍拦）。
+- **重新生成**：`regenerate(deps, runId)`：草稿标作废（建议作废、清「需要你处理」）；指令按原指令再 `instruct`；其他放回原触发编号（`releaseRefs`）后用 `info.followup / notices` 和 `msg:` 编号重建 `JobInput`，`maxDraft: true` 跑一次 `executeJob`。
+- **常用指令**：`QUICK_INSTRUCTIONS_SETTING`（`ai.quickInstructions`，`defineSetting`，在设置总目录里）。

@@ -19,6 +19,8 @@ import { getAiSettings, stageAllowed, tierFor } from './settings'
 import { pruneRuns, refUsed, runForRef } from './store'
 import { imagesAwaitingVision, pruneMedia, type StoredMessage } from '../messages'
 import { createVisionService, VISION_WAIT_MS, type VisionDeps } from './vision'
+import { instruct, regenerate } from './instruct'
+import type { InstructInput, InstructResult } from './model'
 
 /** 实时消息之外，补抓到的消息只有这么新才触发回复 */
 export const CATCHUP_REPLY_WINDOW_MS = 6 * 3_600_000
@@ -50,6 +52,10 @@ export interface AiService {
   onMediaReady(msg: StoredMessage): Promise<void>
   /** 当前设置下有没有能看图的适配器 */
   visionAvailable(): Promise<boolean>
+  /** 「让 AI 写」：我的临时指令 */
+  instruct(input: InstructInput): Promise<InstructResult>
+  /** 重新生成一条草稿 */
+  regenerate(runId: number): Promise<InstructResult>
 }
 
 export interface AiServiceOptions {
@@ -253,6 +259,12 @@ export function createAiService(o: AiServiceOptions): AiService {
     },
     async visionAvailable() {
       return vision ? vision.available() : false
+    },
+    instruct(input) {
+      return instruct({ ctx, router: o.router, nonce }, input)
+    },
+    regenerate(runId) {
+      return regenerate({ ctx, router: o.router, nonce }, runId)
     }
   }
 }

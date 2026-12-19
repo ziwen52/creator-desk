@@ -3,7 +3,7 @@ import type { CreatorView, FlowAction, TemplateView } from '../../../../preload/
 import { PURPOSE_LABELS } from '../templates/TemplateEditor'
 import { stageIs } from '../../../../core/stages'
 
-/** 对话页「选素材发送」：我从素材库手动选一条（开场白、产品图片或范例），走发件箱；阶段不变。 */
+/** 待办页「选素材发送」：我从素材库手动选一条（开场白、产品图片或范例），走发件箱；阶段不变。 */
 export function TemplateSendButton(props: { creator: CreatorView; run: (a: FlowAction, confirmText?: string) => void; busy: boolean }): React.JSX.Element | null {
   const [list, setList] = useState<TemplateView[]>([])
   const [pick, setPick] = useState<number | ''>('')

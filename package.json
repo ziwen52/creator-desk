@@ -1,7 +1,7 @@
 {
   "name": "creator-desk",
   "productName": "Creator Desk",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "Desktop workspace for managing creator sampling collaborations over WhatsApp.",
   "private": true,
   "main": "./out/main/index.js",

@@ -4,6 +4,9 @@ import {
   AI_TRIGGERS,
   aiPreviewInputSchema,
   aiSettingsPatchSchema,
+  instructInputSchema,
+  quickInstructionsSchema,
+  type InstructResult,
   keySlotSchema,
   uiAdapterSchema,
   type AiAdoptionView,
@@ -40,6 +43,12 @@ export const aiContract = {
     applyDraft: call(z.tuple([positiveId, selectedSchema]), returns<{ actions: string[] }>()),
     /** 丢弃：不改任何资料 */
     discardDraft: call(z.tuple([positiveId]), returns<void>()),
+    /** 让 AI 写：我的临时指令（结果先变草稿；勾了直接发送且没被拦才进发件箱） */
+    instruct: call(z.tuple([instructInputSchema]), returns<InstructResult>()),
+    /** 重新生成：作废这条草稿，按原来的触发（含原指令）重新调用 */
+    regenerate: call(z.tuple([positiveId]), returns<InstructResult>()),
+    quickInstructions: call(z.tuple([]), returns<string[]>()),
+    saveQuickInstructions: call(z.tuple([quickInstructionsSchema]), returns<string[]>()),
     adoption: call(z.tuple([z.enum(AI_TRIGGERS).nullable(), z.string().max(40).nullable()]), returns<AiAdoptionView>())
   }
 }

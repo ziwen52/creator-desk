@@ -12,6 +12,8 @@ import {
   DEFAULT_BASELINE,
   discardDraft,
   getAiSettings,
+  getQuickInstructions,
+  saveQuickInstructions,
   getRun,
   listRuns,
   openDrafts,
@@ -70,6 +72,8 @@ function runView(db: Db, r: AiRun): AiRunView {
     suggestions: r.suggestions,
     needsHumanReason: str(p.needs_human_reason),
     error: r.error,
+    instruction: str(r.info?.instruction),
+    productImageId: typeof r.info?.productImage === 'number' ? r.info.productImage : null,
     draftText: r.draftText,
     finalText: r.finalText,
     editRatio: r.editRatio,
@@ -146,5 +150,9 @@ export function registerAiIpc(deps: AiIpcDeps): void {
   handle(contract.ai.sendDraft, (id, text, selected?) => sendDraft(ctx, id, text, selected === undefined ? null : selected))
   handle(contract.ai.applyDraft, (id, selected) => applyDraftOnly(ctx, id, selected))
   handle(contract.ai.discardDraft, (id) => discardDraft(ctx, id))
+  handle(contract.ai.instruct, (input) => ai.service.instruct(input))
+  handle(contract.ai.regenerate, (id) => ai.service.regenerate(id))
+  handle(contract.ai.quickInstructions, () => getQuickInstructions(db))
+  handle(contract.ai.saveQuickInstructions, (list) => saveQuickInstructions(db, clock, list))
   handle(contract.ai.adoption, (trigger, stage): AiAdoptionView => adoption(ctx, trigger, stage))
 }

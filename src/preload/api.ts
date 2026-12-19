@@ -46,7 +46,7 @@ import type {
 import type { LinkEntry } from '../core/templates/model'
 
 export type CreatorDeskApi = ApiOf<Contract>
-export type { AppInfo, ConnectionSelfCheck, EventStat, UpdateStateView, ViewBounds } from '../contract'
+export type { ActiveChatView, AppInfo, ConnectionSelfCheck, EventStat, UpdateStateView, ViewBounds } from '../contract'
 
 export type ConnectionStatusName = ConnectionStatus
 export type { ConnectionStatusView }

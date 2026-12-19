@@ -7,6 +7,7 @@ import { EnrollDialog } from './creators/EnrollDialog'
 import { phoneText } from './creators/flow-ui'
 import { ImportDialog } from './creators/ImportDialog'
 import { OpenerDialog } from './creators/OpenerDialog'
+import { openInWhatsApp } from '../navigation'
 
 type Dialog = { kind: 'import' } | { kind: 'batch' } | { kind: 'opener' } | { kind: 'enroll' } | { kind: 'edit'; creator: CreatorView } | null
 const NO_BRAND = '__none__'
@@ -144,7 +145,11 @@ export function CreatorsPage(): React.JSX.Element {
               <tr key={c.id} className={selected.has(c.id) ? 'selected' : undefined}>
                 <td><input type="checkbox" checked={selected.has(c.id)} onChange={() => toggle(c.id)} aria-label={`选择 ${c.phone}`} /></td>
                 <td><button type="button" className="link-button" onClick={() => setDialog({ kind: 'edit', creator: c })}>{phoneText(c.phone)}</button></td>
-                <td>{c.name}</td>
+                <td>
+                  <button type="button" className="link-button" title="在 WhatsApp 中打开对话" onClick={() => void openInWhatsApp(c.phone).catch((e: unknown) => setMessage(errorText(e)))}>
+                    {c.name?.trim() || '打开对话'}
+                  </button>
+                </td>
                 <td>{c.tkAccount}</td>
                 <td>{c.followers ?? ''}</td>
                 <td>{c.country}</td>
@@ -170,7 +175,14 @@ export function CreatorsPage(): React.JSX.Element {
       {dialog?.kind === 'batch' && meta && <BatchEditDialog meta={meta} ids={ids} onClose={close} onDone={(m) => { setMessage(m); close() }} />}
       {dialog?.kind === 'opener' && <OpenerDialog ids={ids} onClose={close} />}
       {dialog?.kind === 'enroll' && <EnrollDialog ids={ids} onClose={close} onDone={(m) => { setMessage(m); close() }} />}
-      {dialog?.kind === 'edit' && meta && <CreatorDetail meta={meta} creator={dialog.creator} onClose={close} />}
+      {dialog?.kind === 'edit' && meta && (
+        <CreatorDetail
+          meta={meta}
+          creator={dialog.creator}
+          onClose={close}
+          actions={<button type="button" className="button" onClick={() => void openInWhatsApp(dialog.creator.phone).then(close, (e: unknown) => setMessage(errorText(e)))}>在 WhatsApp 中打开</button>}
+        />
+      )}
     </div>
   )
 }

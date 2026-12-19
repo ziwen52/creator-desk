@@ -48,12 +48,29 @@ export interface ConnectionSelfCheck {
   contactFunctions: string[]
   /** 能不能下载对方发来的图片（WPP.chat.downloadMedia 在不在；null = 尚未检查） */
   mediaDownload: boolean | null
+  /** 助手栏怎么知道当前打开的对话：事件 / 每秒轮询 / 不可用；null = 还没就绪 */
+  activeChatMode: 'event' | 'poll' | 'unavailable' | null
   probeError: string | null
+}
+
+/** WhatsApp 里当前打开的对话（助手栏跟着切换）；mode = 怎么监听到的（事件 / 每秒轮询 / 不可用），null = WPP 还没就绪 */
+export interface ActiveChatView {
+  chatId: string | null
+  kind: 'none' | 'personal' | 'group' | 'other'
+  phone: string | null
+  mode: 'event' | 'poll' | 'unavailable' | null
 }
 
 export const connectionContract = {
   whatsapp: {
-    setBounds: call(z.tuple([viewBoundsSchema]), returns<void>())
+    setBounds: call(z.tuple([viewBoundsSchema]), returns<void>()),
+    activeChat: call(z.tuple([]), returns<ActiveChatView>()),
+    /** 在左边的 WhatsApp 里打开这个号码（或 LID 对话标识）的对话；只打开，不发送、不填字 */
+    openChat: call(z.tuple([z.string().trim().min(5).max(200)]), returns<void>()),
+    onActiveChat: event<ActiveChatView>(),
+    /** WhatsApp 当前的深色 / 浅色主题（助手栏跟着换配色）；null = 还不知道 */
+    theme: call(z.tuple([]), returns<'dark' | 'light' | null>()),
+    onTheme: event<'dark' | 'light'>()
   },
   connection: {
     status: call(z.tuple([]), returns<ConnectionStatusView>()),

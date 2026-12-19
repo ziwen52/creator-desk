@@ -21,6 +21,9 @@ import {
   sha256Hex
 } from './config'
 import { installPageBridge } from './page-bridge'
+import { installActiveChatWatch } from './active-chat'
+import { installThemeWatch } from './page-theme'
+import { bindActiveChat, resetActiveChat } from './active-chat-state'
 
 export type PageState = 'not-created' | 'loading' | 'loaded' | 'failed'
 
@@ -77,7 +80,9 @@ function loadWaJs(): string | null {
 
 /** 页面桥脚本：installPageBridge 是自包含函数，直接转成源码注入主世界 */
 const bridgeScript = (): string =>
-  `(${installPageBridge.toString()})(window, ${JSON.stringify(BRIDGE_TAG)}, ${JSON.stringify(BRIDGE_REQUIREMENTS)});void 0`
+  `(${installPageBridge.toString()})(window, ${JSON.stringify(BRIDGE_TAG)}, ${JSON.stringify(BRIDGE_REQUIREMENTS)});` +
+  `(${installActiveChatWatch.toString()})(window, ${JSON.stringify(BRIDGE_TAG)});` +
+  `(${installThemeWatch.toString()})(window, ${JSON.stringify(BRIDGE_TAG)});void 0`
 
 /** 创建 WhatsApp 视图并挂到窗口上（默认隐藏，界面切到 WhatsApp 页时才显示）。 */
 export function attachWhatsAppView(win: BrowserWindow, hooks: ViewHooks): WebContentsView {
@@ -98,6 +103,7 @@ export function attachWhatsAppView(win: BrowserWindow, hooks: ViewHooks): WebCon
   const wc = view.webContents
   wc.setUserAgent(viewState.userAgent)
   const client = new BridgeClient(wc)
+  bindActiveChat(client)
 
   // 只允许停留在 web.whatsapp.com；其他链接交给系统浏览器。
   wc.setWindowOpenHandler(({ url }) => {
@@ -122,6 +128,7 @@ export function attachWhatsAppView(win: BrowserWindow, hooks: ViewHooks): WebCon
     viewState.injected = false
     viewState.readyAfterMs = null
     client.failAll('页面重新加载')
+    resetActiveChat()
     pageChanged('loading')
   })
   wc.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {

@@ -130,7 +130,8 @@ export function createSender(opts: SenderOptions) {
     const creator = task.creatorId !== null ? getCreator(db, task.creatorId) : getCreatorByPhone(db, task.phone)
     if (creator?.blacklisted) return '达人在黑名单里'
     if (creator?.phonePending) return '号码待解析（只有 LID），换算出手机号后才能发送'
-    if (creator && NEVER_SEND_STAGES.has(creator.stage)) return `达人阶段是「${creator.stage}」，不再发消息`
+    // confirmedEnd：我亲自写的指令消息，弹窗确认过要发给明确拒绝的达人
+    if (creator && NEVER_SEND_STAGES.has(creator.stage) && !(task.meta?.confirmedEnd === true && stageIs(creator.stage, 'refusal'))) return `达人阶段是「${creator.stage}」，不再发消息`
     if (creator?.fromHistory && !isExplicitKey(task.key)) return '来自历史数据的达人，「纳入自动流程」后才自动发消息'
     // 人工参与：我点了发送的（草稿、产品图、选素材）照常发，其他自动任务不发
     if (creator?.takeoverUntil && creator.takeoverUntil > clock.now() && !isExplicitKey(task.key) && task.meta?.approved !== true) return '人工参与中：只发我确认过的消息'

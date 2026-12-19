@@ -3,6 +3,7 @@ import type { ConnectionSelfCheck, ConnectionStatusView } from '../../preload/ap
 import { BRIDGE_REQUIREMENTS, WAJS_SHA256, WAJS_VERSION, WPP_CONFIG } from './config'
 import type { RealConnection } from './real-connection'
 import { viewState } from './view'
+import { activeChat } from './active-chat-state'
 
 export function statusView(conn: RealConnection): ConnectionStatusView {
   const s = conn.status()
@@ -45,6 +46,7 @@ export async function runSelfCheck(conn: RealConnection, now: number): Promise<C
     chatFunctions: bridge?.chatFunctions ?? [],
     contactFunctions: bridge?.contactFunctions ?? [],
     mediaDownload: bridge ? (bridge.mediaDownload ?? false) : null,
+    activeChatMode: activeChat().mode,
     probeError
   }
 }
