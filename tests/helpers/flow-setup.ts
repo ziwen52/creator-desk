@@ -7,7 +7,7 @@ import { createFakeConnection } from '../../src/core/connection'
 import { getCreator, insertCreator, type CreatorPatch } from '../../src/core/creators'
 import { openDatabase } from '../../src/core/db'
 import { createFlowEngine, listOpenAlerts, type FlowContext, type FlowEngineOptions, type FlowNotice, type IncomingMessage } from '../../src/core/flow'
-import { createMessageSync } from '../../src/core/messages'
+import { createMessageSync, type MessageSyncOptions } from '../../src/core/messages'
 import { createOutbox, listTasks, saveOutboxSettings, type OutboxTask } from '../../src/core/outbox'
 import { saveSafetyConfig } from '../../src/core/safety'
 import { saveTemplate, type Purpose } from '../../src/core/templates'
@@ -26,6 +26,8 @@ export function setupFlow(
     afterStored?: (m: IncomingMessage, by: 'live' | 'catchup' | 'send') => void
     afterSent?: (t: OutboxTask) => void
     preSendCheck?: (t: OutboxTask) => string | null
+    /** 下载对方发来的图片（看图测试用） */
+    media?: MessageSyncOptions['media']
   } = {}
 ) {
   const clock = createManualClock(START)
@@ -58,7 +60,8 @@ export function setupFlow(
       engine.onStored(m, by)
       options.afterStored?.(m, by)
     },
-    onPhoneResolved: (chatId, phone) => engine.onPhoneResolved(chatId, phone)
+    onPhoneResolved: (chatId, phone) => engine.onPhoneResolved(chatId, phone),
+    media: options.media
   })
   sync.start()
   const outbox = createOutbox({

@@ -2,7 +2,7 @@
 import type { Clock } from '../clock'
 import type { Db } from '../db'
 import type { Suggestion } from './model'
-import type { AiTrigger, Tier } from './model'
+import type { RunTrigger, Tier } from './model'
 
 export type RunStatus = 'running' | 'done' | 'superseded' | 'skipped'
 /** applied：草稿只应用了建议、没有回复 */
@@ -11,7 +11,7 @@ export type RunOutcome = 'logged' | 'queued' | 'draft' | 'sent' | 'edited' | 'di
 export interface AiRun {
   id: number
   creatorId: number
-  trigger: AiTrigger
+  trigger: RunTrigger
   triggerRef: string
   refs: string[]
   info: Record<string, unknown> | null
@@ -45,7 +45,7 @@ export interface AiRun {
 interface RunRow {
   id: number
   creator_id: number
-  trigger: AiTrigger
+  trigger: RunTrigger
   trigger_ref: string
   refs: string
   info: string | null
@@ -113,7 +113,7 @@ const toRun = (r: RunRow): AiRun => ({
 
 export interface NewRun {
   creatorId: number
-  trigger: AiTrigger
+  trigger: RunTrigger
   triggerRef: string
   refs: string[]
   info: Record<string, unknown>
@@ -250,9 +250,14 @@ export function runsWithQueued(db: Db, creatorId?: number): AiRun[] {
   return rows.map(toRun)
 }
 
-/** 从 since 起实际调用模型的次数（没调用的 skipped 不算） */
+/** 从 since 起实际调用模型回复的次数（没调用的 skipped 不算；看图另算） */
 export function callsSince(db: Db, since: number): number {
-  return (db.prepare(`SELECT COUNT(*) AS n FROM ai_runs WHERE created_at >= ? AND status != 'skipped'`).get(since) as { n: number }).n
+  return (db.prepare(`SELECT COUNT(*) AS n FROM ai_runs WHERE created_at >= ? AND status != 'skipped' AND trigger != 'vision'`).get(since) as { n: number }).n
+}
+
+/** 从 since 起看图的次数 */
+export function visionCallsSince(db: Db, since: number): number {
+  return (db.prepare(`SELECT COUNT(*) AS n FROM ai_runs WHERE created_at >= ? AND trigger = 'vision' AND status != 'skipped'`).get(since) as { n: number }).n
 }
 
 /** 从 since 起这位达人收到（或将收到）的 AI 消息条数 */
@@ -265,7 +270,7 @@ export function messagesSince(db: Db, creatorId: number, since: number): number 
 }
 
 /** 最近 limit 条处理过的同类草稿（采纳率用） */
-export function decidedDrafts(db: Db, trigger: AiTrigger | null, stage: string | null, limit = 30): { outcome: RunOutcome; editRatio: number | null }[] {
+export function decidedDrafts(db: Db, trigger: RunTrigger | null, stage: string | null, limit = 30): { outcome: RunOutcome; editRatio: number | null }[] {
   const where = [`outcome IN ('sent', 'edited', 'discarded')`, `draft_text IS NOT NULL`]
   const params: unknown[] = []
   if (trigger) {

@@ -61,23 +61,27 @@ const ollamaResponse = z.object({
 })
 
 const ollamaShow = z.object({ capabilities: z.array(z.string()).optional() })
+/** 适配器每次按设置新建，看图能力按「地址|模型」缓存 */
+const visionCache = new Map<string, Promise<boolean>>()
 
 /** Ollama：只有视觉模型能看图（问 /api/show 的 capabilities；旧版本不报就当作不支持），结果按模型缓存 */
 export function createOllamaAdapter(o: HttpAdapterOptions): ModelAdapter {
   const base = trimSlash(o.baseUrl || 'http://127.0.0.1:11434')
-  let vision: Promise<boolean> | null = null
+  const cacheKey = `${base}|${o.model}`
   return {
     kind: 'ollama',
     call: (req) => send(req, null),
     supportsVision() {
-      vision ??= fetchJson(`${base}/api/show`, { headers: {}, body: { model: o.model } }, 10_000).then((r) => {
-        if (!r.ok) {
-          vision = null
-          return false
-        }
-        return ollamaShow.safeParse(r.json).data?.capabilities?.includes('vision') ?? false
-      })
-      return vision
+      let v = visionCache.get(cacheKey)
+      if (!v) {
+        v = fetchJson(`${base}/api/show`, { headers: {}, body: { model: o.model } }, 10_000).then((r) => {
+          // 连不上不缓存，下次再问
+          if (!r.ok) visionCache.delete(cacheKey)
+          return r.ok ? (ollamaShow.safeParse(r.json).data?.capabilities?.includes('vision') ?? false) : false
+        })
+        visionCache.set(cacheKey, v)
+      }
+      return v
     },
     see: (req: VisionRequest) => send(req, req.image.base64)
   }

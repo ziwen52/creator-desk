@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { CatchUpView, ConversationView, CreatorsMeta, CreatorView, MessageSourceName, MessageView } from '../../../preload/api'
 import { AiDraftPanel } from './conversations/AiDraftPanel'
 import { LinkedText } from './conversations/LinkedText'
+import { MessageImage } from './conversations/MessageImage'
 import { PendingPanel } from './conversations/PendingPanel'
 import { TemplateSendButton } from './conversations/TemplateSendButton'
 import { AiStatus } from './creators/AiStatus'
@@ -157,6 +158,7 @@ export function ConversationsPage(): React.JSX.Element {
                       {m.type !== 'chat' && <span>[{m.type}]</span>}
                     </div>
                     {m.mediaFileName && <div className="muted">附件：{m.mediaFileName}</div>}
+                    <MessageImage m={m} />
                     <div className="bubble-text">{m.body ? <LinkedText text={m.body} /> : <span className="muted">[无文字]</span>}</div>
                     {feedbackAllowed && m.direction === 'in' && (
                       <button type="button" className="link-button" onClick={() => run({ kind: 'markFeedback', id: creator.id, note: m.body })}>标为反馈</button>

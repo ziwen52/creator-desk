@@ -25,6 +25,8 @@ export interface IpcDeps {
   db: Db
   clock: Clock
   imagesDir: string
+  /** 对方发来的图片 */
+  mediaDir: string
   getWindow: () => BrowserWindow | null
   /** 达人 / 发件箱数据变了，通知界面刷新 */
   changed: () => void
@@ -42,7 +44,7 @@ export function registerAllIpc(d: IpcDeps): () => UpdateStateView {
   const { db, clock, changed } = d
   const updateView = registerAppIpc({ db, clock, control: d.updates })
   registerSettingsIpc({ db, clock, runner: d.runner, changed })
-  registerConnectionIpc({ db, clock, connection: d.messaging.connection, messageSync: d.messaging.messageSync })
+  registerConnectionIpc({ db, clock, connection: d.messaging.connection, messageSync: d.messaging.messageSync, mediaDir: d.mediaDir })
   registerCreatorsIpc({ db, clock, getWindow: d.getWindow, changed, flow: d.flow, forgetAi: (id) => d.ai.service.forget(id) })
   registerTemplatesIpc({ db, clock, imagesDir: d.imagesDir, changed })
   registerOutboxIpc({ db, clock, runner: d.runner, changed })

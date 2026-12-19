@@ -1,7 +1,7 @@
 /** WhatsApp 视图、连接状态、消息中心。 */
 import { z } from 'zod'
 import type { ConnectionStatusView } from '../core/connection/model'
-import type { CatchUpResult, Conversation, StoredMessage } from '../core/messages/model'
+import { mediaNameSchema, type CatchUpResult, type Conversation, type StoredMessage } from '../core/messages/model'
 import { call, event, returns } from './define'
 
 const pixel = z.number().int().min(0).max(20_000)
@@ -65,6 +65,8 @@ export const connectionContract = {
     conversations: call(z.tuple([]), returns<Conversation[]>()),
     list: call(z.tuple([conversationKeySchema]), returns<StoredMessage[]>()),
     catchUp: call(z.tuple([]), returns<CatchUpResult>()),
+    /** 对方发来的一张图片（data URI，对话页显示用）；文件不在了返回 null */
+    media: call(z.tuple([mediaNameSchema]), returns<string | null>()),
     onChanged: event<void>()
   }
 }
