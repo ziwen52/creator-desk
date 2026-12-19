@@ -31,8 +31,22 @@ export function ProductImagesButton(props: { creator: CreatorView; run: ReturnTy
   )
 }
 
-/** 达人详情：资料清单、关口操作、意向、为什么、AI 状态（人工参与 / 暂停）、骗子、忽略此号码。 */
-export function CreatorDetail(props: { meta: CreatorsMeta; creator: CreatorView; onClose: () => void }): React.JSX.Element {
+/** 嵌在页面里显示（「待办」页右边）时用的外框 */
+function Inline(props: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }): React.JSX.Element {
+  return (
+    <section className="detail-inline" aria-label={props.title}>
+      <h2 className="detail-title">{props.title}</h2>
+      {props.children}
+    </section>
+  )
+}
+
+/**
+ * 达人详情：资料清单、关口操作、意向、为什么、AI 状态（人工参与 / 暂停）、骗子、忽略此号码。
+ * 达人页里是弹窗；「待办」页里 inline 嵌在右边（extra 放在下面：选素材发送、AI 记录）。
+ */
+export function CreatorDetail(props: { meta: CreatorsMeta; creator: CreatorView; onClose: () => void; inline?: boolean; extra?: React.ReactNode; actions?: React.ReactNode }): React.JSX.Element {
+  const Frame = props.inline ? Inline : Modal
   const [c, setC] = useState<CreatorView | null>(props.creator)
   const [version, setVersion] = useState(0)
   const [editing, setEditing] = useState(false)
@@ -48,10 +62,10 @@ export function CreatorDetail(props: { meta: CreatorsMeta; creator: CreatorView;
     else refresh()
   })
 
-  if (!c) return <Modal title="达人" onClose={props.onClose}><p className="muted">这位达人已被删除。</p></Modal>
+  if (!c) return <Frame title="达人" onClose={props.onClose}><p className="muted">这位达人已被删除。</p></Frame>
 
   return (
-    <Modal title={`${c.name ?? '达人'} ${phoneText(c.phone)}`} onClose={props.onClose} wide>
+    <Frame title={`${c.name ?? '达人'} ${phoneText(c.phone)}`} onClose={props.onClose} wide>
       {c.phonePending && <div className="banner" role="status">号码待解析：对方只显示为 LID，暂时换算不出手机号。换算出来后会自动合并（消息和阶段记录一起），在此之前不会给 TA 发消息。</div>}
       {c.scammer && <div className="banner banner-severe" role="alert">已标记为骗子：{c.blacklistReason}</div>}
       <div className="toolbar wrap">
@@ -61,6 +75,7 @@ export function CreatorDetail(props: { meta: CreatorsMeta; creator: CreatorView;
         {c.fromHistory && <span className="tag">历史数据（未纳入自动流程）</span>}
         <AiStatus creator={c} run={run} busy={busy} />
         <span className="spacer" />
+        {props.actions}
         <button type="button" className="button secondary" onClick={() => setEditing(true)}>编辑资料</button>
       </div>
       <div className="detail-grid">
@@ -136,7 +151,8 @@ export function CreatorDetail(props: { meta: CreatorsMeta; creator: CreatorView;
         </div>
         <WhyPanel creatorId={c.id} version={version} run={run} />
       </div>
+      {props.extra}
       {editing && <CreatorEditor meta={props.meta} creator={c} onClose={() => { setEditing(false); refresh() }} />}
-    </Modal>
+    </Frame>
   )
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { PAGES, type PageId } from './pages'
 import { useConnectionStatus } from './useConnectionStatus'
 import { UpdateBanner } from './pages/settings/UpdatePanel'
+import { onGoTo } from './navigation'
 
 /** 需要醒目提示的状态 */
 const ALERTS: Record<string, string> = {
@@ -14,7 +15,7 @@ const ALERTS: Record<string, string> = {
 export function App(): React.JSX.Element {
   const [current, setCurrent] = useState<PageId>('whatsapp')
   const status = useConnectionStatus()
-  // 「需要你处理」的条数：左侧导航「对话」上的红色数字角标
+  // 「需要你处理」的条数：左侧导航「待办」上的红色数字角标
   const [attention, setAttention] = useState(0)
   useEffect(() => {
     const load = (): void => void window.api.flow.pending().then((p) => setAttention(p.attention.length))
@@ -23,6 +24,8 @@ export function App(): React.JSX.Element {
   }, [])
   // 人工确认发送时主进程让界面切到 WhatsApp 页
   useEffect(() => window.api.onNavigate((id) => PAGES.some((p) => p.id === id) && setCurrent(id as PageId)), [])
+  // 界面里的跳转（在 WhatsApp 中打开、看详情）
+  useEffect(() => onGoTo(setCurrent), [])
   const page = PAGES.find((p) => p.id === current) ?? PAGES[0]!
   const Page = page.component
   const alert = status ? ALERTS[status.status] : undefined
@@ -53,7 +56,7 @@ export function App(): React.JSX.Element {
           WhatsApp：{status?.label ?? '…'}
         </div>
       </nav>
-      <main className="content">
+      <main className={current === 'whatsapp' ? 'content content-flush' : 'content'}>
         <UpdateBanner />
         {alert && (
           <div className={severe ? 'banner banner-severe' : 'banner'} role="alert">
@@ -61,7 +64,7 @@ export function App(): React.JSX.Element {
             {status?.detail ? <span className="banner-detail">（{status.detail}）</span> : null}
           </div>
         )}
-        <h1>{page.label}</h1>
+        {current !== 'whatsapp' && <h1>{page.label}</h1>}
         <Page />
       </main>
     </div>
