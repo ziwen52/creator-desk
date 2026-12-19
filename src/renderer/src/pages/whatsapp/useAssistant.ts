@@ -4,7 +4,8 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import type { ActiveChatView, AiRunView, CreatorView, PendingView } from '../../../../preload/api'
-import { buildQueue, type QueueItem } from '../../assistant/queue'
+import type { QueueItem } from '../../assistant/queue'
+import { usePending } from '../../assistant/usePending'
 
 export interface AssistantData {
   chat: ActiveChatView | null
@@ -16,6 +17,10 @@ export interface AssistantData {
   queue: QueueItem[]
   /** 这位达人「需要你处理」的原因 */
   attention: string | null
+  /** 需要你处理的人数 */
+  attentionCount: number
+  /** 当前对话有没有 AI 草稿（收起的竖条上显示「草稿」） */
+  hasDraft: boolean
   reload: () => void
 }
 
@@ -34,28 +39,27 @@ async function findCreator(chat: ActiveChatView): Promise<CreatorView | null> {
 export function useAssistant(): AssistantData {
   const [chat, setChat] = useState<ActiveChatView | null>(null)
   const [creator, setCreator] = useState<CreatorView | null>(null)
-  const [pending, setPending] = useState<PendingView | null>(null)
-  const [drafts, setDrafts] = useState<AiRunView[]>([])
+  const summary = usePending()
+  const { pending, drafts, queue } = summary
 
   useEffect(() => {
     void window.api.whatsapp.activeChat().then(setChat)
     return window.api.whatsapp.onActiveChat(setChat)
   }, [])
 
+  const reloadSummary = summary.reload
   const reload = useCallback(() => {
-    void window.api.flow.pending().then(setPending)
-    void window.api.ai.drafts(null).then(setDrafts)
+    reloadSummary()
     if (chat) void findCreator(chat).then(setCreator)
     else setCreator(null)
-  }, [chat])
+  }, [chat, reloadSummary])
 
   useEffect(() => {
     reload()
-    const offs = [window.api.flow.onChanged(reload), window.api.creators.onChanged(reload), window.api.messages.onChanged(reload), window.api.outbox.onChanged(reload)]
-    return () => offs.forEach((off) => off())
+    return window.api.creators.onChanged(reload)
   }, [reload])
 
-  const queue = pending ? buildQueue({ attention: pending.attention, drafts, replies: pending.replies }) : []
   const attention = creator ? (pending?.attention.find((a) => a.phone === creator.phone)?.body ?? null) : null
-  return { chat, creator, pending, drafts, queue, attention, reload }
+  const hasDraft = creator !== null && drafts.some((d) => d.creatorId === creator.id)
+  return { chat, creator, pending, drafts, queue, attention, attentionCount: summary.attention, hasDraft, reload }
 }

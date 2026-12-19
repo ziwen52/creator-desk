@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
+import { useWaTheme } from '../assistant/useWaTheme'
 import { AssistantBar } from './whatsapp/AssistantBar'
+import { AssistantRail } from './whatsapp/AssistantRail'
 import { useAssistant } from './whatsapp/useAssistant'
 import { BAR_MAX, BAR_MIN, useBarLayout } from './whatsapp/useBarLayout'
 
 /**
  * 左边：WhatsApp Web 由主进程的 WebContentsView 显示在占位区域上方（这里只把位置告诉主进程，离开页面时隐藏视图）。
- * 右边：AI 助手栏（可拖动宽度、可收起，收起后只剩一条细边，有待处理时显示圆点）。
+ * 右边：AI 助手栏（可拖动宽度、可收起；收起后是约 36px 的竖条，显示待处理数字）。配色跟随 WhatsApp 的深色 / 浅色主题。
  * 拖动时先隐藏 WhatsApp 视图（原生视图会吃掉鼠标事件），松手后按新位置显示；只是隐藏，不影响登录和 wa-js。
  */
 export function WhatsAppPage(): React.JSX.Element {
@@ -15,6 +17,7 @@ export function WhatsAppPage(): React.JSX.Element {
   const [dragging, setDragging] = useState(false)
   const layout = useBarLayout()
   const data = useAssistant()
+  const theme = useWaTheme()
 
   useEffect(() => {
     const host = hostRef.current
@@ -62,23 +65,13 @@ export function WhatsAppPage(): React.JSX.Element {
     window.addEventListener('pointerup', up)
   }
 
-  const attention = data.pending?.attention.length ?? 0
   return (
-    <div ref={pageRef} className="wa-page" style={{ '--assistant-w': `${layout.width}px` } as React.CSSProperties}>
+    <div ref={pageRef} className="wa-page" data-theme={theme} style={{ '--assistant-w': `${layout.width}px` } as React.CSSProperties}>
       <div ref={hostRef} className="wa-host">
         <p className="muted">{dragging ? '松开鼠标后显示 WhatsApp…' : '正在加载 WhatsApp Web…'}</p>
       </div>
       {layout.collapsed ? (
-        <button
-          type="button"
-          className="assistant-rail"
-          onClick={layout.toggle}
-          aria-label={`展开 AI 助手（${data.queue.length} 位待处理）`}
-          title={`展开 AI 助手（${data.queue.length} 位待处理）`}
-        >
-          {data.queue.length > 0 && <span className={attention > 0 ? 'rail-dot urgent' : 'rail-dot'} />}
-          <span className="rail-arrow">‹</span>
-        </button>
+        <AssistantRail total={data.queue.length} attention={data.attentionCount} hasDraft={data.hasDraft} onOpen={layout.toggle} />
       ) : (
         <>
           <div className="assistant-resizer" role="separator" aria-orientation="vertical" aria-label="拖动调整助手栏宽度" onPointerDown={startDrag} />

@@ -5,7 +5,7 @@ import { contract } from '../../contract'
 import type { RealConnection } from '../whatsapp/real-connection'
 import { runSelfCheck, statusView } from '../whatsapp/self-check'
 import { setWhatsAppViewBounds, viewState } from '../whatsapp/view'
-import { activeChat } from '../whatsapp/active-chat-state'
+import { activeChat, pageTheme } from '../whatsapp/active-chat-state'
 import { z } from 'zod'
 import type { Db } from '../../core/db'
 import { handle } from './handle'
@@ -14,6 +14,7 @@ export function registerConnectionIpc(deps: { db: Db; clock: Clock; connection: 
   const { db, clock, connection, messageSync } = deps
   handle(contract.whatsapp.setBounds, (bounds) => setWhatsAppViewBounds(bounds))
   handle(contract.whatsapp.activeChat, () => activeChat())
+  handle(contract.whatsapp.theme, () => pageTheme())
   handle(contract.whatsapp.openChat, async (phone) => {
     const client = viewState.client
     if (!client || connection.status().status !== 'connected') throw new Error('WhatsApp 还没连接，打不开对话')

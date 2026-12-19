@@ -85,3 +85,34 @@ describe('当前打开的对话', () => {
     expect(h.events().at(-1)).toMatchObject({ chatId: '15550003@c.us', mode: 'poll' })
   })
 })
+
+describe('WhatsApp 主题', () => {
+  it('读 body 的 dark class，变化时才报告；只读，不改页面', async () => {
+    const { installThemeWatch } = await import('../../src/main/whatsapp/page-theme')
+    const run = new Function(`return (${installThemeWatch.toString()})`)() as typeof installThemeWatch
+    const classes = new Set<string>(['dark'])
+    const posted: unknown[] = []
+    let observed: (() => void) | null = null
+    let tick: (() => void) | null = null
+    const holder = { classList: { contains: (n: string) => classes.has(n) } }
+    run(
+      {
+        location: { origin: 'https://web.whatsapp.com' },
+        postMessage: (m) => posted.push((m as { data: unknown }).data),
+        document: { body: holder, documentElement: { classList: { contains: () => false } } },
+        MutationObserver: class {
+          constructor(cb: () => void) {
+            observed = cb
+          }
+          observe(): void {}
+        },
+        setInterval: (cb) => ((tick = cb), 1)
+      },
+      BRIDGE_TAG
+    )
+    classes.delete('dark')
+    ;(observed as (() => void) | null)?.()
+    ;(tick as (() => void) | null)?.()
+    expect(posted).toEqual([{ theme: 'dark' }, { theme: 'light' }])
+  })
+})

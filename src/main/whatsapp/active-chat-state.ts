@@ -13,6 +13,18 @@ const activeChatSchema = z.object({
   mode: z.enum(['event', 'poll', 'unavailable'])
 })
 
+const themeSchema = z.object({ theme: z.enum(['dark', 'light']) })
+let theme: 'dark' | 'light' | null = null
+const themeListeners = new Set<(t: 'dark' | 'light') => void>()
+
+/** WhatsApp 当前的主题；null = 还不知道（界面跟随系统主题） */
+export const pageTheme = (): 'dark' | 'light' | null => theme
+
+export function onPageTheme(cb: (t: 'dark' | 'light') => void): () => void {
+  themeListeners.add(cb)
+  return () => void themeListeners.delete(cb)
+}
+
 let current: ActiveChatView = { chatId: null, kind: 'none', phone: null, mode: null }
 const listeners = new Set<(v: ActiveChatView) => void>()
 
@@ -33,6 +45,12 @@ export function bindActiveChat(client: BridgeClient): void {
   client.on('activeChat', (data) => {
     const r = activeChatSchema.safeParse(data)
     if (r.success) set(r.data)
+  })
+  client.on('theme', (data) => {
+    const r = themeSchema.safeParse(data)
+    if (!r.success || r.data.theme === theme) return
+    theme = r.data.theme
+    themeListeners.forEach((cb) => cb(r.data.theme))
   })
 }
 

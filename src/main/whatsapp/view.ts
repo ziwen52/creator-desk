@@ -22,6 +22,7 @@ import {
 } from './config'
 import { installPageBridge } from './page-bridge'
 import { installActiveChatWatch } from './active-chat'
+import { installThemeWatch } from './page-theme'
 import { bindActiveChat, resetActiveChat } from './active-chat-state'
 
 export type PageState = 'not-created' | 'loading' | 'loaded' | 'failed'
@@ -80,7 +81,8 @@ function loadWaJs(): string | null {
 /** 页面桥脚本：installPageBridge 是自包含函数，直接转成源码注入主世界 */
 const bridgeScript = (): string =>
   `(${installPageBridge.toString()})(window, ${JSON.stringify(BRIDGE_TAG)}, ${JSON.stringify(BRIDGE_REQUIREMENTS)});` +
-  `(${installActiveChatWatch.toString()})(window, ${JSON.stringify(BRIDGE_TAG)});void 0`
+  `(${installActiveChatWatch.toString()})(window, ${JSON.stringify(BRIDGE_TAG)});` +
+  `(${installThemeWatch.toString()})(window, ${JSON.stringify(BRIDGE_TAG)});void 0`
 
 /** 创建 WhatsApp 视图并挂到窗口上（默认隐藏，界面切到 WhatsApp 页时才显示）。 */
 export function attachWhatsAppView(win: BrowserWindow, hooks: ViewHooks): WebContentsView {

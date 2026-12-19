@@ -67,7 +67,10 @@ export const connectionContract = {
     activeChat: call(z.tuple([]), returns<ActiveChatView>()),
     /** 在左边的 WhatsApp 里打开这个号码（或 LID 对话标识）的对话；只打开，不发送、不填字 */
     openChat: call(z.tuple([z.string().trim().min(5).max(200)]), returns<void>()),
-    onActiveChat: event<ActiveChatView>()
+    onActiveChat: event<ActiveChatView>(),
+    /** WhatsApp 当前的深色 / 浅色主题（助手栏跟着换配色）；null = 还不知道 */
+    theme: call(z.tuple([]), returns<'dark' | 'light' | null>()),
+    onTheme: event<'dark' | 'light'>()
   },
   connection: {
     status: call(z.tuple([]), returns<ConnectionStatusView>()),

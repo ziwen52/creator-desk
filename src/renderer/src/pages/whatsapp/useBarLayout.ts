@@ -1,13 +1,16 @@
 /**
- * 助手栏的宽度和收起状态：可拖动、可一键收起，记住上次的状态（localStorage）；窗口太窄时自动收起（不记住）。
+ * 助手栏的宽度和收起状态：可拖动（280–420）、可一键收起，记住上次的状态（localStorage）；
+ * 窗口窄于 1200 时自动收起，我手动展开后本次运行中保持。
  */
 import { useCallback, useEffect, useState } from 'react'
 
 export const BAR_DEFAULT = 320
-export const BAR_MIN = 260
-export const BAR_MAX = 520
-/** 内容区比这个窄时自动收起 */
-export const NARROW_PX = 1000
+export const BAR_MIN = 280
+export const BAR_MAX = 420
+/** 窗口比这个窄时自动收起 */
+export const NARROW_PX = 1200
+/** 窄窗口下我手动展开过：本次运行中一直保持（不写进 localStorage） */
+let openedWhileNarrow = false
 const KEY = 'assistantBar'
 
 interface Stored {
@@ -28,14 +31,11 @@ function load(): Stored {
 export function useBarLayout(): { width: number; collapsed: boolean; narrow: boolean; setWidth: (w: number) => void; toggle: () => void } {
   const [stored, setStored] = useState<Stored>(load)
   const [narrow, setNarrow] = useState(() => window.innerWidth < NARROW_PX)
-  /** 窄窗口下我手动展开了 */
-  const [forceOpen, setForceOpen] = useState(false)
+  const [forceOpen, setForceOpen] = useState(openedWhileNarrow)
 
   useEffect(() => {
     const onResize = (): void => {
-      const n = window.innerWidth < NARROW_PX
-      setNarrow(n)
-      if (!n) setForceOpen(false)
+      setNarrow(window.innerWidth < NARROW_PX)
     }
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
@@ -52,6 +52,10 @@ export function useBarLayout(): { width: number; collapsed: boolean; narrow: boo
     collapsed,
     narrow,
     setWidth: (w) => save({ ...stored, width: Math.round(Math.min(BAR_MAX, Math.max(BAR_MIN, w))) }),
-    toggle: () => (narrow ? setForceOpen(collapsed) : save({ ...stored, collapsed: !stored.collapsed }))
+    toggle: () => {
+      if (!narrow) return save({ ...stored, collapsed: !stored.collapsed })
+      openedWhileNarrow = collapsed
+      setForceOpen(collapsed)
+    }
   }
 }

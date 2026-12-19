@@ -19,7 +19,7 @@ import { countByStatus } from '../core/outbox'
 import { createMainWindow } from './window'
 import { contract } from '../contract'
 import { attachWhatsAppView, flushWhatsAppStorage } from './whatsapp/view'
-import { onActiveChat } from './whatsapp/active-chat-state'
+import { onActiveChat, onPageTheme } from './whatsapp/active-chat-state'
 
 configureDataDir() // 必须在 ready 之前
 
@@ -73,6 +73,7 @@ function start(): void {
 
   // WhatsApp 里切换对话：助手栏跟着切到这位达人
   onActiveChat((v) => push(contract.whatsapp.onActiveChat, v))
+  onPageTheme((t) => push(contract.whatsapp.onTheme, t))
 
   const imagesDir = join(dataDir(), 'images')
   const changed = (): void => {

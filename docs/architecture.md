@@ -243,7 +243,7 @@ WhatsApp 视图（主世界）：页面桥 + active-chat.ts（只读：chat.acti
         └─ useAssistant：当前对话 → creators.list 找达人；flow.pending + ai.drafts → 「下一个」队列（assistant/queue.ts）
 ```
 
-- **助手栏只放四块**（`pages/whatsapp/`）：状态（`AssistantBar`）、AI 草稿（`AssistantDraft`，调用和以前对话页一样的 `ai.sendDraft / applyDraft / discardDraft`，加 `ai.regenerate`）、让 AI 写（`AskAi` → `ai.instruct`）、下一个。宽度和收起状态存在界面的 localStorage（`useBarLayout`），窗口窄于 1000 像素自动收起（不记住）。拖动时先把 WhatsApp 视图 `setBounds(null)` 隐藏（原生视图会吃掉鼠标事件），松手后按新位置显示。
+- **助手栏只放四块**（`pages/whatsapp/`）：状态（`AssistantBar`）、AI 草稿（`AssistantDraft`，调用和以前对话页一样的 `ai.sendDraft / applyDraft / discardDraft`，加 `ai.regenerate`）、让 AI 写（`AskAi` → `ai.instruct`）、下一个。宽度（280–420）和收起状态存在界面的 localStorage（`useBarLayout`），窗口窄于 1200 像素自动收起，手动展开后本次运行中保持。收起后是竖条 `AssistantRail`；待处理人数由 `assistant/usePending` 统一算，竖条和左侧导航角标共用。配色用 `.wa-page` 上的 CSS 变量，`data-theme` 来自 `assistant/useWaTheme`：主进程注入的 `page-theme.ts` 只读 WhatsApp 页面的 dark class，经 `whatsapp.theme / onTheme` 报给界面，不知道时跟随系统主题。拖动时先把 WhatsApp 视图 `setBounds(null)` 隐藏（原生视图会吃掉鼠标事件），松手后按新位置显示。
 - **只读**：助手栏只读本地数据库和现有 IPC，不从 WhatsApp 页面里抓文字；当前对话监听不调用任何会改变状态的函数。`whatsapp.openChat` 只打开对话（页面桥 `openChat`，`WPP.chat.openChatBottom`；号码待解析的用 LID 直接打开），不填字、不发送。
 - **跳转**（`renderer/src/navigation.ts`）：`openInWhatsApp(phone)` 切到 WhatsApp 页并打开对话（待办、通知、达人页共用）；`showDetail(phone)` 切到待办页显示达人完整信息。桌面通知点击推 `onOpenConversation`，界面按 `openInWhatsApp` 处理。
 - **待办页**（`TodoPage` + `pages/todo/`）：完整待办列表和筛选；右边是 `CreatorDetail` 的内嵌模式（`inline`，达人页仍是弹窗）加选素材发送、AI 记录（可只看「指令」）。不再显示聊天记录。

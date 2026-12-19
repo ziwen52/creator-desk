@@ -3,6 +3,8 @@ import { PAGES, type PageId } from './pages'
 import { useConnectionStatus } from './useConnectionStatus'
 import { UpdateBanner } from './pages/settings/UpdatePanel'
 import { onGoTo } from './navigation'
+import { NavIcon } from './nav-icons'
+import { usePending } from './assistant/usePending'
 
 /** 需要醒目提示的状态 */
 const ALERTS: Record<string, string> = {
@@ -15,13 +17,15 @@ const ALERTS: Record<string, string> = {
 export function App(): React.JSX.Element {
   const [current, setCurrent] = useState<PageId>('whatsapp')
   const status = useConnectionStatus()
-  // 「需要你处理」的条数：左侧导航「待办」上的红色数字角标
-  const [attention, setAttention] = useState(0)
-  useEffect(() => {
-    const load = (): void => void window.api.flow.pending().then((p) => setAttention(p.attention.length))
-    load()
-    return window.api.flow.onChanged(load)
-  }, [])
+  // 待处理人数：左侧导航「WhatsApp」「待办」上的数字角标（有「需要你处理」时红色）
+  const { queue, attention } = usePending()
+  // 左侧导航可以收成只有图标的窄栏（记住选择，默认展开）
+  const [navNarrow, setNavNarrow] = useState(() => localStorage.getItem('navNarrow') === '1')
+  const toggleNav = (): void =>
+    setNavNarrow((v) => {
+      localStorage.setItem('navNarrow', v ? '0' : '1')
+      return !v
+    })
   // 人工确认发送时主进程让界面切到 WhatsApp 页
   useEffect(() => window.api.onNavigate((id) => PAGES.some((p) => p.id === id) && setCurrent(id as PageId)), [])
   // 界面里的跳转（在 WhatsApp 中打开、看详情）
@@ -33,27 +37,37 @@ export function App(): React.JSX.Element {
 
   return (
     <div className="layout">
-      <nav className="sidebar" aria-label="主导航">
-        <div className="brand">Creator Desk</div>
-        {PAGES.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            className={p.id === current ? 'nav-item active' : 'nav-item'}
-            aria-current={p.id === current ? 'page' : undefined}
-            onClick={() => setCurrent(p.id)}
-          >
-            {p.label}
-            {p.id === 'conversations' && attention > 0 && (
-              <span className="nav-badge" aria-label={`${attention} 位达人需要你处理`}>
-                {attention > 99 ? '99+' : attention}
-              </span>
-            )}
+      <nav className={navNarrow ? 'sidebar narrow' : 'sidebar'} aria-label="主导航">
+        <div className="brand">
+          <span className="brand-name">Creator Desk</span>
+          <button type="button" className="nav-toggle" onClick={toggleNav} aria-label={navNarrow ? '展开导航' : '把导航收成图标'} title={navNarrow ? '展开导航' : '把导航收成图标'}>
+            {navNarrow ? '»' : '«'}
           </button>
-        ))}
+        </div>
+        {PAGES.map((p) => {
+          const badge = (p.id === 'whatsapp' || p.id === 'conversations') && queue.length > 0
+          return (
+            <button
+              key={p.id}
+              type="button"
+              className={p.id === current ? 'nav-item active' : 'nav-item'}
+              aria-current={p.id === current ? 'page' : undefined}
+              title={navNarrow ? p.label : undefined}
+              onClick={() => setCurrent(p.id)}
+            >
+              <NavIcon id={p.id} />
+              <span className="nav-label">{p.label}</span>
+              {badge && (
+                <span className={attention > 0 ? 'nav-badge urgent' : 'nav-badge'} aria-label={`${queue.length} 位待处理${attention > 0 ? `，${attention} 位需要你处理` : ''}`}>
+                  {queue.length > 99 ? '99+' : queue.length}
+                </span>
+              )}
+            </button>
+          )
+        })}
         <div className={`conn-status conn-${status?.status ?? 'unknown'}`} role="status" title={status?.detail ?? undefined}>
           <span className="dot" aria-hidden="true" />
-          WhatsApp：{status?.label ?? '…'}
+          <span className="nav-label">WhatsApp：{status?.label ?? '…'}</span>
         </div>
       </nav>
       <main className={current === 'whatsapp' ? 'content content-flush' : 'content'}>
