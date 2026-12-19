@@ -3,7 +3,7 @@
  * 所以这里按结构声明自己要用的部分；主进程把真实 Connection（或测试里的 FakeConnection）直接传进来。
  * 这里没有任何发送函数，messages 从类型上就调不到发送。
  */
-import type { Direction, InboundMessage } from './model'
+import type { Direction, InboundMessage, MediaDownload } from './model'
 
 export type { Direction, InboundMessage }
 
@@ -17,6 +17,8 @@ export interface MessageFeed {
   status(): { status: string }
   getMessages(phone: string, limit: number): Promise<InboundMessage[]>
   resolvePhone(chatId: string): Promise<string | null>
+  /** 下载媒体消息（连接层有就用；没有就不下载图片） */
+  downloadMedia?(messageId: string, maxBytes: number): Promise<MediaDownload>
   onIncoming(cb: (msg: InboundMessage) => void): () => void
   onOutgoing(cb: (msg: InboundMessage) => void): () => void
   onStatus(cb: (info: { status: string }) => void): () => void

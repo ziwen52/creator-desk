@@ -23,7 +23,7 @@ export {
   type FakeStep,
   type RoutedResult
 } from './adapters'
-export { buildPrompt, CHAT_LIMIT, MAX_EXAMPLES, TECH_RULES, type BuiltPrompt, type PromptTrigger } from './context'
+export { buildPrompt, CHAT_LIMIT, imageLine, MAX_EXAMPLES, TECH_RULES, type BuiltPrompt, type PromptTrigger } from './context'
 export { maskPrivate } from './mask'
 export { adoption, ADOPTION_MIN, ADOPTION_SAMPLES, applyDraftOnly, discardDraft, DraftError, expireDrafts, FOLLOWUP_DRAFT_TTL_MS, sendDraft, voidDrafts, type Adoption } from './drafts'
 export { intercept, REPEAT_SIMILARITY, type InterceptInput } from './intercept'
@@ -47,12 +47,14 @@ export {
   tierFor,
   type AiSettings
 } from './settings'
-export { callsSince, deleteRunsFor, getRun, listRuns, openDrafts, type AiRun, type RunOutcome, type RunStatus } from './store'
+export { callsSince, visionCallsSince, deleteRunsFor, getRun, listRuns, openDrafts, type AiRun, type RunOutcome, type RunStatus } from './store'
 export { editRatio, SMALL_EDIT, similarity, validAmazonUrl, validTkAccount } from './text'
 export {
   ADAPTER_KINDS,
   ADAPTER_LABELS,
   AI_TRIGGER_LABELS,
+  RUN_TRIGGER_LABELS,
+  VISION_ADAPTERS,
   AI_TRIGGERS,
   ERROR_LABELS,
   isCliKind,
@@ -64,7 +66,10 @@ export {
   type AdapterRequest,
   type AdapterResult,
   type AiTrigger,
+  type RunTrigger,
+  type VisionAdapterChoice,
   type ModelAdapter,
+  type VisionRequest,
   type Tier,
   UI_ADAPTER_KINDS,
   type AiAdoptionView,
@@ -77,3 +82,5 @@ export {
   type UiAdapterConfig,
   type UiAdapterKind
 } from './model'
+export { createVisionService, fitSize, parseVision, VISION_KINDS, VISION_MAX_SIDE, VISION_SYSTEM, VISION_WAIT_MS, type ImageTools, type VisionService } from './vision'
+export { VISION_ADAPTER_LABELS } from './settings'

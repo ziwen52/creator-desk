@@ -4,6 +4,7 @@ export type {
   ConnectionErrorCode,
   ConnectionStatus,
   ConnectionStatusView,
+  MediaDownload,
   MessageDirection,
   NumberCheck,
   SendResult,

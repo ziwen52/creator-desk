@@ -10,6 +10,7 @@ import { notifyMe, type FlowContext } from '../core/flow'
 import type { KeySlot } from '../preload/api'
 import { getKey } from './ai-keys'
 import { dataDir } from './paths'
+import { imageTools } from './image-tools'
 
 export const AI_TICK_MS = 5_000
 
@@ -23,7 +24,7 @@ export interface AiRunner {
 
 export const sandboxRoot = (): string => join(dataDir(), 'ai-sandbox')
 
-export function startAiRunner(opts: { ctx: FlowContext; clock: Clock }): AiRunner {
+export function startAiRunner(opts: { ctx: FlowContext; clock: Clock; mediaDir: string }): AiRunner {
   const { ctx, clock } = opts
   // 上次异常退出留下的临时目录
   rmSync(sandboxRoot(), { recursive: true, force: true })
@@ -32,12 +33,13 @@ export function startAiRunner(opts: { ctx: FlowContext; clock: Clock }): AiRunne
     const c = config === undefined ? getAiSettings(ctx.db)[slot] : config
     return c ? createAdapter(c, env(slot)) : null
   }
+  const adapters = () => ({ primary: adapterFor('primary'), backup: adapterFor('backup') })
   const router = createRouter({
     clock,
-    adapters: () => ({ primary: adapterFor('primary'), backup: adapterFor('backup') }),
+    adapters,
     onSwitch: (reason) => notifyMe(ctx, { key: `ai-switch:${Math.floor(clock.now() / 60_000)}`, creatorId: null, title: 'AI 已切到备用模型', body: reason })
   })
-  const service = createAiService({ ctx, router })
+  const service = createAiService({ ctx, router, vision: { adapters, image: imageTools, mediaDir: opts.mediaDir } })
   ctx.ai = service.hooks
 
   // 正在调用的达人会被跳过（service 里标了 running），所以每次检查不用等上一次的调用结束

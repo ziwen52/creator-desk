@@ -44,6 +44,7 @@ export async function runSelfCheck(conn: RealConnection, now: number): Promise<C
     events: bridge ? Object.entries(bridge.events).map(([name, s]) => ({ name, ...s })) : [],
     chatFunctions: bridge?.chatFunctions ?? [],
     contactFunctions: bridge?.contactFunctions ?? [],
+    mediaDownload: bridge ? (bridge.mediaDownload ?? false) : null,
     probeError
   }
 }

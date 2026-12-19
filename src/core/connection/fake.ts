@@ -5,6 +5,7 @@ import {
   type Connection,
   type ConnectionErrorCode,
   type ConnectionStatus,
+  type MediaDownload,
   type NumberCheck,
   type SendResult,
   type StatusInfo,
@@ -36,6 +37,10 @@ export interface FakeConnection extends Connection {
   addOfflineMessage(phone: string, direction: 'in' | 'out', text: string): WaMessage
   /** 原样触发一次消息事件（按方向分到 onIncoming / onOutgoing），用于测试重复事件、群聊消息等 */
   emit(msg: WaMessage): void
+  /** 准备一条媒体消息的内容（downloadMedia 返回它）；error 模拟下载失败 */
+  setMedia(messageId: string, media: { bytes: Uint8Array; mimetype: string } | { error: string }): void
+  /** downloadMedia 被调用的消息 ID */
+  readonly mediaDownloads: string[]
   /** 下一次发送失败 */
   failNextSend(code: ConnectionErrorCode): void
   /** 消息是否已读（已读不回的号码发出后立即已读） */
@@ -107,9 +112,22 @@ export function createFakeConnection(clock: Clock, initial: ConnectionStatus = '
     return () => void set.delete(cb)
   }
 
+  const media = new Map<string, { bytes: Uint8Array; mimetype: string } | { error: string }>()
+  const mediaDownloads: string[] = []
   const fake: FakeConnection = {
     outgoingEventTiming: 'before',
     sent,
+    mediaDownloads,
+    setMedia: (id, m) => void media.set(id, m),
+    async downloadMedia(id, maxBytes): Promise<MediaDownload> {
+      if (info.status !== 'connected') throw new ConnectionError('NOT_CONNECTED', `未连接（${info.status}）`)
+      mediaDownloads.push(id)
+      const m = media.get(id)
+      if (!m) return { ok: false, reason: 'unavailable', message: '没有这条媒体' }
+      if ('error' in m) return { ok: false, reason: 'failed', message: m.error }
+      if (m.bytes.length > maxBytes) return { ok: false, reason: 'too_large', message: '图片太大', size: m.bytes.length }
+      return { ok: true, bytes: m.bytes, mimetype: m.mimetype }
+    },
     status: () => info,
     sendText: (phone, text) => send(phone, text, 'chat', null),
     sendImage: (phone, filePath, caption) => send(phone, caption ?? '', 'image', filePath.split(/[\\/]/).pop() ?? filePath),

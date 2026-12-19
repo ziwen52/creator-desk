@@ -68,6 +68,10 @@ export function SelfCheckPanel(): React.JSX.Element {
                   ? `齐全（${result.required.functions.length} 个函数，${result.required.events.length} 个事件）`
                   : `缺少：${result.missing.join('、')}`}
             </dd>
+            <dt>图片下载</dt>
+            <dd className={result.mediaDownload === false ? 'error' : ''}>
+              {result.mediaDownload === null ? '尚未检查' : result.mediaDownload ? '可用' : '不可用（对方发来的图片不会下载和识别）'}
+            </dd>
             <dt>wa-js</dt>
             <dd>
               {result.wajs.version}，哈希{result.wajs.hashOk ? '一致' : '不一致'}，已注入：{yesNo(result.injected)}

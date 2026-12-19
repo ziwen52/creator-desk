@@ -5,6 +5,7 @@
  * - 影子档：跟进 / 阶段通知照 M3 的方式走，AI 只写记录；
  * - 我手动发消息（人工参与）：这位达人的旧草稿和在途的调用作废（不重来）；暂停 AI：完全不调用；
  * - 发件箱发出前再查一次（总开关、暂停、人工参与），我确认过的草稿除外；发出后应用草稿里勾选的建议。
+ * - 看图：图片下载完识别一次（vision.ts）；新消息里有还没识别完的图片时，回复最多等 VISION_WAIT_MS，超时按「暂时看不到」继续。
  * 流程（flow）通过 AiHooks 调进来；flow 不依赖 ai。
  */
 import type { EventBus } from '../events'
@@ -16,6 +17,8 @@ import { expireDrafts, onTaskSent, reclaimNotices, settleQueued, voidDrafts } fr
 import { executeJob, isEngaged, skipReason, type Current, type JobInput, type RunEnd } from './runner'
 import { getAiSettings, stageAllowed, tierFor } from './settings'
 import { pruneRuns, refUsed, runForRef } from './store'
+import { imagesAwaitingVision, pruneMedia, type StoredMessage } from '../messages'
+import { createVisionService, VISION_WAIT_MS, type VisionDeps } from './vision'
 
 /** 实时消息之外，补抓到的消息只有这么新才触发回复 */
 export const CATCHUP_REPLY_WINDOW_MS = 6 * 3_600_000
@@ -43,12 +46,18 @@ export interface AiService {
   onSent(task: OutboxTask): void
   /** 发件箱发送前：AI 的自动任务在总开关关了、暂停 AI、人工参与时不发（返回取消原因） */
   checkBeforeSend(task: OutboxTask): string | null
+  /** 一张图片下载完成：识别一次（测试可以 await） */
+  onMediaReady(msg: StoredMessage): Promise<void>
+  /** 当前设置下有没有能看图的适配器 */
+  visionAvailable(): Promise<boolean>
 }
 
 export interface AiServiceOptions {
   ctx: FlowContext
   router: AdapterRouter
   random?: () => number
+  /** 看图：适配器、缩图工具、图片目录。不传就不识别图片（全部按「暂时看不到」） */
+  vision?: Omit<VisionDeps, 'ctx'>
 }
 
 export function createAiService(o: AiServiceOptions): AiService {
@@ -57,6 +66,7 @@ export function createAiService(o: AiServiceOptions): AiService {
   const random = o.random ?? ctx.random
   const jobs = new Map<number, Job>()
   let lastPrune = 0
+  const vision = o.vision ? createVisionService({ ctx, ...o.vision }) : null
   const nonce = (): string => Array.from({ length: 4 }, () => Math.floor(random() * 0x10000).toString(16).padStart(4, '0')).join('')
 
   const jobFor = (creatorId: number): Job => {
@@ -69,6 +79,12 @@ export function createAiService(o: AiServiceOptions): AiService {
   }
 
   const enabled = (): boolean => getAiSettings(db).enabled
+
+  /** 新消息里有图片还在下载或识别：入库后 VISION_WAIT_MS 内先不调用 */
+  const waitingForVision = (j: Job, now: number): boolean => {
+    const ids = j.replyRefs.filter((r) => r.startsWith('msg:')).map((r) => r.slice(4))
+    return imagesAwaitingVision(db, ids).some((m) => now - m.createdAt < VISION_WAIT_MS)
+  }
 
   /** 影子档：只记录 AI 会怎么写，流程照 M3 走 */
   const shadowRun = (c: Creator, input: Omit<JobInput, 'creatorId' | 'forceShadow'>): void => {
@@ -164,7 +180,10 @@ export function createAiService(o: AiServiceOptions): AiService {
       const now = clock.now()
       if (now - lastPrune > DAY_MS) {
         lastPrune = now
-        pruneRuns(db, now - getAiSettings(db).retentionDays * DAY_MS)
+        const before = now - getAiSettings(db).retentionDays * DAY_MS
+        pruneRuns(db, before)
+        // 对方发来的图片跟 AI 记录一起到期（识别出的描述留在消息上）
+        if (o.vision) pruneMedia(db, o.vision.mediaDir, before)
       }
       expireDrafts(ctx)
       settleQueued(ctx)
@@ -173,7 +192,7 @@ export function createAiService(o: AiServiceOptions): AiService {
         jobs.clear()
         return []
       }
-      const due = [...jobs.values()].filter((j) => !j.running && j.dueAt <= now)
+      const due = [...jobs.values()].filter((j) => !j.running && j.dueAt <= now && !waitingForVision(j, now))
       return Promise.all(
         due.map(async (j) => {
           if (!j.replyRefs.length && !j.followup && !j.notices.length) {
@@ -228,6 +247,12 @@ export function createAiService(o: AiServiceOptions): AiService {
       if (c?.aiPaused) return 'AI 已暂停，在途的 AI 任务取消'
       if (c && isEngaged(c, clock.now())) return '人工参与中：AI 不自动发，在途的 AI 任务取消'
       return null
+    },
+    async onMediaReady(msg) {
+      if (vision) await vision.recognize(msg)
+    },
+    async visionAvailable() {
+      return vision ? vision.available() : false
     }
   }
 }
@@ -243,6 +268,9 @@ export function subscribeAi(events: EventBus, service: AiService): () => void {
       } catch (error) {
         console.warn('[ai] 处理新消息出错：', errText(error))
       }
+    }),
+    events.on('media.ready', ({ msg }) => {
+      service.onMediaReady(msg).catch((error: unknown) => console.warn('[ai] 看图出错：', errText(error)))
     }),
     events.on('outbox.sent', ({ task }) => {
       try {

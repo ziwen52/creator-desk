@@ -6,7 +6,7 @@
  * 某个处理函数抛错时，错误抛给发事件的一方，后面的处理函数不再调用（和以前直接调用一致）；
  * 不想影响别人的订阅者自己 try/catch（见 ai 的 subscribeAi）。
  */
-import type { CapturedBy, InboundMessage } from '../messages/model'
+import type { CapturedBy, InboundMessage, StoredMessage } from '../messages/model'
 import type { OutboxTask } from '../outbox/model'
 
 export interface CoreEvents {
@@ -14,6 +14,8 @@ export interface CoreEvents {
   'message.stored': { msg: InboundMessage; capturedBy: CapturedBy }
   /** 一个 LID 对话换算出了手机号 */
   'phone.resolved': { chatId: string; phone: string }
+  /** 对方发来的一张图片下载完成（ai 识别） */
+  'media.ready': { msg: StoredMessage }
   /** 发件箱发出了一条任务（含人工确认发出） */
   'outbox.sent': { task: OutboxTask }
 }

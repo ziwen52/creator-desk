@@ -5,7 +5,9 @@
 import type { Clock } from '../clock'
 import { LEGACY_STAGE_NAMES, STAGES, stageIs, stagesWhere } from '../stages'
 import { defineSettings, readSettings, saveSettings, type Db, type SettingChange } from '../db'
-import { type AdapterConfig, type AiSettings, aiSettingsSchema, type AiTrigger, type Tier, TIERS } from './model'
+import { type AdapterConfig, type AiSettings, aiSettingsSchema, type AiTrigger, type Tier, TIERS, type VisionAdapterChoice } from './model'
+
+export const VISION_ADAPTER_LABELS: Record<VisionAdapterChoice, string> = { auto: '自动（主用支持就用主用，否则用备用）', primary: '主用', backup: '备用' }
 
 /** 产品讲解、待下单由我人工处理，任何设置都不能让 AI 处理 */
 export const NEVER_AI_STAGES: readonly string[] = stagesWhere('manual')
@@ -38,7 +40,10 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
   dailyCallLimit: 300,
   perCreatorDaily: 6,
   retentionDays: 90,
-  timeoutSec: 120
+  timeoutSec: 120,
+  visionEnabled: true,
+  visionAdapter: 'auto',
+  visionDailyLimit: 200
 }
 
 const KEY = 'ai.settings'
@@ -126,8 +131,11 @@ export const AI_SETTINGS = defineSettings<AiSettings>({
     mergeWaitSec: { label: '合并等待时间', unit: '秒', advanced: true },
     dailyCallLimit: { label: '每天最多调用', unit: '次', advanced: true },
     perCreatorDaily: { label: '每位达人每天最多 AI 消息', unit: '条', advanced: true },
-    retentionDays: { label: '记录保留天数', unit: '天', advanced: true },
-    timeoutSec: { label: '调用超时', unit: '秒', advanced: true }
+    retentionDays: { label: '记录保留天数', unit: '天', description: '对方发来的图片也保留这么久，到期删除图片文件（识别出的文字描述保留）', advanced: true },
+    timeoutSec: { label: '调用超时', unit: '秒', advanced: true },
+    visionEnabled: { label: '识别图片' },
+    visionAdapter: { label: '看图用哪个适配器', format: (v) => VISION_ADAPTER_LABELS[v as VisionAdapterChoice] ?? String(v) },
+    visionDailyLimit: { label: '每天最多看图', unit: '次', advanced: true }
   },
   read: (get) => readAiSettings(get(KEY)),
   // 先按 schema 检查类型（不合法时抛 zod 的错），再检查是否合理

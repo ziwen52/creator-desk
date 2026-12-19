@@ -10,6 +10,8 @@ import {
   type CapturedBy
 } from './store'
 import { isPersonalChat, isSystemMessageType, type InboundMessage, type MessageFeed } from './port'
+import { createMediaFetcher, type MediaFetcher } from './media'
+import { MEDIA_TYPES, type StoredMessage } from './model'
 
 /** 补抓间隔与每个号码拉取的条数。 */
 export const CATCH_UP_INTERVAL_MS = 30 * 60_000
@@ -44,6 +46,8 @@ export interface MessageSyncOptions {
   /** 一个 LID 对话换算出了手机号（这个对话的消息已经补上手机号） */
   onPhoneResolved?: (chatId: string, phone: string) => void
   onError?: (context: string, error: unknown) => void
+  /** 下载对方发来的图片：存到 dir（数据目录 media/）；下载完调用 onReady（交给 ai 识别）。不传就不下载 */
+  media?: { dir: string; onReady?: (msg: StoredMessage) => void }
 }
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
@@ -54,11 +58,16 @@ export function createMessageSync(opts: MessageSyncOptions): MessageSync {
   const fail = (context: string, error: unknown): void => opts.onError?.(context, error)
   const unsubscribers: (() => void)[] = []
   let running: Promise<CatchUpResult> | null = null
+  const media: MediaFetcher | null = opts.media
+    ? createMediaFetcher({ db, clock, feed: connection, dir: opts.media.dir, onReady: opts.media.onReady, onChange: changed, onError: fail })
+    : null
 
   function store(msg: InboundMessage, capturedBy: CapturedBy): boolean {
     if (!isPersonalChat(msg.chatId) || isSystemMessageType(msg.type)) return false
     const source = msg.direction === 'in' ? 'incoming' : 'manual'
-    return recordMessage(db, clock, msg, { source, capturedBy }) === 'inserted'
+    const inserted = recordMessage(db, clock, msg, { source, capturedBy }) === 'inserted'
+    if (inserted && media && msg.direction === 'in' && MEDIA_TYPES.includes(msg.type)) void media.fetch(msg.id)
+    return inserted
   }
 
   function stored(msg: InboundMessage, capturedBy: CapturedBy): void {
@@ -152,7 +161,11 @@ export function createMessageSync(opts: MessageSyncOptions): MessageSync {
         connection.onOutgoing(onLive),
         connection.onStatus((info) => {
           if (info.status === 'connected') {
-            void api.catchUp().catch((error: unknown) => fail('补抓', error))
+            void api
+              .catchUp()
+              .catch((error: unknown) => fail('补抓', error))
+              .then(() => media?.resumePending())
+              .catch((error: unknown) => fail('补下载图片', error))
           }
         })
       )

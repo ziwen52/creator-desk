@@ -3,7 +3,7 @@ import { creatorNames } from '../creators'
 import type { Db } from '../db'
 import type { InboundMessage, SentResult } from './port'
 
-import type { CapturedBy, Conversation, MessageSource, RecordOutcome, StoredMessage } from './model'
+import { CATCHUP_MEDIA_MS, MEDIA_TYPES, type CapturedBy, type Conversation, type MediaStatus, type MessageSource, type RecordOutcome, type StoredMessage, type VisionStatus } from './model'
 
 export type { CapturedBy, Conversation, MessageSource, RecordOutcome, StoredMessage }
 
@@ -21,6 +21,15 @@ interface MessageRow {
   template_id: number | null
   outbox_task_id: number | null
   captured_by: CapturedBy
+  media_file: string | null
+  media_status: MediaStatus | null
+  media_error: string | null
+  media_size: number | null
+  vision_status: VisionStatus | null
+  vision_desc: string | null
+  vision_text: string | null
+  vision_kind: string | null
+  vision_at: number | null
 }
 
 const toMessage = (r: MessageRow): StoredMessage => ({
@@ -36,8 +45,19 @@ const toMessage = (r: MessageRow): StoredMessage => ({
   source: r.source,
   templateId: r.template_id,
   outboxTaskId: r.outbox_task_id,
-  capturedBy: r.captured_by
+  capturedBy: r.captured_by,
+  media: r.media_status ? { status: r.media_status, file: r.media_file, error: r.media_error, size: r.media_size } : null,
+  vision: r.vision_status
+    ? { status: r.vision_status, description: r.vision_desc, text: r.vision_text, kind: r.vision_kind, at: r.vision_at }
+    : null
 })
+
+/** 对方发来的图片：补抓的旧消息超过 7 天不下载；其他新图片等下载、等识别 */
+function initialMedia(msg: InboundMessage, capturedBy: CapturedBy, now: number): { media: MediaStatus | null; error: string | null; vision: VisionStatus | null } {
+  if (msg.direction !== 'in' || !MEDIA_TYPES.includes(msg.type)) return { media: null, error: null, vision: null }
+  if (capturedBy === 'catchup' && now - msg.at > CATCHUP_MEDIA_MS) return { media: 'skipped', error: '补抓的旧消息超过 7 天，不下载', vision: 'none' }
+  return { media: 'pending', error: null, vision: 'pending' }
+}
 
 export interface RecordOptions {
   source: MessageSource
@@ -57,13 +77,15 @@ export function recordMessage(db: Db, clock: Clock, msg: InboundMessage, opts: R
       | { id: number; source: MessageSource; phone: string | null }
       | undefined
     if (!existing) {
+      const m = initialMedia(msg, opts.capturedBy, clock.now())
       db.prepare(
         `INSERT INTO messages (wa_id, chat_id, phone, direction, sent_at, type, body, media_file_name,
-           source, template_id, outbox_task_id, captured_by, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           source, template_id, outbox_task_id, captured_by, created_at, media_status, media_error, vision_status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         msg.id, msg.chatId, msg.phone, msg.direction, msg.at, msg.type, msg.text, msg.mediaFileName,
-        opts.source, opts.templateId ?? null, opts.outboxTaskId ?? null, opts.capturedBy, clock.now()
+        opts.source, opts.templateId ?? null, opts.outboxTaskId ?? null, opts.capturedBy, clock.now(),
+        m.media, m.error, m.vision
       )
       return 'inserted'
     }

@@ -5,8 +5,9 @@ import {
   adoption,
   applyDraftOnly,
   AI_STAGE_CHOICES,
-  AI_TRIGGER_LABELS,
+  RUN_TRIGGER_LABELS,
   callsSince,
+  visionCallsSince,
   clearCliCheckCache,
   DEFAULT_BASELINE,
   discardDraft,
@@ -57,7 +58,7 @@ function runView(db: Db, r: AiRun): AiRunView {
     creatorName: c?.name ?? null,
     creatorPhone: c?.phone ?? null,
     trigger: r.trigger,
-    triggerLabel: AI_TRIGGER_LABELS[r.trigger],
+    triggerLabel: RUN_TRIGGER_LABELS[r.trigger],
     tier: r.tier,
     status: r.status,
     outcome: r.outcome,
@@ -82,9 +83,10 @@ function runView(db: Db, r: AiRun): AiRunView {
 export function registerAiIpc(deps: AiIpcDeps): void {
   const { db, clock, ctx, ai } = deps
 
-  const view = (): AiSettingsView => {
+  const view = async (): Promise<AiSettingsView> => {
     const s = getAiSettings(db)
-    const calls = callsSince(db, startOfLocalDay(clock.now()))
+    const today = startOfLocalDay(clock.now())
+    const calls = callsSince(db, today)
     return {
       settings: s as AiSettingsView['settings'],
       keys: { primary: hasKey('primary'), backup: hasKey('backup') },
@@ -96,11 +98,12 @@ export function registerAiIpc(deps: AiIpcDeps): void {
       techRules: TECH_RULES,
       adapterLabels: { anthropic: ADAPTER_LABELS.anthropic, openai: ADAPTER_LABELS.openai, ollama: ADAPTER_LABELS.ollama, claude_cli: ADAPTER_LABELS.claude_cli, codex_cli: ADAPTER_LABELS.codex_cli },
       today: { calls, limit: s.dailyCallLimit },
-      factsMissing: !listBrands(db).some((b) => !!b.facts?.trim())
+      factsMissing: !listBrands(db).some((b) => !!b.facts?.trim()),
+      vision: { available: await ai.service.visionAvailable().catch(() => false), today: visionCallsSince(db, today), limit: s.visionDailyLimit }
     }
   }
 
-  const save = (patch: Partial<AiSettings>): AiSettingsView => {
+  const save = (patch: Partial<AiSettings>): Promise<AiSettingsView> => {
     const before = getAiSettings(db)
     const { changes } = saveAiSettings(db, clock, patch)
     for (const c of changes) console.info(`[ai] ${c.label}：${c.from} → ${c.to}`)

@@ -11,6 +11,7 @@ import {
   deriveStatus,
   normalizePhone,
   type Connection,
+  type MediaDownload,
   type RawConnectionSnapshot,
   type StatusInfo,
   type WaMessage
@@ -45,9 +46,16 @@ export const bridgeStatusSchema = z.object({
   events: z.record(z.string(), eventStatSchema),
   chatFunctions: z.array(z.string()),
   contactFunctions: z.array(z.string()),
+  /** WPP.chat.downloadMedia 在不在（不在就不下载图片） */
+  mediaDownload: z.boolean().optional(),
   title: z.string()
 })
 export type BridgeStatus = z.infer<typeof bridgeStatusSchema>
+const mediaResultSchema = z.union([
+  z.object({ base64: z.string(), mimetype: z.string() }),
+  z.object({ error: z.enum(['too_large', 'unavailable', 'failed']), message: z.string().optional(), size: z.number().optional() })
+])
+
 const sendResultSchema = z.union([
   z.object({ error: z.literal('NOT_REGISTERED') }),
   z.object({ id: z.string(), ack: z.number() })
@@ -198,6 +206,18 @@ export function createRealConnection(clock: Clock, log: (msg: string, err?: unkn
     async checkNumber(phone) {
       assertConnected()
       return z.enum(['registered', 'not_registered']).parse(await client().request('checkNumber', { phone: normalizePhone(phone) }))
+    },
+    async downloadMedia(messageId, maxBytes): Promise<MediaDownload> {
+      assertConnected()
+      let res: unknown
+      try {
+        res = await client().request('downloadMedia', { id: messageId, maxBytes }, 120_000)
+      } catch (error) {
+        return { ok: false, reason: 'failed', message: error instanceof Error ? error.message : String(error) }
+      }
+      const r = mediaResultSchema.parse(res)
+      if ('error' in r) return { ok: false, reason: r.error, message: r.message ?? (r.error === 'too_large' ? '图片太大' : '下载失败'), size: r.size }
+      return { ok: true, bytes: new Uint8Array(Buffer.from(r.base64, 'base64')), mimetype: r.mimetype }
     },
     async resolvePhone(chatId) {
       assertConnected()

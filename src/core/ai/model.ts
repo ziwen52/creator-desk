@@ -6,6 +6,12 @@ import { STAGES } from '../stages'
 export const AI_TRIGGERS = ['reply', 'followup', 'stage_notice', 'recontact'] as const
 export type AiTrigger = (typeof AI_TRIGGERS)[number]
 export const AI_TRIGGER_LABELS: Record<AiTrigger, string> = { reply: '回复', followup: '跟进', stage_notice: '阶段通知', recontact: '再次联系' }
+/** ai_runs 里的触发类型：四种回复触发 + 看图（看图不参与档位和采纳统计） */
+export type RunTrigger = AiTrigger | 'vision'
+export const RUN_TRIGGER_LABELS: Record<RunTrigger, string> = { ...AI_TRIGGER_LABELS, vision: '看图' }
+/** 看图用哪个适配器：auto = 主用支持就用主用，否则用备用 */
+export const VISION_ADAPTERS = ['auto', 'primary', 'backup'] as const
+export type VisionAdapterChoice = (typeof VISION_ADAPTERS)[number]
 
 /** 档位：影子（只记录）/ 草稿（我审核后发）/ 自动（没被拦截的直接进发件箱） */
 export const TIERS = ['shadow', 'draft', 'auto'] as const
@@ -54,9 +60,18 @@ export interface AdapterResult {
   error: string | null
 }
 
+/** 看图请求：一张已缩好的 JPEG（长边不超过 1568 像素） */
+export interface VisionRequest extends AdapterRequest {
+  image: { base64: string; mimetype: 'image/jpeg' }
+}
+
 export interface ModelAdapter {
   kind: AdapterKind
   call(req: AdapterRequest): Promise<AdapterResult>
+  /** 支持看图吗（Ollama 要问模型）；没有这个方法 = 不支持 */
+  supportsVision?(): Promise<boolean>
+  /** 看图（每张图只调用一次） */
+  see?(req: VisionRequest): Promise<AdapterResult>
 }
 
 export interface AdapterConfig {
@@ -103,7 +118,11 @@ export const aiSettingsSchema = z
     dailyCallLimit: z.number().int().min(1).max(100_000),
     perCreatorDaily: z.number().int().min(1).max(100),
     retentionDays: z.number().int().min(1).max(3650),
-    timeoutSec: z.number().int().min(5).max(900)
+    timeoutSec: z.number().int().min(5).max(900),
+    /** 识别对方发来的图片 */
+    visionEnabled: z.boolean(),
+    visionAdapter: z.enum(VISION_ADAPTERS),
+    visionDailyLimit: z.number().int().min(1).max(10_000)
   })
   .strict()
 export type AiSettings = z.infer<typeof aiSettingsSchema>
@@ -133,6 +152,8 @@ export interface AiSettingsView {
   today: { calls: number; limit: number }
   /** 没有任何品牌事实卡（设置页提示「AI 回答产品问题容易编造」） */
   factsMissing: boolean
+  /** 看图：当前设置下有没有能看图的适配器；今天已看图次数和上限 */
+  vision: { available: boolean; today: number; limit: number }
 }
 
 // ---------- AI 的输出 ----------
@@ -216,7 +237,7 @@ export interface AiRunView {
   creatorName: string | null
   /** 打开对话用 */
   creatorPhone: string | null
-  trigger: AiTrigger
+  trigger: RunTrigger
   triggerLabel: string
   tier: Tier
   status: string
@@ -277,7 +298,10 @@ export const aiSettingsPatchSchema = z
     dailyCallLimit: z.number(),
     perCreatorDaily: z.number(),
     retentionDays: z.number(),
-    timeoutSec: z.number()
+    timeoutSec: z.number(),
+    visionEnabled: z.boolean(),
+    visionAdapter: z.enum(VISION_ADAPTERS),
+    visionDailyLimit: z.number()
   })
   .partial()
   .strict()

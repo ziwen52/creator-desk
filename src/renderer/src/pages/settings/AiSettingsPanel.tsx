@@ -72,6 +72,9 @@ export function AiSettingsPanel(): React.JSX.Element {
       <p className="muted">
         AI 只负责写要发的话和判断意向；发送一律走发件箱，发送前的实时检查和安全阀照常生效。审核通过 / 打回 / 跳过、产品讲解、待下单、标骗子、改政策只能由你操作。今天已调用 {view.today.calls} / {view.today.limit} 次。
       </p>
+      <p className="muted">
+        发给 AI 的内容：最近 20 条聊天（号码和邮箱已遮盖）、达人资料（不含手机号）、品牌事实卡、范例和回复规则，会发给你选的 AI 服务商。对方发的图片也会发给 AI 服务商识别（每张只识别一次，以后只发文字描述）。
+      </p>
       {view.factsMissing && <p className="warn-text">没有事实卡，AI 回答产品问题容易编造。请到「素材库 → 品牌事实卡」填写产品卖点、材质、尺码等。</p>}
       <div className="form-grid">
         <label className="check span-2">
@@ -117,6 +120,30 @@ export function AiSettingsPanel(): React.JSX.Element {
           <p className="muted">影子档：只记录「AI 会怎么写」，跟进和阶段通知照 M3 的方式发范例（没有范例就通知你）。被拦下的内容在自动档也会变成草稿并通知你。</p>
         </fieldset>
 
+        <fieldset className="field span-2">
+          <legend>看图（对方发来的图片：识别一次，存下文字描述给 AI 参考）</legend>
+          <label className="check">
+            <input type="checkbox" checked={form.visionEnabled} onChange={(e) => set('visionEnabled', e.target.checked)} />
+            识别图片
+          </label>
+          <label className="inline">
+            <span>看图用哪个适配器</span>
+            <select value={form.visionAdapter} onChange={(e) => set('visionAdapter', e.target.value as AiSettingsData['visionAdapter'])}>
+              <option value="auto">自动（主用支持就用主用，否则用备用）</option>
+              <option value="primary">主用</option>
+              <option value="backup">备用</option>
+            </select>
+          </label>
+          <label className="inline">
+            <span>每天最多看图（次）</span>
+            <input type="number" min={1} value={form.visionDailyLimit} onChange={(e) => set('visionDailyLimit', Math.round(Number(e.target.value)))} />
+          </label>
+          <p className="muted">今天已看图 {view.vision.today} / {view.vision.limit} 次。CLI 适配器不能看图；Ollama 只有视觉模型能看图。</p>
+          {form.visionEnabled && !view.vision.available && (
+            <p className="warn-text">已保存的设置里没有能看图的适配器：对方发来的图片在聊天记录里只会写「暂时看不到内容」。</p>
+          )}
+        </fieldset>
+
         <label className="field">
           <span>把握度阈值（低于这个值变草稿，0–1）</span>
           <input type="number" min={0} max={1} step={0.05} value={form.confidenceThreshold} onChange={(e) => set('confidenceThreshold', Number(e.target.value))} />
@@ -138,7 +165,7 @@ export function AiSettingsPanel(): React.JSX.Element {
           <input type="number" min={5} value={form.timeoutSec} onChange={(e) => set('timeoutSec', Math.round(Number(e.target.value)))} />
         </label>
         <label className="field">
-          <span>AI 记录保留天数</span>
+          <span>AI 记录保留天数（对方发来的图片也保留这么久）</span>
           <input type="number" min={1} value={form.retentionDays} onChange={(e) => set('retentionDays', Math.round(Number(e.target.value)))} />
         </label>
 
