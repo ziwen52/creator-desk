@@ -1,5 +1,5 @@
 /**
- * WhatsApp 页右边的 AI 助手栏：只放每条消息都要用的四块——状态、AI 草稿、让 AI 写、下一个。
+ * WhatsApp 页右边的 AI 助手栏：状态、一键提示（视频 / 链接）、紧凑清单行、AI 草稿、让 AI 写、下一个。
  * 其他内容（完整待办、达人完整信息）在「待办」页，点「详情」过去。
  */
 import type { CreatorView } from '../../../../preload/api'
@@ -8,7 +8,9 @@ import { nextInQueue } from '../../assistant/queue'
 import { showDetail } from '../../navigation'
 import { fmtDuration } from '../creators/flow-ui'
 import { AskAi } from './AskAi'
+import { AssistantChecklist } from './AssistantChecklist'
 import { AssistantDraft } from './AssistantDraft'
+import { AssistantHints } from './AssistantHints'
 import type { AssistantData } from './useAssistant'
 
 const FOREVER_AFTER_MS = 3650 * 86_400_000
@@ -43,7 +45,8 @@ function Hint(props: { data: AssistantData }): React.JSX.Element {
 }
 
 export function AssistantBar(props: { data: AssistantData; onCollapse: () => void }): React.JSX.Element {
-  const { creator: c, queue, attention } = props.data
+  const { creator: c, queue, attention, pending } = props.data
+  const hints = c ? (pending?.alerts ?? []).filter((a) => a.kind === 'hint' && a.creatorId === c.id) : []
   const next = nextInQueue(queue, c?.phone ?? null)
   const tag = c ? aiTag(c) : null
   return (
@@ -68,6 +71,8 @@ export function AssistantBar(props: { data: AssistantData; onCollapse: () => voi
         </div>
         {c ? (
           <>
+            <AssistantHints hints={hints} onDone={props.data.reload} />
+            <AssistantChecklist key={c.id} creator={c} onDone={props.data.reload} />
             <AssistantDraft creatorId={c.id} />
             <AskAi creatorId={c.id} disabledReason={askBlocked(c)} onDone={props.data.reload} />
           </>

@@ -105,14 +105,27 @@ describe('草稿档：建议确认前不写入资料', () => {
   })
 
   it('应用前重新检查：阶段已经变了的建议跳过并说明', async () => {
-    const s = setupAi({ settings: { tierGlobal: 'draft' } })
+    const s = setupAi({ settings: { tierGlobal: 'draft', mergeWaitSec: 60 } })
     const { c, d } = await draftFor(s, '15556005')
-    setStageManually(s.flowCtx, c.id, STAGE.talking, '测试：我改了阶段')
+    setStageManually(s.flowCtx, c.id, STAGE.notNow, '测试：我改了阶段')
     applyDraftOnly(s.flowCtx, d.id, ['stage:清单:验证视频'])
     const sug = getRun(s.db, d.id)!.suggestions.find((x) => x.id === 'stage:清单:验证视频')!
     expect(sug.status).toBe('skipped')
     expect(sug.note).toContain(STAGE.prep)
     expect(s.get(c.id).videoStatus).toBe('未收到')
+  })
+
+  it('0.7.0：沟通中的清单建议，草稿确认（发出）后才生效：变待审核并进入合作准备中', async () => {
+    const s = setupAi({ settings: { tierGlobal: 'draft', mergeWaitSec: 60 } })
+    s.primary.push({ text: out({ reply: 'Thanks! (test)', suggested_stage: ['清单:验证视频'] }) })
+    const c = s.creator('15556031', { stage: STAGE.talking })
+    s.conn.simulateReply(c.phone, 'here is my video (test)')
+    await s.advanceAi(2 * MIN)
+    const [d] = s.drafts(c.id)
+    expect(s.get(c.id)).toMatchObject({ stage: STAGE.talking, videoStatus: '未收到' })
+    sendDraft(s.flowCtx, d!.id, d!.draftText!)
+    await s.advanceAi(2 * MIN)
+    expect(s.get(c.id)).toMatchObject({ stage: STAGE.prep, videoStatus: '待审核' })
   })
 
   it('reply 为空但有建议：草稿档显示一张只有建议的卡片', async () => {
@@ -198,7 +211,7 @@ describe('自动档：只有没问题的才应用，而且要等消息真正发�
   }
 
   it('排队后、发出前：资料不变；发出后才应用', async () => {
-    const s = setupAi({ settings: { tierGlobal: 'auto' } })
+    const s = setupAi({ settings: { tierGlobal: 'auto', mergeWaitSec: 60 } })
     const { c, before, run } = await queuedAuto(s, '15556120')
     expect(snapshot(s, c.id)).toEqual(before)
     expect(getRun(s.db, run.id)!.suggestions.every((x) => x.status === 'queued')).toBe(true)

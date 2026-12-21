@@ -17,6 +17,22 @@ export type SendMode = (typeof SEND_MODES)[number]
 
 export const MAX_EXPIRE_HOURS = 720
 
+/** 任务的一部分（文字或一张图片）：各自记录状态和 WhatsApp 消息 ID */
+export const partStateSchema = z.object({
+  type: z.enum(['text', 'image']),
+  text: z.string(),
+  /** 图片文件名 */
+  name: z.string().nullable(),
+  status: z.enum(['pending', 'sent', 'failed']),
+  waId: z.string().nullable(),
+  reason: z.string().nullable(),
+  /** 最近一次开始发送这一部分的时间（判断「自己发出的消息」事件是不是本应用发的） */
+  triedAt: z.number().nullable().optional(),
+  /** 没有算发出的尝试留下的 WhatsApp 消息 ID（上传失败的本地消息等） */
+  attempts: z.array(z.string()).optional()
+})
+export type PartState = z.infer<typeof partStateSchema>
+
 /** 发件箱任务 */
 export const outboxTaskSchema = z.object({
   id: z.number().int(),
@@ -36,6 +52,8 @@ export const outboxTaskSchema = z.object({
   status: z.enum(TASK_STATUSES),
   attempts: z.number().int(),
   partsSent: z.number().int(),
+  /** 文字和每张图片的状态（0.7.0） */
+  parts: z.array(partStateSchema),
   reason: z.string().nullable(),
   nextTryAt: z.number().nullable(),
   sendingAt: z.number().nullable(),

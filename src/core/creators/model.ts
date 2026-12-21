@@ -202,6 +202,9 @@ export interface PreviewRow {
   line: number
   rawPhone: string
   phone: string
+  /** 号码的提示：「已补 +1」、按国家区号解析无效、有歧义（warning 为 true 时标黄，可以在预览里改号码） */
+  phoneNote: string
+  phoneWarning: boolean
   status: RowStatus
   reason: string
   fields: CreatorPatch
@@ -214,7 +217,7 @@ export interface PreviewRow {
 export interface ImportPreview {
   history: boolean
   rows: PreviewRow[]
-  counts: Record<RowStatus, number> & { needsStage: number }
+  counts: Record<RowStatus, number> & { needsStage: number; phoneWarnings: number }
   /** 被识别为收件地址、不会导入的列 */
   addressColumns: string[]
 }

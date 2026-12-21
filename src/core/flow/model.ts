@@ -71,7 +71,7 @@ export interface FlowLogEntry {
 }
 
 /** check_form / draft / video_published 只剩旧数据（M3.1 起不再产生） */
-export type AlertKind = 'review' | 'ready' | 'check_form' | 'other_product' | 'video_published' | 'no_template' | 'stay' | 'draft' | 'new_inbound' | 'ai' | 'todo' | 'attention'
+export type AlertKind = 'review' | 'ready' | 'check_form' | 'other_product' | 'video_published' | 'no_template' | 'stay' | 'draft' | 'new_inbound' | 'ai' | 'todo' | 'attention' | 'hint'
 
 export interface DraftPayload {
   taskKey: string
@@ -129,7 +129,13 @@ export interface PendingReply {
   lastAt: number
   lastBody: string
   scammer: boolean
+  /** 同一位达人的通知（新达人主动联系等）并进这一条 */
+  notices: FlowAlertWithPhone[]
 }
+
+/** 「稍后提醒」：1 小时 / 今天晚些 / 明天 */
+export const SNOOZE_CHOICES = ['1h', 'later', 'tomorrow'] as const
+export type SnoozeChoice = (typeof SNOOZE_CHOICES)[number]
 
 /** 「等你审核」的一项：某达人 · 某清单项待审核（一位达人可以同时有好几项） */
 export interface PendingReview {
@@ -152,6 +158,29 @@ export interface EnrollPreviewRow {
   note: string | null
 }
 
+/** 「检查号码格式」：疑似缺了国家区号的号码 */
+export interface PhoneIssue {
+  creatorId: number
+  name: string | null
+  /** 现在存的号码（10 位） */
+  phone: string
+  /** 补上默认国家区号后的号码 */
+  fixed: string
+  /** 补好的号码已经有记录：修正时合并进这条 */
+  mergeWith: number | null
+  /** 因「号码未注册」失败的开场白条数 */
+  failedOpeners: number
+}
+
+export interface PhoneFixResult {
+  fixed: number
+  merged: number
+  /** 修正后的达人（合并的是合并进去的那条） */
+  creatorIds: number[]
+  /** 这些达人因「号码未注册」失败的开场白（可以批量重新排队） */
+  failedOpeners: number
+}
+
 /** 「需要你处理」和普通通知带上号码（打开对话用） */
 export type FlowAlertWithPhone = FlowAlert & { phone: string | null }
 
@@ -160,8 +189,12 @@ export interface PendingView {
   attention: FlowAlertWithPhone[]
   replies: PendingReply[]
   reviews: PendingReview[]
-  /** 普通通知（不含「需要你处理」） */
+  /** 普通通知（不含「需要你处理」）和一键提示 */
   alerts: FlowAlertWithPhone[]
+  /** 超过 3 天自动收起的通知 */
+  collapsed: FlowAlertWithPhone[]
+  /** 设了「稍后提醒」、还没到点的达人（不出现在待办和「下一个」里） */
+  snoozed: { creatorId: number; phone: string; until: number }[]
 }
 
 // ---------- 流程设置 ----------
@@ -228,7 +261,12 @@ export const flowActionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('undo'), logId: positiveId }),
   z.object({ kind: z.literal('productImages'), id: positiveId, templateId: positiveId }),
   z.object({ kind: z.literal('sendTemplate'), id: positiveId, templateId: positiveId }),
-  z.object({ kind: z.literal('dismissAlert'), alertId: positiveId })
+  z.object({ kind: z.literal('dismissAlert'), alertId: positiveId }),
+  z.object({ kind: z.literal('noReply'), id: positiveId }),
+  z.object({ kind: z.literal('snooze'), id: positiveId, choice: z.enum(SNOOZE_CHOICES) }),
+  z.object({ kind: z.literal('ackNotices') }),
+  /** 一键提示：收到视频 → 设为验证视频；收到链接 → 填为亚马逊主页 / TK 账号（value 是我确认后的文字） */
+  z.object({ kind: z.literal('useHint'), alertId: positiveId, use: z.enum(['video', 'amazonUrl', 'tkAccount']), value: text(500).nullable().optional() })
 ])
 export type FlowAction = z.infer<typeof flowActionSchema>
 

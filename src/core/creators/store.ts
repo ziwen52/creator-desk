@@ -172,6 +172,12 @@ export function insertPendingCreator(db: Db, clock: Clock, chatId: string, input
   return getCreator(db, c.id)
 }
 
+/** 修正号码（「检查号码格式」补国家区号）：新号码已被别的记录占用时抛错，由调用方先合并。 */
+export function setCreatorPhone(db: Db, clock: Clock, id: number, phone: string): Creator {
+  db.prepare('UPDATE creators SET phone = ?, updated_at = ? WHERE id = ?').run(phone, clock.now(), id)
+  return getCreator(db, id)!
+}
+
 /** 换算出了手机号：把「号码待解析」的记录改成真实号码（号码已被别的记录占用时抛错，由调用方先合并）。 */
 export function resolveCreatorPhone(db: Db, clock: Clock, id: number, phone: string): Creator {
   db.prepare('UPDATE creators SET phone = ?, phone_pending = 0, updated_at = ? WHERE id = ? AND phone_pending = 1').run(phone, clock.now(), id)

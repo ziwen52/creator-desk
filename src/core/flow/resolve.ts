@@ -13,7 +13,7 @@ import { cancelFlowTasks, changeStage } from './transitions'
 import { STAGE } from '../stages'
 
 /** 合并时，目标记录为空的这些字段从 LID 记录补上 */
-const FILL_FIELDS = ['name', 'tkAccount', 'amazonUrl', 'policy', 'policyAt', 'intent', 'intentProducts', 'intentReason', 'note'] as const
+const FILL_FIELDS = ['name', 'tkAccount', 'amazonUrl', 'policy', 'policyAt', 'intentNote', 'intentSource', 'intentUpdatedAt', 'brand', 'note'] as const
 /** 合作清单：目标记录这一项还没动过（未收到 / 未填）时，用 LID 记录的状态 */
 const CHECK_FIELDS = [
   ['profileStatus', 'profileNote', 'profileAt', '未收到'],
@@ -40,6 +40,20 @@ function fillPatch(target: Creator, from: Creator): CreatorPatch {
   return patch as CreatorPatch
 }
 
+/**
+ * 把 from 这条记录合并进 target（号码 phone）：变化记录、通知、发件箱任务（含已发记录）移过去，
+ * target 为空的资料字段从 from 补上，删掉 from。调用方负责事务和消息归属。
+ */
+export function mergeCreatorInto(ctx: FlowContext, from: Creator, target: Creator, phone: string, reason: string): Creator {
+  moveFlowData(ctx.db, from.id, target.id)
+  moveTasks(ctx.db, from.id, target.id, phone)
+  const patch = fillPatch(target, from)
+  deleteCreators(ctx.db, [from.id])
+  if (Object.keys(patch).length > 0) updateCreators(ctx.db, ctx.clock, [target.id], patch)
+  addLog(ctx.db, ctx.clock, { creatorId: target.id, kind: 'merge', from: from.phone, to: phone, reason, auto: true })
+  return getCreator(ctx.db, target.id)!
+}
+
 /** 一个 LID 对话换算出了手机号。返回合并后的记录（没有「号码待解析」的记录时返回 null）。 */
 export function resolvePendingPhone(ctx: FlowContext, chatId: string, phone: string): Creator | null {
   const pending = getCreatorByPhone(ctx.db, chatId)
@@ -54,20 +68,7 @@ export function resolvePendingPhone(ctx: FlowContext, chatId: string, phone: str
       addLog(ctx.db, ctx.clock, { creatorId: pending.id, kind: 'merge', from: chatId, to: phone, reason: '号码已解析，改为手机号', auto: true })
       return
     }
-    moveFlowData(ctx.db, pending.id, existing.id)
-    moveTasks(ctx.db, pending.id, existing.id, phone)
-    const patch = fillPatch(existing, pending)
-    deleteCreators(ctx.db, [pending.id])
-    if (Object.keys(patch).length > 0) updateCreators(ctx.db, ctx.clock, [existing.id], patch)
-    addLog(ctx.db, ctx.clock, {
-      creatorId: existing.id,
-      kind: 'merge',
-      from: chatId,
-      to: phone,
-      reason: `号码已解析，合并了号码待解析的记录（那边的阶段：${pending.stage}）`,
-      auto: true
-    })
-    result = getCreator(ctx.db, existing.id)!
+    result = mergeCreatorInto(ctx, pending, existing, phone, `号码已解析，合并了号码待解析的记录（那边的阶段：${pending.stage}）`)
     // LID 那边收到的是这位达人的回复：照常取消还没发的跟进，已建联的转为沟通中
     cancelFlowTasks(ctx, existing.id, '达人回复了')
     if (result.stage === STAGE.connected && !result.fromHistory && !result.blacklisted) result = changeStage(ctx, result, STAGE.talking, { reason: '达人回复了（号码解析后合并）', auto: true })

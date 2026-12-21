@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { errorText } from '../ui'
 import type { ConnectionSelfCheck } from '../../../preload/api'
 
 function yesNo(value: boolean | null): string {
@@ -25,7 +26,7 @@ export function SelfCheckPanel(): React.JSX.Element {
     window.api.connection
       .selfCheck()
       .then(setResult)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+      .catch((e: unknown) => setError(errorText(e)))
       .finally(() => setRunning(false))
   }
 

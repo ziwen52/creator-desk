@@ -7,9 +7,10 @@ import { EnrollDialog } from './creators/EnrollDialog'
 import { phoneText } from './creators/flow-ui'
 import { ImportDialog } from './creators/ImportDialog'
 import { OpenerDialog } from './creators/OpenerDialog'
+import { PhoneCheckDialog } from './creators/PhoneCheckDialog'
 import { openInWhatsApp } from '../navigation'
 
-type Dialog = { kind: 'import' } | { kind: 'batch' } | { kind: 'opener' } | { kind: 'enroll' } | { kind: 'edit'; creator: CreatorView } | null
+type Dialog = { kind: 'import' } | { kind: 'phones' } | { kind: 'batch' } | { kind: 'opener' } | { kind: 'enroll' } | { kind: 'edit'; creator: CreatorView } | null
 const NO_BRAND = '__none__'
 
 /** 达人：搜索、按阶段和品牌筛选（含历史数据、骗子名单）、勾选后批量修改 / 发送开场白 / 纳入自动流程、导入、导出 CSV。 */
@@ -118,6 +119,7 @@ export function CreatorsPage(): React.JSX.Element {
         <span className="spacer" />
         <button type="button" className="button secondary" onClick={() => setDialog({ kind: 'import' })}>导入</button>
         <button type="button" className="button secondary" onClick={exportCsv}>导出 CSV</button>
+        <button type="button" className="button secondary" onClick={() => setDialog({ kind: 'phones' })}>检查号码格式</button>
       </div>
       <div className="toolbar">
         <span className="muted">共 {list.length} 个，已选 {selected.size} 个</span>
@@ -172,6 +174,7 @@ export function CreatorsPage(): React.JSX.Element {
         </table>
       </div>
       {dialog?.kind === 'import' && meta && <ImportDialog meta={meta} onClose={close} onDone={(m) => { setMessage(m); close() }} />}
+      {dialog?.kind === 'phones' && <PhoneCheckDialog onClose={close} onDone={(m) => { setMessage(m); close() }} />}
       {dialog?.kind === 'batch' && meta && <BatchEditDialog meta={meta} ids={ids} onClose={close} onDone={(m) => { setMessage(m); close() }} />}
       {dialog?.kind === 'opener' && <OpenerDialog ids={ids} onClose={close} />}
       {dialog?.kind === 'enroll' && <EnrollDialog ids={ids} onClose={close} onDone={(m) => { setMessage(m); close() }} />}

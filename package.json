@@ -1,7 +1,7 @@
 {
   "name": "creator-desk",
   "productName": "Creator Desk",
-  "version": "0.6.3",
+  "version": "0.7.0",
   "description": "Desktop workspace for managing creator sampling collaborations over WhatsApp.",
   "private": true,
   "main": "./out/main/index.js",
@@ -38,6 +38,7 @@
     "@anthropic-ai/sdk": "^1.20.0",
     "better-sqlite3": "^13.2.0",
     "electron-updater": "^6.8.11",
+    "libphonenumber-js": "^1.13.19",
     "mammoth": "^1.13.1",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^4.6.7"

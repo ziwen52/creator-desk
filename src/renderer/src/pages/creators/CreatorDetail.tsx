@@ -10,14 +10,15 @@ import { StageActions } from './StageActions'
 import { WhyPanel } from './WhyPanel'
 import { STAGE, stageIs } from '../../../../core/stages'
 
-/** 产品讲解之前：从「产品图片」素材里选一条，走发件箱发送 */
+/** 从「产品图片」素材里选一条，走发件箱发送（任何阶段都能发） */
 export function ProductImagesButton(props: { creator: CreatorView; run: ReturnType<typeof useFlowAction>['run']; busy: boolean }): React.JSX.Element | null {
   const [list, setList] = useState<TemplateView[]>([])
   const [pick, setPick] = useState<number | ''>('')
   useEffect(() => {
     void window.api.templates.list().then((all) => setList(all.filter((t) => t.purpose === 'product_images' && t.enabled)))
   }, [])
-  if (!stageIs(props.creator.stage, 'canSendImages') || props.creator.blacklisted) return null
+  // 0.7.0：手动发产品图不限阶段（AI 自动发仍只在产品讲解之前）
+  if (props.creator.blacklisted || props.creator.phonePending) return null
   return (
     <span className="inline">
       <select value={pick} onChange={(e) => setPick(e.target.value ? Number(e.target.value) : '')} aria-label="选择产品图片素材">

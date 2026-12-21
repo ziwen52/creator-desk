@@ -30,3 +30,9 @@ Creator Desk 随附以下第三方软件，它们各自适用自己的许可证�
 ---
 
 WhatsApp 是 WhatsApp LLC / Meta Platforms, Inc. 的商标。本应用与 WhatsApp、Meta、WPPConnect 均无关联，也未获得其认可。
+
+## libphonenumber-js
+
+- 来源：npm 包 `libphonenumber-js`（1.x），https://gitlab.com/catamphetamine/libphonenumber-js
+- 许可证：MIT（全文见 `node_modules/libphonenumber-js/LICENSE`）；其中的号码规则数据来自 Google libphonenumber，Apache License 2.0（见 `node_modules/libphonenumber-js/LICENSE.Apache`）
+- 用途：导入和检查号码时判断国际号码是否有效、补默认国家码后有没有歧义。只在本地计算，不联网。

@@ -173,11 +173,32 @@ export function resolveAlertsFor(db: Db, clock: Clock, creatorId: number, kinds:
 export function moveFlowData(db: Db, fromId: number, toId: number): void {
   db.prepare('UPDATE flow_log SET creator_id = ? WHERE creator_id = ?').run(toId, fromId)
   db.prepare('UPDATE flow_alerts SET creator_id = ? WHERE creator_id = ?').run(toId, fromId)
+  db.prepare('DELETE FROM flow_todo WHERE creator_id = ?').run(fromId)
 }
 
 export function deleteFlowDataFor(db: Db, creatorId: number): void {
   db.prepare('DELETE FROM flow_log WHERE creator_id = ?').run(creatorId)
   db.prepare('DELETE FROM flow_alerts WHERE creator_id = ?').run(creatorId)
+  db.prepare('DELETE FROM flow_todo WHERE creator_id = ?').run(creatorId)
+}
+
+// ---------- 待办状态（不用回复、稍后提醒） ----------
+
+export interface TodoState {
+  creatorId: number
+  dismissedAt: number | null
+  snoozeUntil: number | null
+}
+
+export function listTodoStates(db: Db): TodoState[] {
+  const rows = db.prepare('SELECT creator_id, dismissed_at, snooze_until FROM flow_todo').all() as { creator_id: number; dismissed_at: number | null; snooze_until: number | null }[]
+  return rows.map((r) => ({ creatorId: r.creator_id, dismissedAt: r.dismissed_at, snoozeUntil: r.snooze_until }))
+}
+
+export function setTodoState(db: Db, creatorId: number, patch: { dismissedAt?: number | null; snoozeUntil?: number | null }): void {
+  db.prepare('INSERT INTO flow_todo (creator_id) VALUES (?) ON CONFLICT(creator_id) DO NOTHING').run(creatorId)
+  if (patch.dismissedAt !== undefined) db.prepare('UPDATE flow_todo SET dismissed_at = ? WHERE creator_id = ?').run(patch.dismissedAt, creatorId)
+  if (patch.snoozeUntil !== undefined) db.prepare('UPDATE flow_todo SET snooze_until = ? WHERE creator_id = ?').run(patch.snoozeUntil, creatorId)
 }
 
 // ---------- 忽略名单 ----------

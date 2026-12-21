@@ -111,7 +111,7 @@ const EXIT_HINTS: Record<string, string> = {
 
 function suggestionsText(c: Creator): string {
   const own: string[] = aiTransitionsFor(c.stage, c.coopType).map((t) => `${t.to}（${t.hint}）`)
-  if (c.stage === PREP_STAGE) own.push('清单:亚马逊主页（对方发来亚马逊主页和 TK 账号）、清单:验证视频（对方发来验证视频）、清单:报名填表（对方说填好了报名表）；可以同时建议几项')
+  if (c.stage === PREP_STAGE || c.stage === STAGE.talking) own.push('清单:亚马逊主页（对方发来亚马逊主页和 TK 账号）、清单:验证视频（对方发来验证视频）、清单:报名填表（对方说填好了报名表）；可以同时建议几项')
   if (isActiveForAi(c.stage)) for (const s of AI_EXIT_STAGES) own.push(`${s}（${EXIT_HINTS[s]}）`)
   return [
     own.length ? `当前阶段「${c.stage}」可以建议：\n${own.map((x) => `- ${x}`).join('\n')}` : `当前阶段「${c.stage}」没有可以建议的变化，suggested_stage 填 null。`,

@@ -68,6 +68,7 @@ function start(): void {
   messaging = startMessaging(db, systemClock, () => mainWindow, {
     onStored: (msg, capturedBy) => events.emit('message.stored', { msg, capturedBy }),
     onPhoneResolved: (chatId, phone) => events.emit('phone.resolved', { chatId, phone }),
+    onEdited: (msg, capturedBy) => events.emit('message.edited', { msg, capturedBy }),
     media: { dir: mediaDir, onReady: (msg) => events.emit('media.ready', { msg }) }
   })
 

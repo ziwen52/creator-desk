@@ -18,6 +18,7 @@ import {
 } from '../../core/connection'
 import { BridgeError, type BridgeClient } from './bridge-client'
 import { viewState, type ViewHooks } from './view'
+import { judgeSend } from './send-result'
 
 const messageSchema = z.object({
   id: z.string().min(1),
@@ -27,7 +28,9 @@ const messageSchema = z.object({
   at: z.number(),
   type: z.string(),
   text: z.string(),
-  mediaFileName: z.string().nullable()
+  mediaFileName: z.string().nullable(),
+  ack: z.number().nullable().optional(),
+  edited: z.boolean().optional()
 })
 const streamSchema = z.object({
   mode: z.string().nullable(),
@@ -48,6 +51,8 @@ export const bridgeStatusSchema = z.object({
   contactFunctions: z.array(z.string()),
   /** WPP.chat.downloadMedia 在不在（不在就不下载图片） */
   mediaDownload: z.boolean().optional(),
+  /** chat.msg_edited 订阅成功（收得到编辑消息） */
+  editEvents: z.boolean().optional(),
   title: z.string()
 })
 export type BridgeStatus = z.infer<typeof bridgeStatusSchema>
@@ -58,8 +63,9 @@ const mediaResultSchema = z.union([
 
 const sendResultSchema = z.union([
   z.object({ error: z.literal('NOT_REGISTERED') }),
-  z.object({ id: z.string(), ack: z.number() })
+  z.object({ id: z.string(), ack: z.number(), result: z.string().nullable().optional(), mediaStage: z.string().nullable().optional() })
 ])
+
 
 const SEND_TIMEOUT_MS = 120_000
 const MAX_IMAGE_BYTES = 16 * 1024 * 1024
@@ -84,6 +90,7 @@ export function createRealConnection(clock: Clock, log: (msg: string, err?: unkn
   let lastStatus: BridgeStatus | null = null
   const incoming = new Set<(m: WaMessage) => void>()
   const outgoing = new Set<(m: WaMessage) => void>()
+  const edits = new Set<(m: WaMessage) => void>()
   const statusCbs = new Set<(s: StatusInfo) => void>()
   const boundClients = new WeakSet<BridgeClient>()
 
@@ -134,6 +141,11 @@ export function createRealConnection(clock: Clock, log: (msg: string, err?: unkn
       if (!parsed.success) return log('收到格式不对的消息事件', parsed.error)
       for (const cb of parsed.data.direction === 'in' ? incoming : outgoing) cb(parsed.data)
     })
+    c.on('edit', (data) => {
+      const parsed = messageSchema.safeParse(data)
+      if (!parsed.success) return log('收到格式不对的编辑事件', parsed.error)
+      for (const cb of edits) cb(parsed.data)
+    })
     c.on('stream', (data) => {
       const s = streamSchema.safeParse(data)
       if (!s.success) return
@@ -175,7 +187,8 @@ export function createRealConnection(clock: Clock, log: (msg: string, err?: unkn
     }
     const r = sendResultSchema.parse(result)
     if ('error' in r) throw new ConnectionError('NOT_REGISTERED', '号码未注册 WhatsApp')
-    if (!r.id || r.ack < 1) throw new ConnectionError('POSSIBLY_SENT', '没有收到「已发出」确认')
+    const verdict = judgeSend(r)
+    if (verdict !== 'ok') throw new ConnectionError(verdict.code, verdict.message, r.id || null)
     return { id: r.id, at: clock.now() }
   }
 
@@ -225,6 +238,7 @@ export function createRealConnection(clock: Clock, log: (msg: string, err?: unkn
     },
     onIncoming: (cb) => subscribe(incoming, cb),
     onOutgoing: (cb) => subscribe(outgoing, cb),
+    onEdited: (cb) => subscribe(edits, cb),
     onStatus: (cb) => subscribe(statusCbs, cb)
   }
 }

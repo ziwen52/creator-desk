@@ -6,7 +6,8 @@ import { STAGE } from '../../../../core/stages'
 
 /**
  * 合作清单（详情页）：亚马逊主页 + TK 账号、合作政策、验证视频、报名填表。顺序不限。
- * 「已收到」由我点（M4 起由 AI 判断）；通过、打回、跳过只能由我点。亚马逊主页、TK 账号、合作政策任何时候都能填。
+ * 「已收到」由我点（M4 起由 AI 判断）；通过、打回、跳过只能由我点。0.7.0 起任何阶段都能操作，「未收到」也能直接通过；
+ * 填了亚马逊主页 / TK 账号会自动把资料项变成「待审核」。
  */
 type Run = (a: FlowAction, confirmText?: string) => void
 
@@ -27,7 +28,6 @@ export function unfinished(c: CreatorView): string[] {
 
 function ItemButtons(props: { c: CreatorView; item: ReceivedItemName; status: string; run: Run; busy: boolean }): React.JSX.Element | null {
   const { c, item, status, run, busy } = props
-  if (c.stage !== STAGE.prep) return null
   const ask = (title: string, kind: 'itemReject' | 'itemSkip'): void => {
     const reason = promptText(title)
     if (reason) run({ kind, id: c.id, item, reason })
@@ -35,9 +35,11 @@ function ItemButtons(props: { c: CreatorView; item: ReceivedItemName; status: st
   return (
     <span className="toolbar inline-actions">
       {status === EMPTY[item] && <button type="button" className="button small" disabled={busy} onClick={() => run({ kind: 'itemArrived', id: c.id, item })}>{ARRIVED_LABEL[item]}</button>}
+      {status !== '通过' && status !== '跳过' && (
+        <button type="button" className="button small" disabled={busy} onClick={() => run({ kind: 'itemApprove', id: c.id, item })} title={c.stage === STAGE.talking ? '通过后自动进入合作准备中' : undefined}>通过</button>
+      )}
       {(status === '待审核' || status === '待核对') && (
         <>
-          <button type="button" className="button small" disabled={busy} onClick={() => run({ kind: 'itemApprove', id: c.id, item })}>通过</button>
           <button type="button" className="button small secondary" disabled={busy} onClick={() => ask('打回原因（会记录下来，状态回到未收到 / 未填）', 'itemReject')}>打回</button>
         </>
       )}
@@ -93,7 +95,7 @@ export function ChecklistPanel(props: { creator: CreatorView; run: Run; busy: bo
   return (
     <section>
       <h3>合作清单</h3>
-      {c.stage !== STAGE.prep && <p className="muted">清单的「已收到 / 通过 / 打回 / 跳过」只在「合作准备中」阶段可用；资料和政策随时可以填。</p>}
+      {c.stage === STAGE.talking && <p className="muted">在「沟通中」通过任意一项会自动进入「合作准备中」。</p>}
       <ul className="checklist">
         <Row label="亚马逊主页 + TK 账号" status={c.profileStatus} at={c.profileAt} note={c.profileNote}>
           <div className="toolbar wrap">

@@ -80,18 +80,21 @@ export function unignorePhone(ctx: FlowContext, phone: string): boolean {
 }
 
 /**
- * 发产品图：从「产品图片」素材里选一条（文字 + 图片），走发件箱。同一条素材不重复发给同一位达人。
- * source = 'AI'：AI 判断要发图（编号不是「我明确点了发送」，人工参与、历史数据照常拦住）。
+ * 发产品图：从「产品图片」素材里选一条（文字 + 图片），走发件箱。
+ * - 我手动发（选素材、发产品图、草稿带的产品图）：可以反复发，编号带时刻，不会因为素材相同撞编号；
+ * - source = 'AI'（自动任务）：同一条素材不重复发给同一位达人（编号不是「我明确点了发送」，人工参与、历史数据照常拦住）。
  */
 export function sendProductImages(ctx: FlowContext, id: number, templateId: number, source: '手动' | 'AI' = '手动'): { queued: boolean } {
   const c = mustGetCreator(ctx, id)
   if (c.blacklisted) throw new FlowError('达人在黑名单里，不能发送')
-  if (!beforeExplain(c.stage)) throw new FlowError(`「${c.stage}」不能发产品图（只在产品讲解之前）`)
+  // 我手动发不限阶段；AI 自动建议发产品图仍然只在产品讲解之前
+  if (source === 'AI' && !beforeExplain(c.stage)) throw new FlowError(`「${c.stage}」AI 不能发产品图（只在产品讲解之前）`)
+  if (c.phonePending) throw new FlowError('号码待解析，换算出手机号后才能发送')
   const t = getTemplate(ctx.db, templateId)
   if (!t || t.purpose !== 'product_images' || !t.enabled) throw new FlowError('请选择一条启用的「产品图片」素材')
-  if (templatesSentTo(ctx.db, c.id).has(t.id)) throw new FlowError('这条产品图片素材已经发给过这位达人')
+  if (source === 'AI' && templatesSentTo(ctx.db, c.id).has(t.id)) throw new FlowError('这条产品图片素材已经发给过这位达人')
   const task = enqueue(ctx.db, ctx.clock, {
-    key: `${source === 'AI' ? 'aiimg' : 'product'}:${c.id}:${t.id}`,
+    key: source === 'AI' ? `aiimg:${c.id}:${t.id}` : `product:${c.id}:${t.id}:${uniqueStamp(ctx)}`,
     creatorId: c.id,
     phone: c.phone,
     scheduledAt: ctx.clock.now(),
@@ -113,7 +116,7 @@ export function sendTemplate(ctx: FlowContext, id: number, templateId: number): 
   const t = getTemplate(ctx.db, templateId)
   if (!t || !t.enabled) throw new FlowError('请选择一条启用的素材')
   const task = enqueue(ctx.db, ctx.clock, {
-    key: `manual:${c.id}:${t.id}:${stamp(ctx.clock.now())}`,
+    key: `manual:${c.id}:${t.id}:${uniqueStamp(ctx)}`,
     creatorId: c.id,
     phone: c.phone,
     scheduledAt: ctx.clock.now(),
@@ -126,6 +129,10 @@ export function sendTemplate(ctx: FlowContext, id: number, templateId: number): 
   changed(ctx)
   return { queued: task !== null }
 }
+
+/** 手动发送的编号尾巴：时刻 + 序号（同一毫秒点两次也不撞编号；重启后时刻不同） */
+let manualSeq = 0
+const uniqueStamp = (ctx: FlowContext): string => `${stamp(ctx.clock.now())}.${(++manualSeq).toString(36)}`
 
 export function dismissAlert(ctx: FlowContext, alertId: number): boolean {
   const ok = resolveAlert(ctx.db, ctx.clock, alertId)

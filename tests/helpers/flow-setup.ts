@@ -7,7 +7,7 @@ import { createFakeConnection } from '../../src/core/connection'
 import { getCreator, insertCreator, type CreatorPatch } from '../../src/core/creators'
 import { openDatabase } from '../../src/core/db'
 import { createFlowEngine, listOpenAlerts, type FlowContext, type FlowEngineOptions, type FlowNotice, type IncomingMessage } from '../../src/core/flow'
-import { createMessageSync, type MessageSyncOptions } from '../../src/core/messages'
+import { createMessageSync, type MessageSyncOptions, type StoredMessage } from '../../src/core/messages'
 import { createOutbox, listTasks, saveOutboxSettings, type OutboxTask } from '../../src/core/outbox'
 import { saveSafetyConfig } from '../../src/core/safety'
 import { saveTemplate, type Purpose } from '../../src/core/templates'
@@ -24,6 +24,7 @@ export function setupFlow(
   options: {
     templates?: boolean
     afterStored?: (m: IncomingMessage, by: 'live' | 'catchup' | 'send') => void
+    afterEdited?: (m: StoredMessage, by: 'live' | 'catchup' | 'send') => void
     afterSent?: (t: OutboxTask) => void
     preSendCheck?: (t: OutboxTask) => string | null
     /** 下载对方发来的图片（看图测试用） */
@@ -59,6 +60,10 @@ export function setupFlow(
     onStored: (m, by) => {
       engine.onStored(m, by)
       options.afterStored?.(m, by)
+    },
+    onEdited: (m, by) => {
+      engine.onEdited(m, by)
+      options.afterEdited?.(m, by)
     },
     onPhoneResolved: (chatId, phone) => engine.onPhoneResolved(chatId, phone),
     media: options.media

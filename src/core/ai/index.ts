@@ -25,7 +25,8 @@ export {
 } from './adapters'
 export { buildPrompt, CHAT_LIMIT, imageLine, MAX_EXAMPLES, TECH_RULES, type BuiltPrompt, type PromptTrigger } from './context'
 export { maskPrivate } from './mask'
-export { adoption, ADOPTION_MIN, ADOPTION_SAMPLES, applyDraftOnly, discardDraft, DraftError, expireDrafts, FOLLOWUP_DRAFT_TTL_MS, sendDraft, voidDrafts, type Adoption } from './drafts'
+export { barState, unansweredIncoming } from './bar'
+export { adoption, ADOPTION_MIN, ADOPTION_SAMPLES, applyDraftOnly, decideShadowSuggestion, discardDraft, DraftError, expireDrafts, FOLLOWUP_DRAFT_TTL_MS, sendDraft, voidDrafts, type Adoption } from './drafts'
 export { intercept, REPEAT_SIMILARITY, type InterceptInput } from './intercept'
 export type { Suggestion, SuggestionKind, SuggestionStatus } from './model'
 export { suggestionsFrom } from './suggestions'
@@ -33,7 +34,8 @@ export { instruct, instructBlock, InstructError, regenerate } from './instruct'
 export { previewPrompt, tryRules, type PreviewInput, type TryResult } from './preview'
 export { executeJob, isEngaged, skipReason, type Current, type JobInput, type RunEnd } from './runner'
 export { aiOutputSchema, OUTPUT_FORMAT_DOC, parseAiOutput, type AiOutput } from './schema'
-export { CATCHUP_REPLY_WINDOW_MS, createAiService, subscribeAi, type AiService, type AiServiceOptions } from './service'
+export { CATCHUP_REPLY_WINDOW_MS, createAiService, type AiService, type AiServiceOptions } from './service'
+export { subscribeAi } from './subscribe'
 export {
   AI_STAGE_CHOICES,
   AI_SETTINGS,
@@ -84,6 +86,7 @@ export {
   type AiAdoptionView,
   type AiRunDetailView,
   type AiRunView,
+  type AiBarState,
   type AiSettingsData,
   type AiSettingsView,
   type AiTestView,

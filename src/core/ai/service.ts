@@ -8,7 +8,6 @@
  * - 看图：图片下载完识别一次（vision.ts）；新消息里有还没识别完的图片时，回复最多等 VISION_WAIT_MS，超时按「暂时看不到」继续。
  * 流程（flow）通过 AiHooks 调进来；flow 不依赖 ai。
  */
-import type { EventBus } from '../events'
 import { getCreator, getCreatorByPhone, type Creator } from '../creators'
 import { creatorKey, type AiHooks, type FlowContext, type IncomingMessage, type ScheduledStep, type StageNotice } from '../flow'
 import type { AdapterRouter } from './adapters'
@@ -17,7 +16,8 @@ import { expireDrafts, onTaskSent, reclaimNotices, settleQueued, voidDrafts } fr
 import { executeJob, isEngaged, skipReason, type Current, type JobInput, type RunEnd } from './runner'
 import { getAiSettings, stageAllowed, tierFor } from './settings'
 import { pruneRuns, refUsed, runForRef } from './store'
-import { imagesAwaitingVision, pruneMedia, type StoredMessage } from '../messages'
+import { imagesAwaitingVision, listMessages, pruneMedia, type StoredMessage } from '../messages'
+import { unansweredIncoming } from './bar'
 import { createVisionService, VISION_WAIT_MS, type VisionDeps } from './vision'
 import { instruct, regenerate } from './instruct'
 import type { InstructInput, InstructResult } from './model'
@@ -38,10 +38,14 @@ export interface AiService {
   hooks: AiHooks
   /** messages 入库后、flow 处理完之后调用 */
   onIncoming(msg: IncomingMessage, capturedBy: 'live' | 'catchup' | 'send'): void
+  /** 对方编辑了一条消息：当作一次新动作（旧草稿作废、按编辑后的内容重新生成） */
+  onEdited(msg: StoredMessage, capturedBy: 'live' | 'catchup' | 'send'): void
   /** 到点的调用；返回本次跑完的结果（测试用） */
   tick(): Promise<RunEnd[]>
   /** 有没有在等的调用（测试 / 界面用） */
   pending(creatorId: number): { dueAt: number; running: boolean } | null
+  /** 「重新生成」（草稿已过时或没有草稿时）：对方还没回复的消息里没处理过的，马上排一次调用 */
+  refresh(creatorId: number): number
   /** 删除达人前清掉内存里的待调用 */
   forget(creatorId: number): void
   /** 发件箱发出任务后：应用草稿里勾选的建议 */
@@ -156,6 +160,25 @@ export function createAiService(o: AiServiceOptions): AiService {
     }
   }
 
+  /** 对方的一个新动作（新消息或编辑）：旧草稿作废，等合并时间后调用一次 */
+  const queueReply = (c: Creator, ref: string, at: number, why: string): void => {
+    if (refUsed(db, ref)) return
+    // 在途的调用已经因为我手动回复作废了：新消息另起一份
+    if (jobs.get(c.id)?.cancel) jobs.delete(c.id)
+    const j = jobFor(c.id)
+    if (j.replyRefs.includes(ref)) return
+    // 新消息：旧草稿作废，阶段通知并入这次
+    const voided = voidDrafts(ctx, c.id, why)
+    for (const n of reclaimNotices(ctx, voided)) if (!j.notices.some((x) => x.key === n.key)) j.notices.push(n)
+    if (voided.length) ctx.onChange?.()
+    j.replyRefs.push(ref)
+    j.replyAt = Math.max(j.replyAt ?? 0, at)
+    // 对方回复了：这一轮跟进不再需要
+    j.followup = null
+    j.version++
+    j.dueAt = clock.now() + getAiSettings(db).mergeWaitSec * 1000
+  }
+
   return {
     hooks,
     onIncoming(msg, capturedBy) {
@@ -165,22 +188,15 @@ export function createAiService(o: AiServiceOptions): AiService {
       const key = creatorKey(msg)
       const c = key === null ? null : getCreatorByPhone(db, key)
       if (!c) return
-      const ref = `msg:${msg.id}`
-      if (refUsed(db, ref)) return
-      // 在途的调用已经因为我手动回复作废了：新消息另起一份
-      if (jobs.get(c.id)?.cancel) jobs.delete(c.id)
-      const j = jobFor(c.id)
-      if (j.replyRefs.includes(ref)) return
-      // 新消息：旧草稿作废，阶段通知并入这次
-      const voided = voidDrafts(ctx, c.id, '对方发来新消息，草稿作废并重新生成')
-      for (const n of reclaimNotices(ctx, voided)) if (!j.notices.some((x) => x.key === n.key)) j.notices.push(n)
-      if (voided.length) ctx.onChange?.()
-      j.replyRefs.push(ref)
-      j.replyAt = Math.max(j.replyAt ?? 0, msg.at)
-      // 对方回复了：这一轮跟进不再需要
-      j.followup = null
-      j.version++
-      j.dueAt = clock.now() + getAiSettings(db).mergeWaitSec * 1000
+      queueReply(c, `msg:${msg.id}`, msg.at, '对方发来新消息，草稿作废并重新生成')
+    },
+    onEdited(m, capturedBy) {
+      if (m.direction !== 'in' || !enabled() || capturedBy === 'send') return
+      if (capturedBy === 'catchup' && clock.now() - (m.editedAt ?? m.sentAt) > CATCHUP_REPLY_WINDOW_MS) return
+      const key = creatorKey(m)
+      const c = key === null ? null : getCreatorByPhone(db, key)
+      if (!c) return
+      queueReply(c, `edit:${m.waId}:${m.editedAt ?? clock.now()}`, m.editedAt ?? clock.now(), '对方编辑了消息，草稿作废并按编辑后的内容重新生成')
     },
     async tick() {
       const now = clock.now()
@@ -240,6 +256,23 @@ export function createAiService(o: AiServiceOptions): AiService {
       const j = jobs.get(creatorId)
       return j ? { dueAt: j.dueAt, running: j.running } : null
     },
+    refresh(creatorId) {
+      if (!enabled()) throw new Error('AI 总开关关着')
+      const c = getCreator(db, creatorId)
+      if (!c) throw new Error('达人不存在')
+      const fresh = unansweredIncoming(listMessages(db, c.phone, 50))
+      let n = 0
+      for (const m of fresh) {
+        const ref = m.editedAt ? `edit:${m.waId}:${m.editedAt}` : `msg:${m.waId}`
+        if (refUsed(db, ref)) continue
+        queueReply(c, ref, m.editedAt ?? m.sentAt, '我点了重新生成，草稿作废')
+        n++
+      }
+      if (n === 0) throw new Error('最新的消息已经处理过了；要换个说法可以用「让 AI 写」')
+      jobFor(c.id).dueAt = clock.now()
+      ctx.onChange?.()
+      return n
+    },
     forget(creatorId) {
       jobs.delete(creatorId)
     },
@@ -267,30 +300,4 @@ export function createAiService(o: AiServiceOptions): AiService {
       return regenerate({ ctx, router: o.router, nonce }, runId)
     }
   }
-}
-
-const errText = (error: unknown): string => (error instanceof Error ? error.message : String(error))
-
-/** AI 订阅下层事件（在流程引擎之后订阅）；出错只记日志，不影响消息入库和发送 */
-export function subscribeAi(events: EventBus, service: AiService): () => void {
-  const offs = [
-    events.on('message.stored', ({ msg, capturedBy }) => {
-      try {
-        service.onIncoming(msg, capturedBy)
-      } catch (error) {
-        console.warn('[ai] 处理新消息出错：', errText(error))
-      }
-    }),
-    events.on('media.ready', ({ msg }) => {
-      service.onMediaReady(msg).catch((error: unknown) => console.warn('[ai] 看图出错：', errText(error)))
-    }),
-    events.on('outbox.sent', ({ task }) => {
-      try {
-        service.onSent(task)
-      } catch (error) {
-        console.warn('[ai] 应用草稿建议出错：', errText(error))
-      }
-    })
-  ]
-  return () => offs.forEach((off) => off())
 }

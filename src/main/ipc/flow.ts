@@ -7,11 +7,19 @@ import {
   complete,
   deleteRule,
   dismissAlert,
+  acknowledgeAllNotices,
+  noReplyNeeded,
+  pendingView,
+  snoozeCreator,
+  useHint,
   endTakeover,
   pauseAi,
   enroll,
   enterExplain,
   explain,
+  fixPhones,
+  phoneIssues,
+  requeueNotRegistered,
   getFlowSettings,
   ignoreCreator,
   listIgnored,
@@ -23,8 +31,6 @@ import {
   markVideoPublished,
   markScammer,
   orderPlaced,
-  pendingReplies,
-  pendingReviews,
   previewEnroll,
   RECEIVED_ITEMS,
   refuseExplicitly,
@@ -44,7 +50,6 @@ import {
   unignorePhone,
   unmarkScammer,
   type FlowAction,
-  type FlowAlert,
   type FlowContext,
   type FlowSettingsView,
   type PendingView
@@ -86,6 +91,16 @@ function run(ctx: FlowContext, a: Action): Creator | null {
     case 'sendTemplate':
       sendTemplate(ctx, a.id, a.templateId)
       return getCreator(ctx.db, a.id)
+    case 'useHint': return useHint(ctx, a.alertId, a.use, a.value)
+    case 'noReply':
+      noReplyNeeded(ctx, a.id)
+      return getCreator(ctx.db, a.id)
+    case 'snooze':
+      snoozeCreator(ctx, a.id, a.choice)
+      return getCreator(ctx.db, a.id)
+    case 'ackNotices':
+      acknowledgeAllNotices(ctx)
+      return null
     case 'dismissAlert': {
       const alert = listOpenAlerts(ctx.db).find((x) => x.id === a.alertId)
       dismissAlert(ctx, a.alertId)
@@ -110,16 +125,7 @@ export function registerFlowIpc(ctx: FlowContext): void {
   const flowChanged = (): void => ctx.onChange?.()
 
   handle(contract.flow.why, (creatorId) => explain(ctx, creatorId))
-  handle(contract.flow.pending, (): PendingView => {
-    const withPhone = (a: FlowAlert) => ({ ...a, phone: a.creatorId === null ? null : (getCreator(db, a.creatorId)?.phone ?? null) })
-    const open = listOpenAlerts(db)
-    return {
-      attention: open.filter((a) => a.kind === 'attention').map(withPhone),
-      replies: pendingReplies(ctx),
-      reviews: pendingReviews(ctx),
-      alerts: open.filter((a) => a.kind !== 'attention').map(withPhone)
-    }
-  })
+  handle(contract.flow.pending, (): PendingView => pendingView(ctx))
   handle(contract.flow.action, (a) => run(ctx, a))
   handle(contract.flow.settings, settingsView)
   handle(contract.flow.saveSettings, (patch) => {
@@ -144,4 +150,7 @@ export function registerFlowIpc(ctx: FlowContext): void {
   handle(contract.flow.unignore, (phone) => unignorePhone(ctx, phone))
   handle(contract.flow.enrollPreview, (ids) => previewEnroll(ctx, ids))
   handle(contract.flow.enroll, (ids) => enroll(ctx, ids))
+  handle(contract.flow.phoneIssues, () => phoneIssues(ctx))
+  handle(contract.flow.fixPhones, (ids) => fixPhones(ctx, ids))
+  handle(contract.flow.requeueNotRegistered, (ids) => requeueNotRegistered(ctx, ids))
 }

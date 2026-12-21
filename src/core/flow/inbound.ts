@@ -8,15 +8,17 @@
  * 我在手机 / WhatsApp 页面上手动发的消息 → 人工参与（AI 只写草稿）。
  */
 import { getCreatorByPhone, insertCreator, insertPendingCreator, updateCreators, type Creator } from '../creators'
-import { cancelPendingFor } from '../outbox'
+import { cancelPendingFor, ownTaskForMessage } from '../outbox'
 import { clearAttention } from './attention'
-import { getMessageByWaId } from '../messages'
+import { claimForApp, getMessageByWaId } from '../messages'
 import { alert, changed, who, type FlowContext } from './context'
 import { getFlowSettings } from './settings'
 import { addLog, isIgnored } from './store'
 import { isEndStage, TAKEOVER_FOREVER } from './stages'
 import { cancelFlowTasks, changeStage, patchWithLog } from './transitions'
 import { STAGE } from '../stages'
+import { noticeMediaHints } from './hints'
+import { wakeTodo } from './todo'
 
 export interface IncomingMessage {
   id: string
@@ -72,18 +74,33 @@ export function handleIncoming(ctx: FlowContext, msg: IncomingMessage, capturedB
     if (!c) return
   } else if (capturedBy !== 'live' && msg.at <= (c.stageUpdatedAt ?? 0)) return
 
-  // 达人回复了：取消还没发的跟进和提醒任务（之后由引擎重新计算）
+  // 达人回复了：稍后提醒提前结束；取消还没发的跟进和提醒任务（之后由引擎重新计算）
+  wakeTodo(ctx, c.id)
   if (cancelFlowTasks(ctx, c.id, '达人回复了') > 0) changed(ctx)
   // 骗子（黑名单）、历史数据、结束状态（含明确拒绝）：消息照常入库、进「达人有新回复」，但不再自动推进
   if (c.blacklisted || c.fromHistory || isEndStage(c.stage)) return
 
-  if (c.stage === STAGE.connected) changeStage(ctx, c, STAGE.talking, { reason: '达人回复了', auto: true })
+  if (c.stage === STAGE.connected) c = changeStage(ctx, c, STAGE.talking, { reason: '达人回复了', auto: true })
+  // 视频 / 链接：助手栏显示一键按钮，进待办（不判断内容）
+  noticeMediaHints(ctx, c, msg)
 }
 
 /** 手动发的消息超过这么久才拿到（补抓到的旧消息）不算人工参与 */
 const TAKEOVER_RECENT_MS = 10 * 60_000
 /** 我手动发消息时一起作废的在途 AI 任务（AI 自动回复、AI 发的产品图） */
 const AI_TASK_PREFIXES = ['ai:', 'aiimg:'] as const
+
+/**
+ * 「自己发出的消息」事件是发件箱这次发送留下的（按发件箱任务记下的消息 ID，或没发出的那一部分开始发送的时间窗口）：
+ * 改记为「本应用发送」，返回 true（调用方不再把它当手动发送、不进入人工参与）。
+ * 图片上传失败时 WhatsApp 也会为本地那条没发出去的消息触发事件，以前因此误进人工参与。
+ */
+export function claimOwnSend(ctx: FlowContext, phone: string, msg: IncomingMessage): boolean {
+  const task = ownTaskForMessage(ctx.db, { phone, waId: msg.id, at: msg.at, type: msg.type, text: msg.text })
+  if (!task) return false
+  claimForApp(ctx.db, msg.id, task.id)
+  return true
+}
 
 /**
  * 一条自己发出的消息入库一会儿之后调用：如果它仍是「手动」（不是发件箱发的），这位达人进入人工参与：

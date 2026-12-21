@@ -62,6 +62,7 @@ Windows 桌面应用（Electron + TypeScript + React + SQLite），用于管理 
   - 做完后开 Pull Request，**等验收后再合并**，不要自己合并。
   - 合并后按版本号打标签：M0 是 `v0.1.0`，之后每个里程碑升第二位（M1 → `v0.2.0`，M2 → `v0.3.0`……）。推送 `v*` 标签会自动打包并发布到 GitHub Release。
 - 提交前本地跑：`npm run typecheck`、`npm test`、`npm run check:src`、`npm run check:secrets`。
+- **每次改动后用 `docs/daily-flow-checklist.md`（真人使用检查表）自查**，PR 里写明涉及哪几步；主线的自动化版本是 `tests/core/daily-flow.test.ts`，改到主线上的行为要同步更新它。
 
 ## 常用命令
 

@@ -50,6 +50,10 @@ export function ImportDialog(props: { meta: CreatorsMeta; onClose: () => void; o
   }, [table, mapping, code])
 
   const yellow = preview?.rows.filter((r) => r.status === 'new' && r.stage === null) ?? []
+  const phoneCol = mapping.indexOf('phone')
+  /** 在预览里改号码：直接改表格里的那一格，重新预览 */
+  const editPhone = (line: number, value: string): void =>
+    setTable((t) => (t ? t.map((row, i) => (i === line - 1 ? row.map((c, j) => (j === phoneCol ? value : c)) : row)) : t))
   const unresolved = yellow.filter((r) => !choices[r.line]).length
 
   const applyBulk = (): void => {
@@ -101,7 +105,7 @@ export function ImportDialog(props: { meta: CreatorsMeta; onClose: () => void; o
         <div className="stack">
           <div className="toolbar wrap">
             <label className="inline">
-              默认国家区号（号码没写区号时加上）
+              默认国家区号（正好 10 位、没写 + 或 00 的号码补上）
               <input className="short" value={code} onChange={(e) => setCode(e.target.value.trim())} placeholder="如 1" />
             </label>
             <button type="button" className="button secondary" onClick={() => { setTable(null); setPreview(null) }}>
@@ -112,6 +116,7 @@ export function ImportDialog(props: { meta: CreatorsMeta; onClose: () => void; o
             <p role="status">
               {preview.history && <strong>历史数据导入 · </strong>}
               新增 {preview.counts.new} · 已存在 {preview.counts.exists} · 文件里重复 {preview.counts.duplicate} · 号码不合格 {preview.counts.invalid}
+              {preview.counts.phoneWarnings > 0 && <span className="warn"> · 号码要核对 {preview.counts.phoneWarnings}（黄色，可以直接改）</span>}
               {preview.counts.needsStage > 0 && <span className="warn"> · 需要选阶段 {preview.counts.needsStage}（还剩 {unresolved}）</span>}
               {preview.addressColumns.length > 0 && <span className="muted"> · 不导入的收件地址列：{preview.addressColumns.join('、')}</span>}
             </p>
@@ -150,11 +155,19 @@ export function ImportDialog(props: { meta: CreatorsMeta; onClose: () => void; o
                 {preview?.rows.slice(0, PREVIEW_LIMIT).map((r) => {
                   const cells = table[r.line - 1] ?? []
                   const needs = r.status === 'new' && r.stage === null
+                  const fixable = r.phoneWarning || r.status === 'invalid'
                   return (
-                    <tr key={r.line} className={needs ? 'row-yellow' : r.status !== 'new' ? 'row-muted' : undefined}>
+                    <tr key={r.line} className={needs || r.phoneWarning ? 'row-yellow' : r.status !== 'new' ? 'row-muted' : undefined}>
                       <td>{r.line}</td>
                       {cells.map((c, i) => <td key={i}>{c}</td>)}
-                      <td>{r.phone}</td>
+                      <td>
+                        {fixable && phoneCol >= 0 ? (
+                          <PhoneCell value={cells[phoneCol] ?? ''} onSave={(v) => editPhone(r.line, v)} label={`第 ${r.line} 行的号码`} />
+                        ) : (
+                          `+${r.phone}`
+                        )}
+                        {r.phoneNote && <div className={r.phoneWarning ? 'warn' : 'muted'}>{r.phoneNote}</div>}
+                      </td>
                       <td>{STATUS_LABELS[r.status]}{r.reason && r.status === 'invalid' ? `：${r.reason}` : ''}</td>
                       <td>
                         {needs ? (
@@ -184,4 +197,14 @@ export function ImportDialog(props: { meta: CreatorsMeta; onClose: () => void; o
       {error && <p className="error" role="alert">{error}</p>}
     </Modal>
   )
+}
+
+/** 预览里可以改的号码：失焦或回车时才重新预览 */
+function PhoneCell(props: { value: string; label: string; onSave: (v: string) => void }): React.JSX.Element {
+  const [v, setV] = useState(props.value)
+  useEffect(() => setV(props.value), [props.value])
+  const save = (): void => {
+    if (v.trim() !== props.value.trim()) props.onSave(v.trim())
+  }
+  return <input className="short" value={v} aria-label={props.label} onChange={(e) => setV(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && save()} />
 }

@@ -22,7 +22,7 @@ import {
   updateCreators
 } from '../../core/creators'
 import type { Db } from '../../core/db'
-import { enqueueOpeners, forgetCreators, setStageManually, type FlowContext } from '../../core/flow'
+import { enqueueOpeners, forgetCreators, profileFilled, setStageManually, type FlowContext } from '../../core/flow'
 import { listBrands } from '../../core/templates'
 import { contract } from '../../contract'
 import { handle } from './handle'
@@ -50,6 +50,8 @@ export function registerCreatorsIpc(deps: {
     }
   })
 
+  handle(contract.creators.saveCountryCode, (code) => saveDefaultCountryCode(db, clock, code))
+
   handle(contract.creators.list, (filter) => listCreators(db, filter))
 
   handle(contract.creators.update, (list, patch) => {
@@ -58,6 +60,8 @@ export function registerCreatorsIpc(deps: {
       for (const id of list) if (getCreator(db, id)?.stage !== stage) setStageManually(deps.flow, id, stage, '在编辑框里修改')
     }
     const n = Object.keys(rest).length > 0 ? updateCreators(db, clock, list, rest) : list.length
+    // 填了亚马逊主页 / TK 账号：资料这一项还是「未收到」就变成「待审核」
+    if (rest.amazonUrl || rest.tkAccount) for (const id of list) profileFilled(deps.flow, id, '手动')
     changed()
     return n
   })

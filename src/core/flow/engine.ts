@@ -6,14 +6,16 @@
 import type { EventBus } from '../events'
 import { getCreator, getCreatorByPhone, listCreators, type Creator } from '../creators'
 import type { OutboxTask } from '../outbox'
+import type { StoredMessage } from '../messages'
 import { ITEM_LABELS } from './checklist'
 import { alert, changed, who, type FlowContext } from './context'
-import { checkTakeover, creatorKey, handleIncoming, type IncomingMessage } from './inbound'
+import { checkTakeover, claimOwnSend, creatorKey, handleIncoming, type IncomingMessage } from './inbound'
 import { resolvePendingPhone } from './resolve'
 import { planFor, todoKey, type NextStep } from './plan'
 import { ensureDefaultRules } from './rules'
 import { isEndStage } from './stages'
 import { addLog } from './store'
+import { outgoingSeen } from './todo'
 import { changeStage } from './transitions'
 import { STAGE } from '../stages'
 
@@ -98,6 +100,8 @@ export function handleSent(ctx: FlowContext, task: OutboxTask): void {
 export interface FlowEngine {
   /** 新消息入库后（messages 的 onStored） */
   onStored(msg: IncomingMessage, capturedBy: 'live' | 'catchup' | 'send'): void
+  /** 对方编辑了一条消息（messages 的 onEdited）：和来了一条消息一样处理（取消没发的跟进、重新计算） */
+  onEdited(msg: StoredMessage, capturedBy: 'live' | 'catchup' | 'send'): void
   /** 发件箱发出任务后（outbox 的 onSent） */
   onSent(task: OutboxTask): void
   /** 一个 LID 对话换算出了手机号（messages 的 onPhoneResolved）：合并「号码待解析」的记录 */
@@ -122,7 +126,7 @@ export function createFlowEngine(opts: FlowEngineOptions): FlowEngine {
       const t = setTimeout(fn, ms)
       return () => clearTimeout(t)
     })
-  return {
+  const engine: FlowEngine = {
     onStored(msg, capturedBy) {
       if (msg.direction === 'in') {
         handleIncoming(ctx, msg, capturedBy)
@@ -131,6 +135,12 @@ export function createFlowEngine(opts: FlowEngineOptions): FlowEngine {
         if (c && !c.fromHistory && !c.blacklisted) evaluateCreator(ctx, c)
         return
       }
+      const key = creatorKey(msg)
+      const c = key === null ? null : getCreatorByPhone(ctx.db, key)
+      // 发件箱自己发的（包括发送失败、本地留下的那条图片）：不算手动发送，不进入人工参与
+      if (c && capturedBy === 'live' && claimOwnSend(ctx, c.phone, msg)) return
+      // 我发出了一条消息（手动或软件发）：这位达人的「需要你处理」马上消失
+      if (c && capturedBy !== 'catchup') outgoingSeen(ctx, c.id)
       if (capturedBy !== 'live') return
       let cancel: () => void = () => undefined
       cancel = schedule(() => {
@@ -139,8 +149,14 @@ export function createFlowEngine(opts: FlowEngineOptions): FlowEngine {
       }, TAKEOVER_CHECK_DELAY_MS)
       timers.add(cancel)
     },
+    onEdited(m, capturedBy) {
+      if (m.direction !== 'in') return
+      engine.onStored({ id: m.waId, chatId: m.chatId, phone: m.phone, direction: 'in', at: m.sentAt, type: m.type, text: m.body }, capturedBy)
+    },
     onSent(task) {
       handleSent(ctx, task)
+      // 软件发出的消息：这位达人的「需要你处理」消失（我已经回复了）
+      if (task.creatorId !== null) outgoingSeen(ctx, task.creatorId)
     },
     onPhoneResolved(chatId, phone) {
       const c = resolvePendingPhone(ctx, chatId, phone)
@@ -152,6 +168,7 @@ export function createFlowEngine(opts: FlowEngineOptions): FlowEngine {
       timers.clear()
     }
   }
+  return engine
 }
 
 
@@ -159,6 +176,7 @@ export function createFlowEngine(opts: FlowEngineOptions): FlowEngine {
 export function subscribeFlow(events: EventBus, engine: FlowEngine): () => void {
   const offs = [
     events.on('message.stored', ({ msg, capturedBy }) => engine.onStored(msg, capturedBy)),
+    events.on('message.edited', ({ msg, capturedBy }) => engine.onEdited(msg, capturedBy)),
     events.on('phone.resolved', ({ chatId, phone }) => engine.onPhoneResolved(chatId, phone)),
     events.on('outbox.sent', ({ task }) => engine.onSent(task))
   ]

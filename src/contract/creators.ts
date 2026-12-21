@@ -33,6 +33,8 @@ export const creatorsContract = {
     /** 弹出保存对话框；取消时返回 null */
     exportCsv: call(z.tuple([creatorFilterSchema]), returns<string | null>()),
     sendOpeners: call(z.tuple([creatorIdsSchema, z.enum(SEND_MODES)]), returns<OpenerResult>()),
+    /** 设置里的「默认国家区号」 */
+    saveCountryCode: call(z.tuple([countryCodeSchema]), returns<string>()),
     onChanged: event<void>()
   }
 }

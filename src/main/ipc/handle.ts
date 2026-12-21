@@ -6,6 +6,7 @@ import { ipcMain, type WebContents } from 'electron'
 import { z } from 'zod'
 import { contract, type ArgsOf, type CallDef, type DataOf, type EventDef, type ResultOf } from '../../contract'
 import { eachDef } from '../../contract/define'
+import { toFriendlyError } from '../../contract/errors'
 
 const handled = new Set<string>()
 
@@ -15,7 +16,14 @@ export function handle<D extends CallDef<z.ZodTuple, unknown>>(def: D, fn: (...a
   handled.add(def.channel)
   // 逐个参数校验（出错提示和以前每个参数单独 parse 一致）；多传的参数忽略
   const items = def.args.def.items
-  ipcMain.handle(def.channel, (_e, ...raw: unknown[]) => fn(...(items.map((schema, i) => z.parse(schema, raw[i])) as ArgsOf<D>)))
+  // 校验错误（入参和 core 里的 schema）只把 schema 里写的中文那一句交给界面，不交一整段 JSON
+  ipcMain.handle(def.channel, async (_e, ...raw: unknown[]) => {
+    try {
+      return await fn(...(items.map((schema, i) => z.parse(schema, raw[i])) as ArgsOf<D>))
+    } catch (error) {
+      throw toFriendlyError(error)
+    }
+  })
 }
 
 /** 契约里每一条调用都要有处理函数，漏了直接报错（开发时启动就能发现） */

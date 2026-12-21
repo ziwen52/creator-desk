@@ -36,7 +36,7 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
   // 阶段通知默认草稿：我刚点完按钮，人就在电脑前
   tierOverrides: { 'stage_notice|*': 'draft' },
   confidenceThreshold: 0.7,
-  mergeWaitSec: 60,
+  mergeWaitSec: 10,
   dailyCallLimit: 300,
   perCreatorDaily: 6,
   retentionDays: 90,

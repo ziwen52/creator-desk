@@ -10,7 +10,7 @@
 import type { Creator } from '../creators'
 import { AI_EXIT_STAGES, AI_TRANSITIONS, STAGE, stageIs, type Stage } from '../stages'
 import { alert, changed, mustGetCreator, who, type FlowContext } from './context'
-import { ITEM_LABELS, itemState, markArrived, type ReceivedItem } from './checklist'
+import { ITEM_LABELS, itemState, markArrived, profileFilled, type ReceivedItem } from './checklist'
 import { getFlowSettings } from './settings'
 import { addLocalDays } from '../clock'
 import { isTkVideo, PREP_STAGE, stamp } from './stages'
@@ -56,9 +56,11 @@ export function aiSuggestionProblem(c: Creator, suggestion: string): string | nu
   if (!(AI_SUGGESTIONS as readonly string[]).includes(suggestion)) return `「${suggestion.slice(0, 40)}」不在 AI 可以建议的范围`
   const item = ITEM_OF[suggestion]
   if (item) {
-    if (c.stage !== PREP_STAGE) return `当前阶段是「${c.stage}」，清单项只在「${PREP_STAGE}」`
+    // 规则和我手动操作一致：沟通中也可以（应用后进入合作准备中）
+    if (c.stage !== PREP_STAGE && c.stage !== STAGE.talking) return `当前阶段是「${c.stage}」，清单项只在「${STAGE.talking}」和「${PREP_STAGE}」`
     const st = itemState(c, item).status
-    if (st !== '未收到' && st !== '未填') return `${ITEM_LABELS[item]}现在是「${st}」`
+    // 已经是待审核（例如资料字段刚被填上自动变的）：这条建议等于已经做了
+    if (st !== '未收到' && st !== '未填' && st !== '待审核' && st !== '待核对') return `${ITEM_LABELS[item]}现在是「${st}」`
     return null
   }
   if (suggestion === c.stage) return '已经是这个阶段'
@@ -79,8 +81,16 @@ export function applyAiSuggestion(ctx: FlowContext, id: number, suggestion: stri
   const item = ITEM_OF[suggestion]
   if (item) {
     try {
-      markArrived(ctx, c.id, item, 'AI')
-      return { applied: true, note: `${ITEM_LABELS[item]} → 待审核（AI 判断到了，可撤销）` }
+      const st = itemState(c, item).status
+      let note = st === '待审核' || st === '待核对' ? `${ITEM_LABELS[item]}已经是「${st}」` : `${ITEM_LABELS[item]} → 待审核（AI 判断到了，可撤销）`
+      if (st !== '待审核' && st !== '待核对') markArrived(ctx, c.id, item, 'AI')
+      // 沟通中应用第一项清单建议：进入合作准备中（和我手动通过一项一样）
+      const now = mustGetCreator(ctx, c.id)
+      if (now.stage === STAGE.talking) {
+        changeStage(ctx, now, PREP_STAGE, { reason: `AI 判断${ITEM_LABELS[item]}到了，进入合作准备中`, auto: true, undoable: true })
+        note += `；阶段 ${STAGE.talking} → ${PREP_STAGE}`
+      }
+      return { applied: true, note }
     } catch (error) {
       return { applied: false, note: `建议「${suggestion}」没有执行：${error instanceof Error ? error.message : String(error)}` }
     }
@@ -127,6 +137,7 @@ export function fillAiFields(ctx: FlowContext, id: number, fields: ExtractedFiel
   }
   one('TK 账号', fields.tkAccount, c.tkAccount, () => ({ tkAccount: fields.tkAccount!, tkAccountAi: true }))
   one('亚马逊主页', fields.amazonUrl, c.amazonUrl, () => ({ amazonUrl: fields.amazonUrl!, amazonUrlAi: true }))
+  if (written.length > 0) profileFilled(ctx, c.id, 'AI')
   if (kept.length > 0) {
     alert(ctx, { key: `aifield:${c.id}:${ctx.clock.now().toString(36)}`, creatorId: c.id, kind: 'ai', title: `${who(c)}：AI 提取的资料和现有的不同`, body: kept.join('\n') })
   }

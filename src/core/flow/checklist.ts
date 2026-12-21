@@ -1,5 +1,7 @@
 /**
- * 合作清单（合作准备中阶段）：亚马逊主页 + TK 账号、合作政策、验证视频、报名填表。顺序不限，不要求每项都完成，最后由我决定。
+ * 合作清单：亚马逊主页 + TK 账号、合作政策、验证视频、报名填表。顺序不限，不要求每项都完成，最后由我决定。
+ * 0.7.0：清单项在任何阶段都能操作；「未收到」可以直接通过；在「沟通中」通过一项时自动进入「合作准备中」；
+ * 亚马逊主页或 TK 账号被填上（我手填或 AI 建议被应用）而这一项还是「未收到」时，自动变成「待审核」。
  * - 「到了」：M3.1 由我点「已收到」→ 待审核 / 待核对（可撤销）；M4 起由 AI 判断后反馈、软件执行同一个函数。
  * - 通过、打回（填原因，回到未收到 / 未填）、跳过（填原因）只能由我点；每次都写变化记录，都能撤销。
  * - 合作政策：我填一段文字，任何时候都能填或改；填了 = 已定。
@@ -45,10 +47,6 @@ export const unfinishedItems = (c: Creator): string[] => checklistOf(c).filter((
 /** 达人还没提供的项（未收到 / 未填）：停留提醒只在有缺项时给达人发，并记下缺哪几项 */
 export const missingFromCreator = (c: Creator): ReceivedItem[] => RECEIVED_ITEMS.filter((i) => itemState(c, i).status === EMPTY[i])
 
-function expectPrep(c: Creator): void {
-  if (c.stage !== PREP_STAGE) throw new FlowError(`当前阶段是「${c.stage}」，清单操作只在「${PREP_STAGE}」阶段`)
-}
-
 const clean = (s: string | null | undefined): string => (s ?? '').trim()
 
 function setItem(ctx: FlowContext, c: Creator, item: ReceivedItem, status: string, note: string | null, reason: string): Creator {
@@ -78,22 +76,33 @@ function afterChange(ctx: FlowContext, c: Creator): void {
 /** 「到了」：未收到 / 未填 → 待审核 / 待核对（可撤销）。M4 的 AI 判断到了之后也调这个。 */
 export function markArrived(ctx: FlowContext, id: number, item: ReceivedItem, source: '手动' | 'AI' = '手动'): Creator {
   const c = mustGetCreator(ctx, id)
-  expectPrep(c)
   const s = itemState(c, item)
   if (s.status !== EMPTY[item]) throw new FlowError(`${ITEM_LABELS[item]}现在是「${s.status}」，不能标记为已收到`)
   return setItem(ctx, c, item, ARRIVED[item], s.note, source === 'AI' ? `AI 判断${ITEM_LABELS[item]}到了` : `我标记了「${ITEM_LABELS[item]}已收到」`)
 }
 
-/** 通过（只能由我点） */
+/** 通过（只能由我点）：待审核 / 待核对，或者还没标「已收到」的（我在对话里直接看到了）都能通过；在沟通中通过时进入合作准备中 */
 export function approveItem(ctx: FlowContext, id: number, item: ReceivedItem): Creator {
   const c = mustGetCreator(ctx, id)
-  expectPrep(c)
   const s = itemState(c, item)
   if (s.status === '通过') return c
-  if (s.status !== ARRIVED[item]) throw new FlowError(`${ITEM_LABELS[item]}还是「${s.status}」，先标记已收到再审核（或者选「跳过」）`)
-  const updated = setItem(ctx, c, item, '通过', null, `我通过了${ITEM_LABELS[item]}`)
+  let updated = setItem(ctx, c, item, '通过', null, s.status === EMPTY[item] ? `我直接通过了${ITEM_LABELS[item]}（没有先标已收到）` : `我通过了${ITEM_LABELS[item]}`)
+  if (updated.stage === STAGE.talking) {
+    updated = changeStage(ctx, updated, PREP_STAGE, { reason: `在沟通中通过了「${ITEM_LABELS[item]}」，进入合作准备中`, auto: true, undoable: true })
+  }
   notifyStage(ctx, updated, `我通过了「${ITEM_LABELS[item]}」`, nextItemsHint(updated))
   return updated
+}
+
+/**
+ * 亚马逊主页或 TK 账号被填上之后调用（我手填、AI 建议被应用）：这一项还是「未收到」就变成「待审核」。
+ * 返回更新后的达人；没有变化返回 null。
+ */
+export function profileFilled(ctx: FlowContext, id: number, source: '手动' | 'AI'): Creator | null {
+  const c = mustGetCreator(ctx, id)
+  if (c.profileStatus !== EMPTY.profile) return null
+  if (!c.amazonUrl?.trim() && !c.tkAccount?.trim()) return null
+  return setItem(ctx, c, 'profile', ARRIVED.profile, c.profileNote, source === 'AI' ? 'AI 填了亚马逊主页 / TK 账号，等我审核' : '我填了亚马逊主页 / TK 账号，等我审核')
 }
 
 /** 阶段通知的补充说明（内部参考，不是要转告对方的内容）：清单还差哪几项 */
@@ -105,7 +114,6 @@ function nextItemsHint(c: Creator): string {
 /** 打回（只能由我点，填原因）：回到未收到 / 未填 */
 export function rejectItem(ctx: FlowContext, id: number, item: ReceivedItem, reason: string): Creator {
   const c = mustGetCreator(ctx, id)
-  expectPrep(c)
   const text = clean(reason)
   if (!text) throw new FlowError('打回需要填写原因')
   const s = itemState(c, item)
@@ -118,7 +126,6 @@ export function rejectItem(ctx: FlowContext, id: number, item: ReceivedItem, rea
 /** 跳过（只能由我点，填原因） */
 export function skipItem(ctx: FlowContext, id: number, item: ReceivedItem, reason: string): Creator {
   const c = mustGetCreator(ctx, id)
-  expectPrep(c)
   const text = clean(reason)
   if (!text) throw new FlowError('跳过需要填写原因')
   if (itemState(c, item).status === '跳过') return c

@@ -4,6 +4,8 @@ import {
   ADAPTER_LABELS,
   adoption,
   applyDraftOnly,
+  barState,
+  decideShadowSuggestion,
   AI_STAGE_CHOICES,
   RUN_TRIGGER_LABELS,
   callsSince,
@@ -150,6 +152,9 @@ export function registerAiIpc(deps: AiIpcDeps): void {
   handle(contract.ai.sendDraft, (id, text, selected?) => sendDraft(ctx, id, text, selected === undefined ? null : selected))
   handle(contract.ai.applyDraft, (id, selected) => applyDraftOnly(ctx, id, selected))
   handle(contract.ai.discardDraft, (id) => discardDraft(ctx, id))
+  handle(contract.ai.barState, (id) => barState(ctx, id, ai.service.pending(id)))
+  handle(contract.ai.refresh, (id) => ai.service.refresh(id))
+  handle(contract.ai.decideShadow, (id, sid, apply) => decideShadowSuggestion(ctx, id, sid, apply))
   handle(contract.ai.instruct, (input) => ai.service.instruct(input))
   handle(contract.ai.regenerate, (id) => ai.service.regenerate(id))
   handle(contract.ai.quickInstructions, () => getQuickInstructions(db))

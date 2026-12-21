@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { errorText } from '../ui'
 import type { AppInfo } from '../../../preload/api'
 import { SelfCheckPanel } from './SelfCheckPanel'
 import { AiSettingsPanel } from './settings/AiSettingsPanel'
@@ -6,6 +7,7 @@ import { FlowSettingsPanel } from './settings/FlowSettingsPanel'
 import { QuickInstructions } from './settings/QuickInstructions'
 import { SendSettingsPanel } from './settings/SendSettingsPanel'
 import { UpdatePanel } from './settings/UpdatePanel'
+import { PhoneSettings } from './settings/PhoneSettings'
 
 export function SettingsPage(): React.JSX.Element {
   const [info, setInfo] = useState<AppInfo | null>(null)
@@ -15,7 +17,7 @@ export function SettingsPage(): React.JSX.Element {
     window.api.app
       .info()
       .then(setInfo)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+      .catch((e: unknown) => setError(errorText(e)))
   }, [])
 
   if (error) return <p className="error">读取应用信息失败：{error}</p>
@@ -34,6 +36,7 @@ export function SettingsPage(): React.JSX.Element {
         <dt>数据库版本</dt>
         <dd>{info.schemaVersion}</dd>
       </dl>
+      <PhoneSettings />
       <SendSettingsPanel />
       <FlowSettingsPanel />
       <AiSettingsPanel />

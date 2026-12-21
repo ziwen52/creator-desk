@@ -45,6 +45,7 @@ export function setupAi(options: { settings?: Partial<AiSettings>; templates?: b
     templates: options.templates,
     media: v ? { dir: v.mediaDir, onReady: (m) => void seeing.push(service!.onMediaReady(m)) } : undefined,
     afterStored: (m, by) => service?.onIncoming(m, by),
+    afterEdited: (m, by) => service?.onEdited(m, by),
     afterSent: (t) => service?.onSent(t),
     preSendCheck: (t) => service?.checkBeforeSend(t) ?? null
   })

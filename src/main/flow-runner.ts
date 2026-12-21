@@ -6,7 +6,7 @@ import { Notification } from 'electron'
 import type { Clock } from '../core/clock'
 import type { Db } from '../core/db'
 import { getCreator } from '../core/creators'
-import { createFlowEngine, FLOW_TICK_MS, getFlowSettings, remindAttention, type FlowContext, type FlowEngine } from '../core/flow'
+import { createFlowEngine, FLOW_TICK_MS, getFlowSettings, remindAttention, remindSnoozed, type FlowContext, type FlowEngine } from '../core/flow'
 import { contract } from '../contract'
 import type { Push } from './ipc/handle'
 
@@ -68,6 +68,7 @@ export function startFlowRunner(opts: {
   const remind = setInterval(() => {
     try {
       remindAttention(ctx)
+      remindSnoozed(ctx)
     } catch (error) {
       console.warn('[flow] 再提醒出错：', error instanceof Error ? error.message : String(error))
     }

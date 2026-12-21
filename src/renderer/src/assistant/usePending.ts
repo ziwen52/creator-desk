@@ -27,6 +27,7 @@ export function usePending(): PendingSummary {
     const offs = [window.api.flow.onChanged(reload), window.api.creators.onChanged(reload), window.api.messages.onChanged(reload), window.api.outbox.onChanged(reload)]
     return () => offs.forEach((off) => off())
   }, [reload])
-  const queue = pending ? buildQueue({ attention: pending.attention, drafts, replies: pending.replies }) : []
+  // 「下一个」跳过设了稍后提醒的达人
+  const queue = pending ? buildQueue({ attention: pending.attention, drafts, replies: pending.replies, snoozed: pending.snoozed.map((s) => s.phone) }) : []
   return { pending, drafts, queue, attention: new Set(pending?.attention.map((a) => a.phone ?? `#${a.id}`) ?? []).size, reload }
 }

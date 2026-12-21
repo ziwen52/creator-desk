@@ -5,7 +5,7 @@ import { getCreator, updateCreators, upsertCreator } from '../../src/core/creato
 import { openDatabase } from '../../src/core/db'
 import { getMessageByWaId, listMessages } from '../../src/core/messages'
 import { enqueueOpeners } from '../../src/core/flow'
-import { createOutbox, enqueue, getTask, listTasks, requeueTask, type Notice, type OutboxTask, type TickOutcome } from '../../src/core/outbox'
+import { createOutbox, enqueue, getTask, listTasks, NOT_REGISTERED_REASON, requeueTask, type Notice, type OutboxTask, type TickOutcome } from '../../src/core/outbox'
 import { emergencyStop, getSafetyState, resume, saveSafetyConfig } from '../../src/core/safety'
 import { saveTemplate } from '../../src/core/templates'
 import { STAGE } from '../../src/core/stages'
@@ -103,15 +103,16 @@ describe('发件箱：崩溃恢复', () => {
     expect(getTask(db, task.id)).toMatchObject({ status: 'sent', attempts: 2 })
   })
 
-  it('多张图片发了一半：从没发的那张继续', async () => {
+  it('多部分发了一半：从没发的那部分继续（文字和第一张图已在聊天记录里）', async () => {
     const { db, clock, conn, creator, add, make, run } = setup()
     creator('15550001')
     const task = add('15550001', 'other:img', { images: [IMG_A, IMG_B], body: '看图' })!
     db.prepare(`UPDATE outbox SET status = 'sending', sending_at = ?, attempts = 1 WHERE id = ?`).run(clock.now(), task.id)
-    const first = conn.addOfflineMessage('15550001', 'out', '看图')
-    first.type = 'image'
+    conn.addOfflineMessage('15550001', 'out', '看图')
+    conn.addOfflineMessage('15550001', 'out', '').type = 'image'
     expect(await run(2, 61_000, make())).toEqual(['recovered', 'sent'])
     expect(conn.sent.map((m) => [m.type, m.mediaFileName])).toEqual([['image', IMG_B]])
+    expect(getTask(db, task.id)!.parts.map((p) => p.status)).toEqual(['sent', 'sent', 'sent'])
   })
 
   it('发送结果不确定（POSSIBLY_SENT）：先核对聊天记录再决定', async () => {
@@ -291,7 +292,7 @@ describe('开场白', () => {
     const c = upsertCreator(db, clock, '15550009')
     enqueueOpeners(db, clock, [c.id], 'auto')
     await run(2)
-    expect(listTasks(db)[0]).toMatchObject({ status: 'failed', reason: '号码未注册 WhatsApp' })
+    expect(listTasks(db)[0]).toMatchObject({ status: 'failed', reason: NOT_REGISTERED_REASON })
   })
 
   it('人工确认模式：打开对话填好内容，我按发送后才算完成', async () => {

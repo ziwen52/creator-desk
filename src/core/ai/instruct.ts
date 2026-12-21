@@ -118,7 +118,7 @@ export async function regenerate(deps: RunnerDeps, runId: number): Promise<Instr
   const info = r.info ?? {}
   const job: JobInput = {
     creatorId: c.id,
-    replyRefs: r.refs.filter((x) => x.startsWith('msg:')),
+    replyRefs: r.refs.filter((x) => x.startsWith('msg:') || x.startsWith('edit:')),
     replyAt: null,
     followup: (info.followup as JobInput['followup']) ?? null,
     notices: Array.isArray(info.notices) ? (info.notices as JobInput['notices']) : [],

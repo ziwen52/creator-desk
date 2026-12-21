@@ -10,7 +10,7 @@ const SEC = 1000
 
 describe('回复：新消息 → 合并等待 → 调用 → 按档位处理', () => {
   it('影子档：只记录，不发送、不出草稿', async () => {
-    const s = setupAi()
+    const s = setupAi({ settings: { mergeWaitSec: 60 } })
     s.primary.push({ text: out() })
     const c = s.creator('15550001', { stage: STAGE.talking })
     s.conn.simulateReply(c.phone, 'hello, tell me more')
@@ -60,7 +60,7 @@ describe('回复：新消息 → 合并等待 → 调用 → 按档位处理', (
   })
 
   it('连发三条只调用一次，三条都在聊天记录里', async () => {
-    const s = setupAi({ settings: { tierGlobal: 'auto' } })
+    const s = setupAi({ settings: { tierGlobal: 'auto', mergeWaitSec: 60 } })
     s.primary.push({ text: out() })
     const c = s.creator('15550004', { stage: STAGE.talking })
     s.conn.simulateReply(c.phone, 'first line')

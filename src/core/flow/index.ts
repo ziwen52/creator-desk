@@ -6,6 +6,8 @@ export { createFlowEngine, evaluateCreator, FLOW_TICK_MS, handleSent, subscribeF
 export type { AiHooks, FlowContext, FlowNotice, ScheduledStep, StageNotice } from './context'
 export { notifyStage } from './notice'
 export { ATTENTION_MAX_REMINDERS, ATTENTION_REMIND_MS, clearAttention, listAttention, needsAttention, remindAttention } from './attention'
+export { acknowledgeAllNotices, isNotice, noReplyNeeded, NOTICE_COLLAPSE_MS, pendingView, remindSnoozed, snoozeCreator, snoozeTime } from './todo'
+export { firstLink, hintKind, listHints, noticeMediaHints, useHint, type HintUse } from './hints'
 export { AI_SUGGESTIONS, aiSuggestionProblem, applyAiSuggestion, fillAiFields, aiTransitionsFor, isActiveForAi, notifyMe, type AiStageResult, type ExtractedFields } from './ai-actions'
 export { checkTakeover, creatorKey, handleIncoming, shouldAutoCreate, type IncomingMessage } from './inbound'
 export { resolvePendingPhone } from './resolve'
@@ -48,6 +50,7 @@ export {
   ITEM_LABELS,
   markArrived,
   itemState,
+  profileFilled,
   missingFromCreator,
   RECEIVED_ITEMS,
   rejectItem,
@@ -91,7 +94,12 @@ export {
   type FlowAction,
   type FlowAlertWithPhone,
   type FlowSettingsView,
-  type PendingView
+  type PendingView,
+  type SnoozeChoice,
+  SNOOZE_CHOICES,
+  type PhoneFixResult,
+  type PhoneIssue
 } from './model'
 export { enroll, explain, pendingReplies, pendingReviews, previewEnroll, type EnrollPreviewRow, type PendingReply, type PendingReview, type WhyView } from './why'
 export { enqueueOpeners } from './openers'
+export { fixPhones, phoneIssues, requeueNotRegistered } from './phone-fix'

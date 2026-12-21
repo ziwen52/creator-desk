@@ -43,13 +43,24 @@ describe('AI 的阶段建议：只执行白名单里的', () => {
     expect(applyAiSuggestion(s.ctx, c.id, STAGE.feedback, '测试').applied).toBe(true)
   })
 
-  it('清单项「到了」→ 待审核，只在合作准备中；不会变成通过', () => {
+  it('清单项「到了」→ 待审核，在沟通中和合作准备中；不会变成通过；其他阶段不执行', () => {
     const s = setupFlow()
     const c = s.creator('15556003', { stage: STAGE.prep })
     expect(applyAiSuggestion(s.ctx, c.id, '清单:验证视频', '测试').applied).toBe(true)
     expect(s.get(c.id).videoStatus).toBe('待审核')
-    const d = s.creator('15556004', { stage: STAGE.talking })
+    const d = s.creator('15556004', { stage: STAGE.shipped })
     expect(applyAiSuggestion(s.ctx, d.id, '清单:验证视频', '测试').applied).toBe(false)
+  })
+
+  it('0.7.0：沟通中应用第一项清单建议 → 待审核，阶段进入合作准备中；第二项照常待审核', () => {
+    const s = setupFlow()
+    const c = s.creator('15556013', { stage: STAGE.talking })
+    const r = applyAiSuggestion(s.ctx, c.id, '清单:验证视频', '测试')
+    expect(r.applied).toBe(true)
+    expect(r.note).toContain(STAGE.prep)
+    expect(s.get(c.id)).toMatchObject({ videoStatus: '待审核', stage: STAGE.prep })
+    expect(applyAiSuggestion(s.ctx, c.id, '清单:报名填表', '测试').applied).toBe(true)
+    expect(s.get(c.id)).toMatchObject({ formStatus: '待核对', stage: STAGE.prep })
   })
 
   it('暂不感兴趣带再联系日期；明确拒绝通知我、不进黑名单；都取消待发任务', () => {

@@ -18,6 +18,7 @@ import {
   saveBrand,
   saveImage,
   saveTemplate,
+  templateInputSchema,
   unknownVariables,
   variablesFor,
   type Template
@@ -200,5 +201,17 @@ describe('按格式导入话术', () => {
     expect(r.failed).toEqual([])
     const saved = listTemplates(db)[0]!
     expect(existsSync(join(dir, saved.images[0]!))).toBe(true)
+  })
+})
+
+describe('0.7.0：产品图片素材有图片时可以不写文字', () => {
+  const img = `${'d'.repeat(32)}.png`
+  it('产品图片 + 图片 + 空文字可以保存；开场白、范例仍然必须有文字，错误是一句中文', () => {
+    expect(templateInputSchema.safeParse({ name: '产品图', purpose: 'product_images', stages: [], body: '', images: [img] }).success).toBe(true)
+    const noImage = templateInputSchema.safeParse({ name: '产品图', purpose: 'product_images', stages: [], body: '  ', images: [] })
+    expect(noImage.success).toBe(false)
+    expect(noImage.error?.issues[0]?.message).toBe('产品图片素材至少要有文字或一张图片')
+    const opener = templateInputSchema.safeParse({ name: '开场', purpose: 'opener', stages: [], body: '' })
+    expect(opener.error?.issues[0]?.message).toBe('素材文字不能为空')
   })
 })

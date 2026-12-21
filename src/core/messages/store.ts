@@ -30,6 +30,7 @@ interface MessageRow {
   vision_text: string | null
   vision_kind: string | null
   vision_at: number | null
+  edited_at: number | null
 }
 
 const toMessage = (r: MessageRow): StoredMessage => ({
@@ -46,6 +47,7 @@ const toMessage = (r: MessageRow): StoredMessage => ({
   templateId: r.template_id,
   outboxTaskId: r.outbox_task_id,
   capturedBy: r.captured_by,
+  editedAt: r.edited_at,
   media: r.media_status ? { status: r.media_status, file: r.media_file, error: r.media_error, size: r.media_size } : null,
   vision: r.vision_status
     ? { status: r.vision_status, description: r.vision_desc, text: r.vision_text, kind: r.vision_kind, at: r.vision_at }
@@ -103,6 +105,17 @@ export function recordMessage(db: Db, clock: Clock, msg: InboundMessage, opts: R
   })()
 }
 
+/**
+ * 一条消息被编辑了：内容改成编辑后的，记下编辑时间。内容没变（重复的编辑事件、补抓到的同一内容）返回 null。
+ * 库里还没有这条消息返回 null（交给正常入库）。
+ */
+export function applyEdit(db: Db, clock: Clock, waId: string, text: string): StoredMessage | null {
+  const row = db.prepare('SELECT id, body FROM messages WHERE wa_id = ?').get(waId) as { id: number; body: string } | undefined
+  if (!row || row.body === text) return null
+  db.prepare('UPDATE messages SET body = ?, edited_at = ? WHERE id = ?').run(text, clock.now(), row.id)
+  return getMessageByWaId(db, waId)
+}
+
 export interface SentMessageInput {
   result: SentResult
   phone: string
@@ -111,6 +124,11 @@ export interface SentMessageInput {
   mediaFileName?: string | null
   templateId?: number | null
   outboxTaskId?: number | null
+}
+
+/** 一条记成「手动」的消息其实是本应用发件箱发送（或发送失败）留下的：改记为「本应用发送」。返回是否改了。 */
+export function claimForApp(db: Db, waId: string, outboxTaskId: number): boolean {
+  return db.prepare(`UPDATE messages SET source = 'app', outbox_task_id = ? WHERE wa_id = ? AND source = 'manual'`).run(outboxTaskId, waId).changes > 0
 }
 
 /** 发件箱发送成功后调用：记为「本应用发送」。 */
@@ -202,6 +220,11 @@ export function phoneLookupAttempts(db: Db, chatId: string): number {
     n: number | null
   }
   return row.n ?? 0
+}
+
+/** 号码改了（补国家区号）：旧号码下的消息归到新号码 */
+export function movePhone(db: Db, from: string, to: string): number {
+  return db.prepare('UPDATE messages SET phone = ? WHERE phone = ?').run(to, from).changes
 }
 
 /** 这个号码最近一条对方发来的消息的时间；没有返回 null。 */

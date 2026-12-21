@@ -41,8 +41,12 @@ export interface FakeConnection extends Connection {
   setMedia(messageId: string, media: { bytes: Uint8Array; mimetype: string } | { error: string }): void
   /** downloadMedia 被调用的消息 ID */
   readonly mediaDownloads: string[]
-  /** 下一次发送失败 */
-  failNextSend(code: ConnectionErrorCode): void
+  /**
+   * 下一次发送失败。leaveUnconfirmed：像真实 WhatsApp 上传失败那样，在聊天记录里留下一条没发出去的消息（ack = -1）
+   */
+  failNextSend(code: ConnectionErrorCode, options?: { leaveUnconfirmed?: boolean; after?: number }): void
+  /** 模拟编辑一条消息：改聊天记录里的内容；event = true（默认）时触发 onEdited */
+  simulateEdit(messageId: string, text: string, options?: { event?: boolean }): WaMessage | null
   /** 消息是否已读（已读不回的号码发出后立即已读） */
   isRead(messageId: string): boolean
   /** 真实 WhatsApp 里「自己发出的消息」事件可能比 sendText 返回早；默认 before */
@@ -55,6 +59,9 @@ export function createFakeConnection(clock: Clock, initial: ConnectionStatus = '
   let info: StatusInfo = { status: initial, detail: null }
   let seq = 0
   let nextFailure: ConnectionErrorCode | null = null
+  let leaveUnconfirmed = false
+  /** 再成功发这么多次之后才失败 */
+  let failAfter = 0
   const contacts = new Map<string, FakeContact>()
   const history = new Map<string, WaMessage[]>()
   const read = new Set<string>()
@@ -62,6 +69,7 @@ export function createFakeConnection(clock: Clock, initial: ConnectionStatus = '
   const incomingCbs = new Set<(m: WaMessage) => void>()
   const outgoingCbs = new Set<(m: WaMessage) => void>()
   const statusCbs = new Set<(s: StatusInfo) => void>()
+  const editCbs = new Set<(m: WaMessage) => void>()
 
   const contactOf = (phone: string): FakeContact | undefined => contacts.get(phone)
 
@@ -84,20 +92,29 @@ export function createFakeConnection(clock: Clock, initial: ConnectionStatus = '
     return msg
   }
 
-  function assertCanSend(phone: string): void {
+  function assertCanSend(phone: string, type: string, text: string, media: string | null): void {
     if (info.status === 'banned') throw new ConnectionError('BANNED', '账号被封禁')
     if (info.status !== 'connected') throw new ConnectionError('NOT_CONNECTED', `未连接（${info.status}）`)
     if (!contactOf(phone)) throw new ConnectionError('NOT_REGISTERED', '号码未注册 WhatsApp')
-    if (nextFailure) {
+    if (nextFailure && failAfter > 0) failAfter--
+    else if (nextFailure) {
       const code = nextFailure
       nextFailure = null
-      throw new ConnectionError(code, `模拟发送失败：${code}`)
+      let local: WaMessage | null = null
+      if (leaveUnconfirmed) {
+        // 像真实 WhatsApp 一样：本地那条没发出去的消息也会触发一次「自己发出的消息」事件
+        local = makeMessage(phone, 'out', text, type, media)
+        local.ack = -1
+        for (const cb of outgoingCbs) cb({ ...local })
+      }
+      leaveUnconfirmed = false
+      throw new ConnectionError(code, `模拟发送失败：${code}`, local?.id ?? null)
     }
   }
 
   async function send(phoneInput: string, text: string, type: string, media: string | null): Promise<SendResult> {
     const phone = normalizePhone(phoneInput)
-    assertCanSend(phone)
+    assertCanSend(phone, type, text, media)
     const msg = makeMessage(phone, 'out', text, type, media)
     sent.push(msg)
     if (contactOf(phone)?.readNoReply) read.add(msg.id)
@@ -145,6 +162,7 @@ export function createFakeConnection(clock: Clock, initial: ConnectionStatus = '
     },
     onIncoming: (cb) => subscribe(incomingCbs, cb),
     onOutgoing: (cb) => subscribe(outgoingCbs, cb),
+    onEdited: (cb) => subscribe(editCbs, cb),
     onStatus: (cb) => subscribe(statusCbs, cb),
 
     setStatus(status, detail = null) {
@@ -178,8 +196,21 @@ export function createFakeConnection(clock: Clock, initial: ConnectionStatus = '
     emit(msg) {
       for (const cb of msg.direction === 'in' ? incomingCbs : outgoingCbs) cb(msg)
     },
-    failNextSend(code) {
+    failNextSend(code, options = {}) {
       nextFailure = code
+      leaveUnconfirmed = options.leaveUnconfirmed ?? false
+      failAfter = options.after ?? 0
+    },
+    simulateEdit(messageId, text, options = {}) {
+      for (const list of history.values()) {
+        const m = list.find((x) => x.id === messageId)
+        if (!m) continue
+        m.text = text
+        m.edited = true
+        if (options.event !== false) for (const cb of editCbs) cb({ ...m })
+        return { ...m }
+      }
+      return null
     },
     isRead: (id) => read.has(id)
   }

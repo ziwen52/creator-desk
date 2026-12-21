@@ -10,7 +10,7 @@ import { STAGE, stageIs, stagesWhere } from '../stages'
 import { lastIncomingAt, recordSent } from '../messages'
 import { checkSend, emergencyStop, evaluateHealth, recordSend, type IsRefused } from '../safety'
 import { imagePath } from '../templates'
-import { matchSentParts, partsOf } from './parts'
+import { isPartial, matchUnsent, partLabel, partsSentCount, type PartState } from './parts'
 import { getOutboxSettings } from './settings'
 import { cancelTask, getTask, isExplicitKey, nextDue, pendingBefore, tasksWithStatus, updateTask, type OutboxTask } from './store'
 import type { Notice, SenderOptions, TickResult } from './types'
@@ -18,6 +18,16 @@ import type { Notice, SenderOptions, TickResult } from './types'
 export type { Notice, SenderOptions, TickOutcome, TickResult } from './types'
 
 export const EXPIRE_AFTER_MS = 72 * 60 * 60_000
+/** 对方在这么久以内发过消息，我方发出的（非主动）消息按「回复」的较短间隔发 */
+export const REPLY_WINDOW_MS = 24 * 3_600_000
+/** 主动消息：开场白、跟进、阶段提醒、再次联系（始终用随机间隔） */
+const PROACTIVE_PREFIXES = ['open:', 'follow:', 'remind:', 'recontact:'] as const
+
+/** 这条任务按「回复」的节奏发：不是主动消息，并且对方最近 24 小时内发过消息 */
+export function isReplyTask(task: Pick<OutboxTask, 'key'>, lastIncoming: number | null, now: number): boolean {
+  if (PROACTIVE_PREFIXES.some((p) => task.key.startsWith(p))) return false
+  return lastIncoming !== null && now - lastIncoming <= REPLY_WINDOW_MS
+}
 export const MAX_ATTEMPTS = 3
 const RETRY_DELAY_MS = 5 * 60_000
 /** 这些阶段一律不发（黑名单只放骗子，明确拒绝、不符合要求靠阶段拦住） */
@@ -25,6 +35,9 @@ export const NEVER_SEND_STAGES: ReadonlySet<string> = new Set(stagesWhere('never
 const VERIFY_LIMIT = 50
 /** 核对聊天记录时，往前多看一点（手机时间和电脑时间可能有偏差） */
 const VERIFY_SLACK_MS = 2 * 60_000
+
+/** 号码未注册的失败原因（导入时最常见的原因是美国号码缺了国家区号 1） */
+export const NOT_REGISTERED_REASON = '号码未注册 WhatsApp（如果是美国号码，可能缺了 +1，可以在「达人」页点「检查号码格式」）'
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
@@ -48,19 +61,27 @@ export function createSender(opts: SenderOptions) {
     } else if (change === 'recovered') notify({ level: 'info', title: '安全阀：每日上限已恢复', body: '近 50 条新建联的失败率和拒绝率已回到正常范围。' })
   }
 
-  function markSent(task: OutboxTask, messages: { id: string; at: number; type: string; text: string; mediaFileName: string | null }[]): void {
-    for (const m of messages) {
-      recordSent(db, clock, {
-        result: { id: m.id, at: m.at },
-        phone: task.phone,
-        text: m.text,
-        type: m.type,
-        mediaFileName: m.mediaFileName,
-        templateId: task.templateId,
-        outboxTaskId: task.id
-      })
-    }
-    updateTask(db, clock, task.id, { status: 'sent', sentAt: clock.now(), partsSent: partsOf(task).length, reason: null, nextTryAt: null })
+  /** 一部分发出了（拿到了 WhatsApp 消息 ID）：记进消息记录和任务的分部分状态 */
+  function recordPart(task: OutboxTask, parts: PartState[], i: number, m: { id: string; at: number }): PartState[] {
+    const p = parts[i]!
+    recordSent(db, clock, {
+      result: { id: m.id, at: m.at },
+      phone: task.phone,
+      text: p.text,
+      type: p.type === 'image' ? 'image' : 'chat',
+      mediaFileName: p.name,
+      templateId: task.templateId,
+      outboxTaskId: task.id
+    })
+    const next = parts.map((x, j) => (j === i ? { ...x, status: 'sent' as const, waId: m.id, reason: null } : x))
+    updateTask(db, clock, task.id, { parts: next, partsSent: partsSentCount(next) })
+    return next
+  }
+
+  /** 每部分都发出了：任务记为已发（人工确认模式下我按了发送，没拿到消息 ID 的部分也算发出） */
+  function markSent(task: OutboxTask): void {
+    const parts = task.parts.map((p) => (p.status === 'sent' ? p : { ...p, status: 'sent' as const, reason: null }))
+    updateTask(db, clock, task.id, { status: 'sent', sentAt: clock.now(), parts, partsSent: parts.length, reason: null, nextTryAt: null })
     if (task.kind === 'open' && task.creatorId !== null) {
       const c = getCreator(db, task.creatorId)
       if (c && c.stage === STAGE.uncontacted) updateCreators(db, clock, [c.id], { stage: STAGE.connected })
@@ -69,7 +90,9 @@ export function createSender(opts: SenderOptions) {
     opts.onSent?.(getTask(db, task.id)!)
   }
 
-  function fail(task: OutboxTask, reason: string, countAsFailure: boolean): TickResult {
+  function fail(task: OutboxTask, reasonInput: string, countAsFailure: boolean): TickResult {
+    const latest = getTask(db, task.id) ?? task
+    const reason = isPartial(latest.parts) ? `部分失败：${reasonInput}（已发出的部分不会重发，点「重新发送」只补发没发出的）` : reasonInput
     updateTask(db, clock, task.id, { status: 'failed', reason, nextTryAt: null })
     if (countAsFailure) {
       afterRecord(recordSend(db, clock, { phone: task.phone, kind: task.kind, auto: task.mode === 'auto', outcome: 'failed', isRefused }, random))
@@ -82,23 +105,22 @@ export function createSender(opts: SenderOptions) {
     return { outcome: 'cancelled', taskId: task.id, reason }
   }
 
-  /** 核对一条「发送中」的任务是否已经发出：发出了就标成已发，没发完就重新排队（从没发的部分继续）。 */
+  /**
+   * 核对一条「发送中」的任务是否已经发出：只认 WhatsApp 确认过（ack ≥ 1）的消息——没发出去的图片也会留在聊天里
+   * （红色感叹号或时钟），以前把它当成已发。都发出了就标成已发，没发完就重新排队（只发没发出的部分）。
+   */
   async function verify(task: OutboxTask): Promise<'sent' | 'requeued'> {
     const since = (task.sendingAt ?? task.createdAt) - VERIFY_SLACK_MS
     const history = await connection.getMessages(task.phone, VERIFY_LIMIT)
-    const outgoing = history.filter((m) => m.direction === 'out' && m.at >= since)
-    const parts = partsOf(task)
-    const found = matchSentParts(parts, outgoing)
-    if (found.length >= parts.length) {
-      markSent(task, found)
+    const known = new Set([...task.parts.map((p) => p.waId), ...task.parts.flatMap((p) => p.attempts ?? [])].filter(Boolean))
+    const outgoing = history.filter((m) => m.direction === 'out' && m.at >= since && !known.has(m.id))
+    let parts = task.parts
+    for (const { index, msg } of matchUnsent(parts, outgoing)) parts = recordPart(task, parts, index, msg)
+    if (parts.every((p) => p.status === 'sent')) {
+      markSent(getTask(db, task.id)!)
       return 'sent'
     }
-    updateTask(db, clock, task.id, {
-      status: 'pending',
-      partsSent: Math.max(task.partsSent, found.length),
-      reason: '核对聊天记录：还没发出，已重新排队',
-      nextTryAt: null
-    })
+    updateTask(db, clock, task.id, { status: 'pending', reason: '核对聊天记录：还有没发出的部分，已重新排队（只发没发出的）', nextTryAt: null })
     return 'requeued'
   }
 
@@ -144,45 +166,47 @@ export function createSender(opts: SenderOptions) {
     return null
   }
 
+  /** 一部分一部分发：每部分拿到消息 ID 才算发出；失败时停下，只把这一部分标成失败 */
   async function sendParts(task: OutboxTask): Promise<TickResult> {
-    const parts = partsOf(task)
-    try {
-      for (let i = task.partsSent; i < parts.length; i++) {
-        const part = parts[i]!
-        if (part.type === 'text') {
-          const r = await connection.sendText(task.phone, part.text)
-          recordSent(db, clock, { result: r, phone: task.phone, text: part.text, templateId: task.templateId, outboxTaskId: task.id })
-        } else {
-          const r = await connection.sendImage(task.phone, imagePath(opts.imagesDir, part.name), part.caption || undefined)
-          recordSent(db, clock, {
-            result: r,
-            phone: task.phone,
-            text: part.caption,
-            type: 'image',
-            mediaFileName: part.name,
-            templateId: task.templateId,
-            outboxTaskId: task.id
-          })
-        }
-        updateTask(db, clock, task.id, { partsSent: i + 1 })
+    let parts = task.parts
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i]!
+      if (part.status === 'sent') continue
+      // 先记下开始发送的时间：发送失败时 WhatsApp 也会为本地那条消息触发「自己发出的消息」事件，靠它认出是本应用发的
+      parts = parts.map((x, j) => (j === i ? { ...x, triedAt: clock.now() } : x))
+      updateTask(db, clock, task.id, { parts })
+      try {
+        const r =
+          part.type === 'text'
+            ? await connection.sendText(task.phone, part.text)
+            : await connection.sendImage(task.phone, imagePath(opts.imagesDir, part.name ?? ''))
+        if (!r.id) throw new ConnectionError('POSSIBLY_SENT', '没有拿到 WhatsApp 消息 ID')
+        parts = recordPart(task, parts, i, r)
+      } catch (error) {
+        const code = error instanceof ConnectionError ? error.code : 'SEND_FAILED'
+        const label = partLabel(parts, i)
+        const waId = error instanceof ConnectionError ? error.waId : null
+        const attempts = (p: PartState): string[] => (waId ? [...(p.attempts ?? []), waId] : (p.attempts ?? []))
+        const next = parts.map((x, j) => (j !== i ? x : code !== 'POSSIBLY_SENT' ? { ...x, status: 'failed' as const, reason: errText(error), attempts: attempts(x) } : { ...x, attempts: attempts(x) }))
+        updateTask(db, clock, task.id, { parts: next })
+        return sendError(getTask(db, task.id)!, error, parts.length > 1 ? label : null)
       }
-    } catch (error) {
-      return sendError(getTask(db, task.id)!, error)
     }
-    markSent(getTask(db, task.id)!, [])
+    markSent(getTask(db, task.id)!)
     return { outcome: 'sent', taskId: task.id }
   }
 
-  function sendError(task: OutboxTask, error: unknown): TickResult {
+  function sendError(task: OutboxTask, error: unknown, partName: string | null = null): TickResult {
     const code = error instanceof ConnectionError ? error.code : 'SEND_FAILED'
-    const reason = errText(error)
+    const reason = partName ? `${partName}：${errText(error)}` : errText(error)
     if (code === 'POSSIBLY_SENT') {
       // 留在「发送中」，下一次 tick 先核对聊天记录再决定
       recovered = false
       updateTask(db, clock, task.id, { reason: `发送结果不确定，待核对：${reason}` })
       return { outcome: 'uncertain', taskId: task.id, reason }
     }
-    if (code === 'NOT_REGISTERED' || code === 'INVALID_PHONE') return fail(task, reason, true)
+    if (code === 'NOT_REGISTERED') return fail(task, NOT_REGISTERED_REASON, true)
+    if (code === 'INVALID_PHONE') return fail(task, reason, true)
     if (code === 'BANNED') {
       emergencyStop(db, clock, 'WhatsApp 账号被封禁')
       updateTask(db, clock, task.id, { status: 'pending', reason: '账号被封禁，已急停' })
@@ -215,13 +239,13 @@ export function createSender(opts: SenderOptions) {
     if (!task) return { outcome: 'idle' }
     const why = await liveCheck(task)
     if (why) return cancel(task, why)
-    const gate = checkSend(db, clock, { phone: task.phone, auto: task.mode === 'auto', isRefused })
+    const gate = checkSend(db, clock, { phone: task.phone, auto: task.mode === 'auto', isRefused, reply: isReplyTask(task, lastIncomingAt(db, task.phone), clock.now()) })
     if (!gate.ok) {
       if (gate.gate === 'per_creator') updateTask(db, clock, task.id, { nextTryAt: gate.retryAt, reason: gate.reason })
       return { outcome: gate.gate === 'stopped' ? 'stopped' : 'waiting', taskId: task.id, reason: gate.reason, retryAt: gate.retryAt }
     }
     if (task.kind === 'open' && task.partsSent === 0 && (await connection.checkNumber(task.phone)) === 'not_registered') {
-      return fail(task, '号码未注册 WhatsApp', true)
+      return fail(task, NOT_REGISTERED_REASON, true)
     }
     updateTask(db, clock, task.id, { status: 'sending', attempts: task.attempts + 1, sendingAt: clock.now(), reason: null })
     const sending = getTask(db, task.id)!
@@ -249,7 +273,11 @@ export function createSender(opts: SenderOptions) {
     }
     if (msg && (msg.phone !== task.phone || msg.at < (task.sendingAt ?? 0) - VERIFY_SLACK_MS)) return false
     awaitingManual = null
-    markSent(task, msg ? [msg] : [])
+    if (msg) {
+      const i = task.parts.findIndex((p) => p.status !== 'sent')
+      if (i >= 0) recordPart(task, task.parts, i, msg)
+    }
+    markSent(getTask(db, task.id)!)
     changed()
     return true
   }
