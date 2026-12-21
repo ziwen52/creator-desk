@@ -15,6 +15,7 @@ import { planFor, todoKey, type NextStep } from './plan'
 import { ensureDefaultRules } from './rules'
 import { isEndStage } from './stages'
 import { addLog } from './store'
+import { outgoingSeen } from './todo'
 import { changeStage } from './transitions'
 import { STAGE } from '../stages'
 
@@ -133,6 +134,12 @@ export function createFlowEngine(opts: FlowEngineOptions): FlowEngine {
         const c = key === null ? null : getCreatorByPhone(ctx.db, key)
         if (c && !c.fromHistory && !c.blacklisted) evaluateCreator(ctx, c)
         return
+      }
+      // 我发出了一条消息（手动或软件发）：这位达人的「需要你处理」马上消失
+      if (capturedBy !== 'catchup') {
+        const key = creatorKey(msg)
+        const c = key === null ? null : getCreatorByPhone(ctx.db, key)
+        if (c) outgoingSeen(ctx, c.id)
       }
       if (capturedBy !== 'live') return
       let cancel: () => void = () => undefined

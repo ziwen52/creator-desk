@@ -129,7 +129,13 @@ export interface PendingReply {
   lastAt: number
   lastBody: string
   scammer: boolean
+  /** 同一位达人的通知（新达人主动联系等）并进这一条 */
+  notices: FlowAlertWithPhone[]
 }
+
+/** 「稍后提醒」：1 小时 / 今天晚些 / 明天 */
+export const SNOOZE_CHOICES = ['1h', 'later', 'tomorrow'] as const
+export type SnoozeChoice = (typeof SNOOZE_CHOICES)[number]
 
 /** 「等你审核」的一项：某达人 · 某清单项待审核（一位达人可以同时有好几项） */
 export interface PendingReview {
@@ -183,8 +189,12 @@ export interface PendingView {
   attention: FlowAlertWithPhone[]
   replies: PendingReply[]
   reviews: PendingReview[]
-  /** 普通通知（不含「需要你处理」） */
+  /** 普通通知（不含「需要你处理」）和一键提示 */
   alerts: FlowAlertWithPhone[]
+  /** 超过 3 天自动收起的通知 */
+  collapsed: FlowAlertWithPhone[]
+  /** 设了「稍后提醒」、还没到点的达人（不出现在待办和「下一个」里） */
+  snoozed: { creatorId: number; phone: string; until: number }[]
 }
 
 // ---------- 流程设置 ----------
@@ -252,6 +262,9 @@ export const flowActionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('productImages'), id: positiveId, templateId: positiveId }),
   z.object({ kind: z.literal('sendTemplate'), id: positiveId, templateId: positiveId }),
   z.object({ kind: z.literal('dismissAlert'), alertId: positiveId }),
+  z.object({ kind: z.literal('noReply'), id: positiveId }),
+  z.object({ kind: z.literal('snooze'), id: positiveId, choice: z.enum(SNOOZE_CHOICES) }),
+  z.object({ kind: z.literal('ackNotices') }),
   /** 一键提示：收到视频 → 设为验证视频；收到链接 → 填为亚马逊主页 / TK 账号（value 是我确认后的文字） */
   z.object({ kind: z.literal('useHint'), alertId: positiveId, use: z.enum(['video', 'amazonUrl', 'tkAccount']), value: text(500).nullable().optional() })
 ])

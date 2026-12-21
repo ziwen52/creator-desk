@@ -21,6 +21,13 @@ const input = {
 }
 
 describe('下一个', () => {
+  it('0.7.0：跳过设了稍后提醒的达人', () => {
+    const q = buildQueue({ ...input, snoozed: ['15550004', '15550005'] })
+    expect(q.map((x) => x.phone)).not.toContain('15550004')
+    expect(q.map((x) => x.phone)).not.toContain('15550005')
+    expect(q[0]!.phone).toBe('15550003')
+  })
+
   it('需要你处理 > AI 草稿 > 新回复，同类等得久的在前，同一位只排一次', () => {
     expect(buildQueue(input).map((x) => `${x.kind}:${x.phone}`)).toEqual([
       'attention:15550004',

@@ -18,6 +18,7 @@ import { isEndStage, TAKEOVER_FOREVER } from './stages'
 import { cancelFlowTasks, changeStage, patchWithLog } from './transitions'
 import { STAGE } from '../stages'
 import { noticeMediaHints } from './hints'
+import { wakeTodo } from './todo'
 
 export interface IncomingMessage {
   id: string
@@ -73,7 +74,8 @@ export function handleIncoming(ctx: FlowContext, msg: IncomingMessage, capturedB
     if (!c) return
   } else if (capturedBy !== 'live' && msg.at <= (c.stageUpdatedAt ?? 0)) return
 
-  // 达人回复了：取消还没发的跟进和提醒任务（之后由引擎重新计算）
+  // 达人回复了：稍后提醒提前结束；取消还没发的跟进和提醒任务（之后由引擎重新计算）
+  wakeTodo(ctx, c.id)
   if (cancelFlowTasks(ctx, c.id, '达人回复了') > 0) changed(ctx)
   // 骗子（黑名单）、历史数据、结束状态（含明确拒绝）：消息照常入库、进「达人有新回复」，但不再自动推进
   if (c.blacklisted || c.fromHistory || isEndStage(c.stage)) return

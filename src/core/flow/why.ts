@@ -59,7 +59,7 @@ export function pendingReplies(ctx: FlowContext): PendingReply[] {
     // 号码待解析的记录用 LID 对话标识当号码，和对话的 key 一致；明确拒绝、骗子的回复也照常列出
     const c = byPhone.get(conv.key)
     if (!c) continue
-    out.push({ creatorId: c.id, phone: c.phone, name: c.name, stage: c.stage, lastAt: conv.lastAt, lastBody: conv.lastBody, scammer: c.scammer })
+    out.push({ creatorId: c.id, phone: c.phone, name: c.name, stage: c.stage, lastAt: conv.lastAt, lastBody: conv.lastBody, scammer: c.scammer, notices: [] })
   }
   return out.sort((a, b) => b.lastAt - a.lastAt)
 }

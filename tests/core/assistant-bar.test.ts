@@ -44,7 +44,7 @@ describe('视频 / 链接：一键提示（不判断内容）', () => {
     const [h] = listHints(s.ctx, c.id)
     dismissAlert(s.ctx, h!.id)
     // 同一条消息再处理一次（例如编辑后重新入流程）
-    s.engine.onStored({ id: m.id, chatId: m.chatId, phone: c.phone, direction: 'in', at: m.timestamp, type: 'chat', text: m.body }, 'live')
+    s.engine.onStored({ id: m.id, chatId: m.chatId, phone: c.phone, direction: 'in', at: m.at, type: 'chat', text: m.text }, 'live')
     expect(listHints(s.ctx, c.id)).toHaveLength(0)
     s.conn.simulateReply(c.phone, 'hello there')
     expect(listHints(s.ctx, c.id)).toHaveLength(0)
