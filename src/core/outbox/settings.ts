@@ -33,9 +33,19 @@ export const OUTBOX_SETTINGS = defineSettings<OutboxSettings>({
   page: 'send',
   defaults: DEFAULT_OUTBOX_SETTINGS,
   fields: {
-    defaultMode: { label: '发送模式默认值', format: (v) => (v === 'auto' ? '全自动' : '人工确认') },
-    expireHours: { label: '过期任务不补发的时限', unit: '小时', format: withUnit('小时'), advanced: true },
-    defaultName: { label: '默认称呼', description: '{客户名} 为空时用' }
+    expireHours: { label: '过期任务不补发的时限', unit: '小时', min: 1, max: MAX_EXPIRE_HOURS, advanced: true, description: '发件箱里的任务过了这么久还没发出（如电脑关着），就不再补发', format: withUnit('小时') },
+    defaultMode: {
+      label: '发送模式默认值',
+      advanced: true,
+      input: 'choice',
+      choices: [
+        { value: 'manual', label: '人工确认' },
+        { value: 'auto', label: '全自动' }
+      ],
+      description: '「发送开场白」时默认选哪种（每次发送前还能改）',
+      format: (v) => (v === 'auto' ? '全自动' : '人工确认')
+    },
+    defaultName: { label: '默认称呼', advanced: true, description: '话术里 {客户名} 为空时用这个称呼', format: String }
   },
   read: (get) => {
     const stored = get(SETTINGS_KEY)

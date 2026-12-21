@@ -8,9 +8,11 @@ import { defineSetting, readValue, writeValue, type Db } from '../db'
 
 export const DEFAULT_COUNTRY_SETTING = defineSetting<string>({
   key: 'creators.countryCode',
-  page: 'creators',
+  page: 'phones',
+  section: 'country',
   label: '默认国家区号',
-  description: '导入、新增的号码正好 10 位又没写 + 或 00 时补上（默认 1 = 美国）；导入预览时记住上次填的',
+  unit: '（数字，不带 +）',
+  description: '导入、新增的号码去掉空格横线后正好 10 位、又没写 + 或 00 时补上（默认 1 = 美国）；留空表示不补。导入预览时记住上次填的',
   schema: z.string().regex(/^\d{0,4}$/, '国家区号只能是 1~4 位数字'),
   defaultValue: '1'
 })

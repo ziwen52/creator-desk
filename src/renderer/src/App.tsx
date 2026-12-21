@@ -1,21 +1,29 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { PAGES, type PageId } from './pages'
 import { useConnectionStatus } from './useConnectionStatus'
 import { UpdateBanner } from './pages/settings/UpdatePanel'
 import { onGoTo } from './navigation'
+import { confirmLeave } from './leave-guard'
 import { NavIcon } from './nav-icons'
 import { usePending } from './assistant/usePending'
 
 /** 需要醒目提示的状态 */
 const ALERTS: Record<string, string> = {
-  unavailable: 'WhatsApp 连接不可用：启动自检发现缺少要用的功能，暂时不能收发消息。请到「设置 → 连接自检」查看缺少什么。',
+  unavailable: 'WhatsApp 连接不可用：启动自检发现缺少要用的功能，暂时不能收发消息。请到「设置 → 关于与诊断 → 连接自检」查看缺少什么。',
   banned: 'WhatsApp 账号被封禁，已停止收发消息。',
   logged_out: 'WhatsApp 未登录：请到「WhatsApp」页扫码登录。',
   disconnected: 'WhatsApp 连接已断开。'
 }
 
 export function App(): React.JSX.Element {
-  const [current, setCurrent] = useState<PageId>('whatsapp')
+  const [current, setCurrentRaw] = useState<PageId>('whatsapp')
+  // 设置页有没保存的修改时，切页前先问一下
+  const currentRef = useRef(current)
+  const setCurrent = useCallback((id: PageId) => {
+    if (id === currentRef.current || !confirmLeave()) return
+    currentRef.current = id
+    setCurrentRaw(id)
+  }, [])
   const status = useConnectionStatus()
   // 待处理人数：左侧导航「WhatsApp」「待办」上的数字角标（有「需要你处理」时红色）
   const { queue, attention } = usePending()
@@ -27,9 +35,9 @@ export function App(): React.JSX.Element {
       return !v
     })
   // 人工确认发送时主进程让界面切到 WhatsApp 页
-  useEffect(() => window.api.onNavigate((id) => PAGES.some((p) => p.id === id) && setCurrent(id as PageId)), [])
+  useEffect(() => window.api.onNavigate((id) => PAGES.some((p) => p.id === id) && setCurrent(id as PageId)), [setCurrent])
   // 界面里的跳转（在 WhatsApp 中打开、看详情）
-  useEffect(() => onGoTo(setCurrent), [])
+  useEffect(() => onGoTo(setCurrent), [setCurrent])
   const page = PAGES.find((p) => p.id === current) ?? PAGES[0]!
   const Page = page.component
   const alert = status ? ALERTS[status.status] : undefined

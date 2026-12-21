@@ -45,9 +45,11 @@ import type {
   UiAdapterKind
 } from '../core/ai/model'
 import type { LinkEntry } from '../core/templates/model'
+import type { SettingFieldView, SettingsCatalogView, SettingsPagePatch } from '../core/db/model'
 
 export type CreatorDeskApi = ApiOf<Contract>
-export type { ActiveChatView, AppInfo, ConnectionSelfCheck, EventStat, UpdateStateView, ViewBounds } from '../contract'
+export type { ActiveChatView, AppInfo, ConnectionSelfCheck, EventStat, SettingWidget, UpdateStateView, ViewBounds } from '../contract'
+export type { SettingFieldView, SettingsCatalogView, SettingsPagePatch }
 
 export type ConnectionStatusName = ConnectionStatus
 export type { ConnectionStatusView }

@@ -116,7 +116,6 @@ export const aiSettingsSchema = z
     confidenceThreshold: z.number().min(0).max(1),
     mergeWaitSec: z.number().int().min(0, '合并等待时间不能小于 0 秒').max(120, '合并等待时间最多 120 秒'),
     dailyCallLimit: z.number().int().min(1).max(100_000),
-    perCreatorDaily: z.number().int().min(1).max(100),
     retentionDays: z.number().int().min(1).max(3650),
     timeoutSec: z.number().int().min(5).max(900),
     /** 识别对方发来的图片 */
@@ -307,7 +306,6 @@ export const aiSettingsPatchSchema = z
     confidenceThreshold: z.number(),
     mergeWaitSec: z.number(),
     dailyCallLimit: z.number(),
-    perCreatorDaily: z.number(),
     retentionDays: z.number(),
     timeoutSec: z.number(),
     visionEnabled: z.boolean(),
@@ -331,8 +329,11 @@ export type InstructInput = z.infer<typeof instructInputSchema>
 /** 「让 AI 写」的结果：draft = 放进草稿（含命中拦截没直接发的原因）；queued = 已进发件箱；needConfirm = 要我先确认（明确拒绝的达人） */
 export type InstructResult = { kind: 'draft'; runId: number; reasons: string[] } | { kind: 'queued'; runId: number } | { kind: 'needConfirm'; message: string }
 
-/** 常用指令（设置里可编辑删除） */
-export const quickInstructionsSchema = z.array(z.string().trim().min(1).max(200)).max(30)
+/** 常用指令（设置里可编辑删除）；去掉重复的 */
+export const quickInstructionsSchema = z
+  .array(z.string().trim().min(1).max(200))
+  .max(30)
+  .transform((l) => [...new Set(l)])
 
 /** 预览提示词 / 试一试的入参 */
 export const aiPreviewInputSchema = z.object({ creatorId: z.number().int().positive(), trigger: z.enum(AI_TRIGGERS), rules: z.string().max(20_000).nullable().optional() }).strict()

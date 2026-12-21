@@ -27,3 +27,4 @@ export type Contract = typeof contract
 export type { ApiOf, ArgsOf, CallDef, DataOf, EventDef, ResultOf } from './define'
 export type { AppInfo, UpdateStateView } from './app'
 export type { ActiveChatView, ConnectionSelfCheck, EventStat, ViewBounds } from './connection'
+export { SETTING_WIDGETS, type SettingWidget } from './settings'

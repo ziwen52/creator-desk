@@ -19,6 +19,7 @@ import { registerFlowIpc } from './flow'
 import { assertAllHandled } from './handle'
 import { registerOutboxIpc } from './outbox'
 import { registerSettingsIpc } from './settings'
+import { registerSettingsPageIpc } from './settings-page'
 import { registerTemplatesIpc } from './templates'
 
 export interface IpcDeps {
@@ -42,8 +43,9 @@ export interface IpcDeps {
 /** 返回「自动更新」状态的视图函数（推送更新状态时用） */
 export function registerAllIpc(d: IpcDeps): () => UpdateStateView {
   const { db, clock, changed } = d
-  const updateView = registerAppIpc({ db, clock, control: d.updates })
+  const updateView = registerAppIpc({ db, clock, control: d.updates, getWindow: d.getWindow })
   registerSettingsIpc({ db, clock, runner: d.runner, changed })
+  registerSettingsPageIpc({ db, clock, flow: d.flow, ai: d.ai, changed, onAiEnabledChange: d.onAiEnabledChange, updates: d.updates })
   registerConnectionIpc({ db, clock, connection: d.messaging.connection, messageSync: d.messaging.messageSync, mediaDir: d.mediaDir })
   registerCreatorsIpc({ db, clock, getWindow: d.getWindow, changed, flow: d.flow, forgetAi: (id) => d.ai.service.forget(id) })
   registerTemplatesIpc({ db, clock, imagesDir: d.imagesDir, changed })

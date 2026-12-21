@@ -2,7 +2,8 @@
  * 设置注册表：每个模块用 defineSettings / defineSetting 登记自己的设置项（键、默认值、中文名称、说明、单位、属于哪一页、是否高级）。
  * 读取（含旧字段兼容）、校验、保存、修改日志都走这里的 readSettings / saveSettings，各模块不再各写一遍。
  * 模块自己的规则（旧数据怎么兼容、什么值不合理、保存前怎么整理）作为回调登记在定义里。
- * v0.6.2 的设置页按注册表生成（见 main 的 settings-catalog）。
+ * 设置页按注册表生成（见 main 的 settings-catalog 和 catalog-view.ts）：v0.7.1 起左侧分页，
+ * 每项的页面、小节、输入方式、单位、说明都写在这里，新增设置项只需要登记。
  */
 import type { z } from 'zod'
 import type { Clock } from '../clock'
@@ -10,16 +11,25 @@ import type { Db } from './database'
 import { getSetting, setSetting } from './settings'
 import { diffSettings, logSettingChanges, SettingsInvalidError, type SettingChange } from './settings-log'
 
-/** 设置页上的分区（v0.6.2 整理设置页时用） */
+/** 设置页左侧的分页（v0.7.1），按「我要做什么」分；templates 是在「素材库」页里编辑的设置，不在设置页出现 */
 export const SETTING_PAGES = {
-  send: '发送节奏与安全',
-  flow: '流程',
-  ai: 'AI',
-  templates: '素材库',
-  creators: '达人',
-  app: '应用'
+  ai: 'AI 回复',
+  followup: '跟进与提醒',
+  send: '发送与安全',
+  phones: '号码',
+  about: '关于与诊断',
+  templates: '素材库'
 } as const
 export type SettingPage = keyof typeof SETTING_PAGES
+/** 设置页左侧显示的分页（顺序即显示顺序） */
+export const SETTINGS_TABS = ['ai', 'followup', 'send', 'phones', 'about'] as const satisfies readonly SettingPage[]
+export type SettingsTab = (typeof SETTINGS_TABS)[number]
+
+/**
+ * 界面上怎么编辑：不写时按默认值推断（布尔 = 开关，数字 = 数字框，字符串 = 文本框，字符串数组 = 一行一个）。
+ * percent：存 0–1，界面按百分比显示；custom：由界面的专门组件编辑（widget 写组件名）。
+ */
+export type SettingInput = 'toggle' | 'number' | 'percent' | 'text' | 'time' | 'date' | 'choice' | 'lines' | 'custom'
 
 /** 一个设置项（界面上的一格） */
 export interface SettingField {
@@ -34,6 +44,22 @@ export interface SettingField {
   format?: (value: unknown) => string
   /** 不写进修改记录（例如运行状态） */
   noLog?: boolean
+  /** 放在哪一页；不写 = 所在设置组的页（同一组的字段可以分在不同页） */
+  page?: SettingPage
+  /** 页内的小节（界面按小节排）；不写 = 「其他」 */
+  section?: string
+  input?: SettingInput
+  /** input = custom 时由哪个界面组件编辑（几个字段可以共用一个组件） */
+  widget?: string
+  /** input = choice 的选项 */
+  choices?: readonly { value: string; label: string }[]
+  min?: number
+  max?: number
+  step?: number
+  /** 同组另一个字段等于这个值时变灰（例如「全天可发送」打开时时间段变灰） */
+  disabledWhen?: { field: string; equals: unknown }
+  /** 同组另一个字段等于这个值时才显示 */
+  showWhen?: { field: string; equals: unknown }
 }
 
 /** 保存时的上下文：当前时间、是否开发模式 */

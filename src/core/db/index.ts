@@ -13,13 +13,18 @@ export {
   readValue,
   saveSettings,
   SETTING_PAGES,
+  SETTINGS_TABS,
   withUnit,
   writeValue,
   type SaveSettingsResult,
   type ScalarSetting,
   type SettingDefinition,
   type SettingField,
+  type SettingInput,
+  type SettingsTab,
   type SettingPage,
   type SettingsContext,
   type SettingsGroup
 } from './registry'
+export { describeSettings, readAllSettings, saveSettingsPage, settingIdOf, settingsCatalogView, SCALAR_FIELD, type SettingsSaver } from './catalog-view'
+export { settingsPagePatchSchema, type SettingFieldView, type SettingsCatalogView, type SettingsPagePatch } from './model'

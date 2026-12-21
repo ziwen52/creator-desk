@@ -12,8 +12,8 @@ const PHASE: Record<UpdateStateView['phase'], string> = {
   disabled: '自动检查已关闭'
 }
 
-/** 设置页「更新」：开关自动检查、立即检查、重启安装 */
-export function UpdatePanel(): React.JSX.Element {
+/** 设置 → 关于与诊断：更新状态、立即检查、重启安装（「自动检查更新」开关是注册表里的设置，和其他设置一起保存） */
+export function UpdateStatus(): React.JSX.Element {
   const [s, setS] = useState<UpdateStateView | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
@@ -24,32 +24,21 @@ export function UpdatePanel(): React.JSX.Element {
     setError(null)
     p.then((v) => v && setS(v)).catch((e: unknown) => setError(errorText(e)))
   }
-  if (!s) return <section className="send-settings" aria-label="更新"><h2>更新</h2><p className="muted">加载中…</p></section>
+  if (!s) return <p className="muted">加载中…</p>
+  if (!s.packaged) return <p className="muted">开发模式不检查更新。</p>
   return (
-    <section className="send-settings" aria-label="更新">
-      <h2>更新</h2>
-      <p className="muted">从公开的 GitHub Releases 检查新版本（不需要任何令牌）。启动后和每 6 小时检查一次，有新版本在后台下载，下载完由你点「重启安装」；正在发送消息时会等这条发完再重启。</p>
-      <label className="chip">
-        <input type="checkbox" checked={s.enabled} onChange={(e) => run(window.api.update.setEnabled(e.target.checked))} />
-        自动检查更新
-      </label>
-      {!s.packaged ? (
-        <p className="muted">开发模式不检查更新。</p>
-      ) : (
-        <>
-          <p role="status">
-            {s.enabled || s.phase === 'ready' || s.phase === 'waiting_send' ? PHASE[s.phase] : PHASE.disabled}
-            {s.version ? `（${s.version}）` : ''}
-            {s.error ? `：${s.error}` : ''}
-          </p>
-          <div className="toolbar">
-            <button type="button" className="button secondary" onClick={() => run(window.api.update.check())}>立即检查</button>
-            {s.phase === 'ready' && <button type="button" className="button" onClick={() => run(window.api.update.install())}>重启安装</button>}
-          </div>
-        </>
-      )}
-      {error && <p className="error" role="alert">{error}</p>}
-    </section>
+    <>
+      <p role="status">
+        {s.enabled || s.phase === 'ready' || s.phase === 'waiting_send' ? PHASE[s.phase] : PHASE.disabled}
+        {s.version ? `（${s.version}）` : ''}
+        {s.error ? `：${s.error}` : ''}
+      </p>
+      <div className="toolbar">
+        <button type="button" className="button secondary" onClick={() => run(window.api.update.check())}>检查更新</button>
+        {s.phase === 'ready' && <button type="button" className="button" onClick={() => run(window.api.update.install())}>重启安装</button>}
+      </div>
+      {error && <p className="warn" role="alert">{error}</p>}
+    </>
   )
 }
 
