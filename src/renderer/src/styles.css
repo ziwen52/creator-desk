@@ -294,3 +294,55 @@ ul.compact { margin: 0; padding-left: 20px; font-size: 13px; max-height: 240px; 
 .sidebar.narrow .nav-item { justify-content: center; padding: 10px 0; }
 .sidebar.narrow .nav-badge { position: absolute; top: 2px; right: 2px; margin: 0; min-width: 16px; line-height: 16px; font-size: 11px; padding: 0 4px; }
 .sidebar.narrow .conn-status { justify-content: center; padding: 10px 0; }
+
+/* ---------- v0.7.1：设置页左侧分页 ---------- */
+/* 红色只用于急停和「需要你处理」；设置页里的问题提示、未保存高亮都用琥珀色 / 主题绿 */
+.settings-layout { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 24px; align-items: start; max-width: 1080px; }
+.settings-tabs { position: sticky; top: 0; display: flex; flex-direction: column; gap: 2px; }
+.settings-tab { text-align: left; border: 0; background: transparent; padding: 9px 12px; border-radius: 6px; font: inherit; font-size: 14px; color: #1d2327; cursor: pointer; display: flex; align-items: center; justify-content: space-between; }
+.settings-tab:hover { background: #ebeef0; }
+.settings-tab.active { background: #e3f1ec; color: #155e4c; font-weight: 600; }
+.settings-tab:focus-visible { outline: 2px solid #8fd3c1; outline-offset: 1px; }
+.settings-body { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.settings-body > h2 { font-size: 18px; margin: 0; }
+.settings-section { background: #fff; border: 1px solid #e0e2e4; border-radius: 8px; padding: 12px 16px; display: flex; flex-direction: column; gap: 4px; }
+.settings-section h3 { font-size: 14px; margin: 0 0 4px; color: #1d2327; }
+.setting-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 8px 0; border-top: 1px solid #f0f0f1; }
+.settings-section > .setting-row:first-of-type, .settings-section h3 + .setting-row { border-top: 0; }
+.setting-row.wide { grid-template-columns: 1fr; }
+.setting-row.disabled .setting-label label { color: #a7aaad; }
+.setting-label label { font-size: 13px; font-weight: 600; color: #1d2327; display: inline-flex; align-items: center; gap: 6px; }
+.setting-desc { margin: 2px 0 0; font-size: 12px; color: #646970; line-height: 1.5; }
+.setting-control { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.setting-row.wide .setting-control textarea { width: 100%; }
+.setting-control input.num { width: 96px; }
+.setting-control input[type='checkbox'] { width: 16px; height: 16px; }
+.setting-control input:disabled { background: #f0f0f1; color: #a7aaad; cursor: not-allowed; }
+.setting-control .unit { color: #646970; white-space: nowrap; }
+.setting-block { border: 0; border-top: 1px solid #f0f0f1; margin: 0; padding: 8px 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.setting-block legend { font-weight: 600; padding: 0; float: left; width: 100%; margin-bottom: 2px; }
+.setting-block textarea { width: 100%; font: inherit; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.segmented { display: inline-flex; border: 1px solid #c3c4c7; border-radius: 6px; overflow: hidden; }
+.segmented .seg { padding: 4px 12px; cursor: pointer; font-size: 13px; border-left: 1px solid #c3c4c7; background: #fff; }
+.segmented .seg:first-child { border-left: 0; }
+.segmented .seg input { position: absolute; opacity: 0; pointer-events: none; }
+.segmented .seg.active { background: #1f8a70; color: #fff; }
+.segmented .seg:focus-within { outline: 2px solid #8fd3c1; outline-offset: -2px; }
+.changed-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #dba617; }
+.setting-row.changed { background: linear-gradient(90deg, #fff8e5, transparent 70%); }
+tr.changed td { background: #fff8e5; }
+.settings-advanced { background: #fff; border: 1px dashed #c3c4c7; border-radius: 8px; padding: 8px 16px; }
+.settings-advanced > summary { cursor: pointer; font-size: 13px; color: #50575e; padding: 4px 0; }
+.settings-advanced[open] > summary { margin-bottom: 4px; }
+.ai-data-note { padding: 0 4px; }
+.settings-savebar { position: sticky; bottom: -24px; margin: 8px -4px -24px; padding: 10px 16px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: #f6f7f7; border-top: 1px solid #dcdcde; z-index: 2; }
+.settings-savebar .savebar-text { flex: 1; font-size: 13px; color: #646970; }
+.settings-savebar.dirty { background: #fff4d6; border-top: 2px solid #dba617; }
+.settings-savebar.dirty .savebar-text { color: #6b4b00; font-weight: 600; }
+.settings-problems { flex-basis: 100%; margin: 0; padding: 6px 10px 6px 26px; font-size: 13px; color: #6b4b00; background: #fcefd9; border-radius: 6px; }
+.settings-section > .button, .settings-section > .toolbar { align-self: flex-start; }
+.settings-section.self-check { margin: 0; }
+.settings-section p { font-size: 13px; margin: 4px 0; }
+.settings-section .info { font-size: 13px; }
+.settings-body > .changes summary { font-size: 13px; cursor: pointer; color: #50575e; }

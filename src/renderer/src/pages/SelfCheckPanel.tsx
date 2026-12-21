@@ -31,17 +31,18 @@ export function SelfCheckPanel(): React.JSX.Element {
   }
 
   return (
-    <section className="self-check">
-      <h2>WhatsApp 连接自检</h2>
+    <section className="self-check settings-section" aria-label="连接自检">
+      <h3>WhatsApp 连接自检</h3>
+      <p className="setting-desc">检查 WhatsApp 页面加载、登录、要用的函数和事件是否齐全。应用启动时也会自动做同样的检查。</p>
       <button type="button" className="button" onClick={run} disabled={running}>
         {running ? '检查中…' : '连接自检'}
       </button>
-      {error && <p className="error">自检失败：{error}</p>}
+      {error && <p className="warn">自检失败：{error}</p>}
       {result && (
         <>
           <dl className="info">
             <dt>连接状态</dt>
-            <dd className={result.status.status === 'connected' ? '' : 'error'}>
+            <dd className={result.status.status === 'connected' ? '' : 'warn'}>
               {result.status.label}
               {result.status.detail ? `（${result.status.detail}）` : ''}
             </dd>
@@ -62,7 +63,7 @@ export function SelfCheckPanel(): React.JSX.Element {
               {result.streamMode ?? '—'} / {result.streamInfo ?? '—'}
             </dd>
             <dt>函数和事件</dt>
-            <dd className={result.missing?.length ? 'error' : ''}>
+            <dd className={result.missing?.length ? 'warn' : ''}>
               {result.missing === null
                 ? '尚未检查'
                 : result.missing.length === 0
@@ -70,11 +71,11 @@ export function SelfCheckPanel(): React.JSX.Element {
                   : `缺少：${result.missing.join('、')}`}
             </dd>
             <dt>图片下载</dt>
-            <dd className={result.mediaDownload === false ? 'error' : ''}>
+            <dd className={result.mediaDownload === false ? 'warn' : ''}>
               {result.mediaDownload === null ? '尚未检查' : result.mediaDownload ? '可用' : '不可用（对方发来的图片不会下载和识别）'}
             </dd>
             <dt>当前对话</dt>
-            <dd className={result.activeChatMode === 'unavailable' ? 'error' : ''}>
+            <dd className={result.activeChatMode === 'unavailable' ? 'warn' : ''}>
               {result.activeChatMode === null ? '尚未检查' : result.activeChatMode === 'event' ? '用切换事件监听' : result.activeChatMode === 'poll' ? '事件不可用，每秒查一次' : '不可用（助手栏不会跟着切换）'}
             </dd>
             <dt>wa-js</dt>
@@ -88,7 +89,7 @@ export function SelfCheckPanel(): React.JSX.Element {
             {result.probeError && (
               <>
                 <dt>探测错误</dt>
-                <dd className="error">{result.probeError}</dd>
+                <dd className="warn">{result.probeError}</dd>
               </>
             )}
           </dl>

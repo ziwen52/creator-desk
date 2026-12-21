@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { SendSettingsView } from '../../../../preload/api'
 import { fmtTime } from '../../ui'
 
-/** 发件箱页顶部的安全阀简况（只读 + 急停 / 恢复）。设置都在「设置」页的「发送节奏与安全」。 */
+/** 发件箱页顶部的安全阀简况（只读 + 急停 / 恢复）。设置都在「设置」页的「发送与安全」。 */
 export function SafetyPanel(): React.JSX.Element {
   const [view, setView] = useState<SendSettingsView | null>(null)
   const reload = useCallback(() => void window.api.safety.get().then(setView), [])
