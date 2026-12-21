@@ -58,7 +58,8 @@ const templateFields = {
   stages: z.array(z.string().trim().min(1).max(40)).max(20).default([]),
   /** 适用品牌（品牌名称），空 = 全部 */
   brands: z.array(z.string().trim().min(1).max(100)).max(50).default([]),
-  body: z.string().trim().min(1, '素材文字不能为空').max(5000),
+  /** 文字：产品图片素材有图片时可以不写；开场白和范例必须有文字（templateInputSchema 检查） */
+  body: z.string().trim().max(5000),
   images: z.array(imageNameSchema).max(MAX_IMAGES).default([]),
   enabled: z.boolean().default(true)
 }
@@ -66,6 +67,10 @@ const templateFields = {
 export const templateInputSchema = z
   .object(templateFields)
   .strict()
+  .refine((t) => t.body !== '' || (t.purpose === 'product_images' && t.images.length > 0), {
+    error: (iss) => ((iss.input as { purpose?: string })?.purpose === 'product_images' ? '产品图片素材至少要有文字或一张图片' : '素材文字不能为空'),
+    path: ['body']
+  })
   .transform((t) => ({ ...t, stages: [...new Set(t.stages)] }))
 export type TemplateInput = z.input<typeof templateInputSchema>
 /** 界面提交的完整素材（每项都填了） */

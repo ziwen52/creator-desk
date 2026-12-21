@@ -2,6 +2,7 @@ import type { Clock } from '../clock'
 import { listCreators } from '../creators'
 import type { Db } from '../db'
 import {
+  applyEdit,
   chatsWithoutPhone,
   markPhoneLookupFailed,
   phonesWithMessages,
@@ -43,6 +44,11 @@ export interface MessageSyncOptions {
    * 流程引擎从这里拿「有新消息」的信号。
    */
   onStored?: (msg: InboundMessage, capturedBy: CapturedBy) => void
+  /**
+   * 一条已入库的消息被编辑了（实时编辑事件，或补抓时发现内容变了）；msg 是更新后的记录。
+   * 0.7.0：对方编辑消息当作一次新动作（AI 作废旧草稿、重新生成）。
+   */
+  onEdited?: (msg: StoredMessage, capturedBy: CapturedBy) => void
   /** 一个 LID 对话换算出了手机号（这个对话的消息已经补上手机号） */
   onPhoneResolved?: (chatId: string, phone: string) => void
   onError?: (context: string, error: unknown) => void
@@ -67,7 +73,21 @@ export function createMessageSync(opts: MessageSyncOptions): MessageSync {
     const source = msg.direction === 'in' ? 'incoming' : 'manual'
     const inserted = recordMessage(db, clock, msg, { source, capturedBy }) === 'inserted'
     if (inserted && media && msg.direction === 'in' && MEDIA_TYPES.includes(msg.type)) void media.fetch(msg.id)
+    // 补抓到的、库里已有的消息被编辑过：同步编辑后的内容
+    if (!inserted && msg.edited) edited(msg, capturedBy)
     return inserted
+  }
+
+  /** 编辑：库里有这条消息且内容变了才更新、才通知 */
+  function edited(msg: InboundMessage, capturedBy: CapturedBy): void {
+    try {
+      const updated = applyEdit(db, clock, msg.id, msg.text)
+      if (!updated) return
+      changed()
+      opts.onEdited?.(updated, capturedBy)
+    } catch (error) {
+      fail('处理编辑消息', error)
+    }
   }
 
   function stored(msg: InboundMessage, capturedBy: CapturedBy): void {
@@ -159,6 +179,7 @@ export function createMessageSync(opts: MessageSyncOptions): MessageSync {
       unsubscribers.push(
         connection.onIncoming(onLive),
         connection.onOutgoing(onLive),
+        ...(connection.onEdited ? [connection.onEdited((m) => edited(m, 'live'))] : []),
         connection.onStatus((info) => {
           if (info.status === 'connected') {
             void api

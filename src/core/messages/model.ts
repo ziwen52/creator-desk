@@ -18,6 +18,8 @@ export interface InboundMessage {
   type: string
   text: string
   mediaFileName: string | null
+  ack?: number | null
+  edited?: boolean
 }
 
 export type MessageSource = 'incoming' | 'app' | 'manual'
@@ -73,6 +75,8 @@ export interface StoredMessage {
   templateId: number | null
   outboxTaskId: number | null
   capturedBy: CapturedBy
+  /** 最后一次编辑的时间（没编辑过为 null） */
+  editedAt: number | null
   /** 对方发来的图片：下载状态（其他消息为 null） */
   media: MessageMedia | null
   /** 对方发来的图片：识别结果（其他消息为 null） */

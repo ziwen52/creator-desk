@@ -12,6 +12,8 @@ import type { OutboxTask } from '../outbox/model'
 export interface CoreEvents {
   /** 一条新消息入库（实时和补抓都会；重复的不发）。只有 LID 的消息 phone 为 null，换算成功后另发 phone.resolved */
   'message.stored': { msg: InboundMessage; capturedBy: CapturedBy }
+  /** 一条已入库的消息被编辑了（msg 是更新后的记录）：当作对方的一次新动作 */
+  'message.edited': { msg: StoredMessage; capturedBy: CapturedBy }
   /** 一个 LID 对话换算出了手机号 */
   'phone.resolved': { chatId: string; phone: string }
   /** 对方发来的一张图片下载完成（ai 识别） */

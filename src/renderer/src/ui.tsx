@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-export const errorText = (e: unknown): string => {
-  const raw = e instanceof Error ? e.message : String(e)
-  // ipcRenderer.invoke 的错误带前缀 "Error invoking remote method 'xxx': Error: "
-  return raw.replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '')
-}
+import { friendlyError } from '../../contract/errors'
+
+/** 错误显示成一句中文（校验错误取 schema 里写的 message，不显示 JSON） */
+export const errorText = (e: unknown): string => friendlyError(e)
 
 export const fmtTime = (ms: number | null): string =>
   ms === null ? '' : new Date(ms).toLocaleString('zh-CN', { hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })

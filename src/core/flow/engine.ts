@@ -6,6 +6,7 @@
 import type { EventBus } from '../events'
 import { getCreator, getCreatorByPhone, listCreators, type Creator } from '../creators'
 import type { OutboxTask } from '../outbox'
+import type { StoredMessage } from '../messages'
 import { ITEM_LABELS } from './checklist'
 import { alert, changed, who, type FlowContext } from './context'
 import { checkTakeover, creatorKey, handleIncoming, type IncomingMessage } from './inbound'
@@ -98,6 +99,8 @@ export function handleSent(ctx: FlowContext, task: OutboxTask): void {
 export interface FlowEngine {
   /** 新消息入库后（messages 的 onStored） */
   onStored(msg: IncomingMessage, capturedBy: 'live' | 'catchup' | 'send'): void
+  /** 对方编辑了一条消息（messages 的 onEdited）：和来了一条消息一样处理（取消没发的跟进、重新计算） */
+  onEdited(msg: StoredMessage, capturedBy: 'live' | 'catchup' | 'send'): void
   /** 发件箱发出任务后（outbox 的 onSent） */
   onSent(task: OutboxTask): void
   /** 一个 LID 对话换算出了手机号（messages 的 onPhoneResolved）：合并「号码待解析」的记录 */
@@ -122,7 +125,7 @@ export function createFlowEngine(opts: FlowEngineOptions): FlowEngine {
       const t = setTimeout(fn, ms)
       return () => clearTimeout(t)
     })
-  return {
+  const engine: FlowEngine = {
     onStored(msg, capturedBy) {
       if (msg.direction === 'in') {
         handleIncoming(ctx, msg, capturedBy)
@@ -139,6 +142,10 @@ export function createFlowEngine(opts: FlowEngineOptions): FlowEngine {
       }, TAKEOVER_CHECK_DELAY_MS)
       timers.add(cancel)
     },
+    onEdited(m, capturedBy) {
+      if (m.direction !== 'in') return
+      engine.onStored({ id: m.waId, chatId: m.chatId, phone: m.phone, direction: 'in', at: m.sentAt, type: m.type, text: m.body }, capturedBy)
+    },
     onSent(task) {
       handleSent(ctx, task)
     },
@@ -152,6 +159,7 @@ export function createFlowEngine(opts: FlowEngineOptions): FlowEngine {
       timers.clear()
     }
   }
+  return engine
 }
 
 
@@ -159,6 +167,7 @@ export function createFlowEngine(opts: FlowEngineOptions): FlowEngine {
 export function subscribeFlow(events: EventBus, engine: FlowEngine): () => void {
   const offs = [
     events.on('message.stored', ({ msg, capturedBy }) => engine.onStored(msg, capturedBy)),
+    events.on('message.edited', ({ msg, capturedBy }) => engine.onEdited(msg, capturedBy)),
     events.on('phone.resolved', ({ chatId, phone }) => engine.onPhoneResolved(chatId, phone)),
     events.on('outbox.sent', ({ task }) => engine.onSent(task))
   ]

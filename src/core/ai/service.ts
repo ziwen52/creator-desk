@@ -38,6 +38,8 @@ export interface AiService {
   hooks: AiHooks
   /** messages 入库后、flow 处理完之后调用 */
   onIncoming(msg: IncomingMessage, capturedBy: 'live' | 'catchup' | 'send'): void
+  /** 对方编辑了一条消息：当作一次新动作（旧草稿作废、按编辑后的内容重新生成） */
+  onEdited(msg: StoredMessage, capturedBy: 'live' | 'catchup' | 'send'): void
   /** 到点的调用；返回本次跑完的结果（测试用） */
   tick(): Promise<RunEnd[]>
   /** 有没有在等的调用（测试 / 界面用） */
@@ -156,6 +158,25 @@ export function createAiService(o: AiServiceOptions): AiService {
     }
   }
 
+  /** 对方的一个新动作（新消息或编辑）：旧草稿作废，等合并时间后调用一次 */
+  const queueReply = (c: Creator, ref: string, at: number, why: string): void => {
+    if (refUsed(db, ref)) return
+    // 在途的调用已经因为我手动回复作废了：新消息另起一份
+    if (jobs.get(c.id)?.cancel) jobs.delete(c.id)
+    const j = jobFor(c.id)
+    if (j.replyRefs.includes(ref)) return
+    // 新消息：旧草稿作废，阶段通知并入这次
+    const voided = voidDrafts(ctx, c.id, why)
+    for (const n of reclaimNotices(ctx, voided)) if (!j.notices.some((x) => x.key === n.key)) j.notices.push(n)
+    if (voided.length) ctx.onChange?.()
+    j.replyRefs.push(ref)
+    j.replyAt = Math.max(j.replyAt ?? 0, at)
+    // 对方回复了：这一轮跟进不再需要
+    j.followup = null
+    j.version++
+    j.dueAt = clock.now() + getAiSettings(db).mergeWaitSec * 1000
+  }
+
   return {
     hooks,
     onIncoming(msg, capturedBy) {
@@ -165,22 +186,15 @@ export function createAiService(o: AiServiceOptions): AiService {
       const key = creatorKey(msg)
       const c = key === null ? null : getCreatorByPhone(db, key)
       if (!c) return
-      const ref = `msg:${msg.id}`
-      if (refUsed(db, ref)) return
-      // 在途的调用已经因为我手动回复作废了：新消息另起一份
-      if (jobs.get(c.id)?.cancel) jobs.delete(c.id)
-      const j = jobFor(c.id)
-      if (j.replyRefs.includes(ref)) return
-      // 新消息：旧草稿作废，阶段通知并入这次
-      const voided = voidDrafts(ctx, c.id, '对方发来新消息，草稿作废并重新生成')
-      for (const n of reclaimNotices(ctx, voided)) if (!j.notices.some((x) => x.key === n.key)) j.notices.push(n)
-      if (voided.length) ctx.onChange?.()
-      j.replyRefs.push(ref)
-      j.replyAt = Math.max(j.replyAt ?? 0, msg.at)
-      // 对方回复了：这一轮跟进不再需要
-      j.followup = null
-      j.version++
-      j.dueAt = clock.now() + getAiSettings(db).mergeWaitSec * 1000
+      queueReply(c, `msg:${msg.id}`, msg.at, '对方发来新消息，草稿作废并重新生成')
+    },
+    onEdited(m, capturedBy) {
+      if (m.direction !== 'in' || !enabled() || capturedBy === 'send') return
+      if (capturedBy === 'catchup' && clock.now() - (m.editedAt ?? m.sentAt) > CATCHUP_REPLY_WINDOW_MS) return
+      const key = creatorKey(m)
+      const c = key === null ? null : getCreatorByPhone(db, key)
+      if (!c) return
+      queueReply(c, `edit:${m.waId}:${m.editedAt ?? clock.now()}`, m.editedAt ?? clock.now(), '对方编辑了消息，草稿作废并按编辑后的内容重新生成')
     },
     async tick() {
       const now = clock.now()
@@ -279,6 +293,13 @@ export function subscribeAi(events: EventBus, service: AiService): () => void {
         service.onIncoming(msg, capturedBy)
       } catch (error) {
         console.warn('[ai] 处理新消息出错：', errText(error))
+      }
+    }),
+    events.on('message.edited', ({ msg, capturedBy }) => {
+      try {
+        service.onEdited(msg, capturedBy)
+      } catch (error) {
+        console.warn('[ai] 处理编辑消息出错：', errText(error))
       }
     }),
     events.on('media.ready', ({ msg }) => {

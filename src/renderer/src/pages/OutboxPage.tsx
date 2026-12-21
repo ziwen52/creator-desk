@@ -25,6 +25,27 @@ const OUTCOME_LABELS: Record<string, string> = {
   uncertain: '发送结果不确定，下次先核对聊天记录'
 }
 
+const PART_MARK = { sent: '✓', failed: '✗', pending: '…' } as const
+const partial = (t: OutboxTaskView): boolean => t.parts.some((p) => p.status === 'sent') && t.parts.some((p) => p.status !== 'sent')
+
+/** 每部分的状态：文字 ✓ · 图片 1 ✗ · 图片 2 … */
+function PartsLine(props: { t: OutboxTaskView }): React.JSX.Element | null {
+  if (props.t.parts.length < 2) return null
+  let img = 0
+  return (
+    <div className="muted">
+      {props.t.parts.map((p, i) => {
+        const label = p.type === 'text' ? '文字' : `图片 ${++img}`
+        return (
+          <span key={i} className={p.status === 'failed' ? 'warn' : undefined} title={p.reason ?? undefined}>
+            {i > 0 ? ' · ' : ''}{label} {PART_MARK[p.status]}
+          </span>
+        )
+      })}
+    </div>
+  )
+}
+
 /** 发件箱：任务列表、人工确认、安全阀。 */
 export function OutboxPage(): React.JSX.Element {
   const [filter, setFilter] = useState(0)
@@ -95,16 +116,16 @@ export function OutboxPage(): React.JSX.Element {
                 <td>{t.source}</td>
                 <td>{t.mode === 'manual' ? '人工确认' : '全自动'}</td>
                 <td>{fmtTime(t.scheduledAt)}{t.nextTryAt ? ` → ${fmtTime(t.nextTryAt)}` : ''}</td>
-                <td><span className={`tag status-${t.status}`}>{STATUS_LABELS[t.status]}</span></td>
+                <td><span className={`tag status-${t.status}`}>{t.status === 'failed' && partial(t) ? '部分失败' : STATUS_LABELS[t.status]}</span></td>
                 <td>{t.attempts}</td>
-                <td className="note-cell" title={t.body}>{t.body}{t.images.length ? ` [图片 ${t.images.length}]` : ''}</td>
+                <td className="note-cell" title={t.body}>{t.body}{t.images.length ? ` [图片 ${t.images.length}]` : ''}<PartsLine t={t} /></td>
                 <td className="note-cell" title={t.reason ?? undefined}>{t.reason}</td>
                 <td>
                   {(t.status === 'pending' || t.status === 'sending') && (
                     <button type="button" className="link-button danger" onClick={() => act(window.api.outbox.cancel(t.id), '已取消')}>取消</button>
                   )}
                   {(t.status === 'failed' || t.status === 'cancelled') && (
-                    <button type="button" className="link-button" onClick={() => act(window.api.outbox.retry(t.id), '已重新排队')}>重新发送</button>
+                    <button type="button" className="link-button" onClick={() => act(window.api.outbox.retry(t.id), partial(t) ? '已重新排队：只补发没发出的部分' : '已重新排队')}>{partial(t) ? '补发失败的部分' : '重新发送'}</button>
                   )}
                 </td>
               </tr>

@@ -91,10 +91,12 @@ describe('页面桥', () => {
     const h = makeHost()
     const res = await h.request('status')
     expect(res).toMatchObject({ ok: true })
-    const status = res['result'] as { missing: string[]; subscribed: boolean; events: Record<string, unknown>; streamMode: string }
+    const status = res['result'] as { missing: string[]; subscribed: boolean; events: Record<string, unknown>; streamMode: string; editEvents: boolean }
     expect(status.missing).toEqual([])
     expect(status.subscribed).toBe(true)
-    expect(Object.keys(status.events).sort()).toEqual([...BRIDGE_REQUIREMENTS.events].sort())
+    // 必需的事件 + 可选的「编辑消息」
+    expect(Object.keys(status.events).sort()).toEqual([...BRIDGE_REQUIREMENTS.events, 'chat.msg_edited'].sort())
+    expect(status.editEvents).toBe(true)
     expect(status.streamMode).toBe('MAIN')
   })
 
@@ -112,8 +114,8 @@ describe('页面桥', () => {
     // LID 换算是异步的，顺序可能不同
     const byId = (h.events('message') as { id: string }[]).sort((a, b) => a.id.localeCompare(b.id))
     expect(byId).toEqual([
-      { id: 'a1', chatId: LID, phone: PHONE, direction: 'in', at: 1_700_000, type: 'chat', text: 'hi', mediaFileName: null },
-      { id: 'a2', chatId: `${PHONE}@c.us`, phone: PHONE, direction: 'out', at: 1_800_000, type: 'chat', text: '手机上发的', mediaFileName: null }
+      { id: 'a1', chatId: LID, phone: PHONE, direction: 'in', at: 1_700_000, type: 'chat', text: 'hi', mediaFileName: null, ack: null, edited: false },
+      { id: 'a2', chatId: `${PHONE}@c.us`, phone: PHONE, direction: 'out', at: 1_800_000, type: 'chat', text: '手机上发的', mediaFileName: null, ack: null, edited: false }
     ])
     const status = (await h.request('status'))['result'] as { events: Record<string, { count: number; fromMe: number }> }
     expect(status.events['chat.new_message']).toMatchObject({ count: 2, fromMe: 1 })
@@ -155,7 +157,7 @@ describe('页面桥', () => {
 
   it('发文字时关闭链接预览和自动已读，未注册的号码返回 NOT_REGISTERED', async () => {
     const h = makeHost()
-    expect((await h.request('sendText', { phone: PHONE, text: '你好' }))['result']).toEqual({ id: 'true_x_1', ack: 1 })
+    expect((await h.request('sendText', { phone: PHONE, text: '你好' }))['result']).toEqual({ id: 'true_x_1', ack: 1, result: null, mediaStage: null })
     expect(h.calls.find((c) => c.fn === 'sendTextMessage')?.args).toEqual([
       `${PHONE}@c.us`,
       '你好',

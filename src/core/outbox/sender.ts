@@ -10,7 +10,7 @@ import { STAGE, stageIs, stagesWhere } from '../stages'
 import { lastIncomingAt, recordSent } from '../messages'
 import { checkSend, emergencyStop, evaluateHealth, recordSend, type IsRefused } from '../safety'
 import { imagePath } from '../templates'
-import { matchSentParts, partsOf } from './parts'
+import { isPartial, matchUnsent, partLabel, partsSentCount, type PartState } from './parts'
 import { getOutboxSettings } from './settings'
 import { cancelTask, getTask, isExplicitKey, nextDue, pendingBefore, tasksWithStatus, updateTask, type OutboxTask } from './store'
 import type { Notice, SenderOptions, TickResult } from './types'
@@ -51,19 +51,27 @@ export function createSender(opts: SenderOptions) {
     } else if (change === 'recovered') notify({ level: 'info', title: '安全阀：每日上限已恢复', body: '近 50 条新建联的失败率和拒绝率已回到正常范围。' })
   }
 
-  function markSent(task: OutboxTask, messages: { id: string; at: number; type: string; text: string; mediaFileName: string | null }[]): void {
-    for (const m of messages) {
-      recordSent(db, clock, {
-        result: { id: m.id, at: m.at },
-        phone: task.phone,
-        text: m.text,
-        type: m.type,
-        mediaFileName: m.mediaFileName,
-        templateId: task.templateId,
-        outboxTaskId: task.id
-      })
-    }
-    updateTask(db, clock, task.id, { status: 'sent', sentAt: clock.now(), partsSent: partsOf(task).length, reason: null, nextTryAt: null })
+  /** 一部分发出了（拿到了 WhatsApp 消息 ID）：记进消息记录和任务的分部分状态 */
+  function recordPart(task: OutboxTask, parts: PartState[], i: number, m: { id: string; at: number }): PartState[] {
+    const p = parts[i]!
+    recordSent(db, clock, {
+      result: { id: m.id, at: m.at },
+      phone: task.phone,
+      text: p.text,
+      type: p.type === 'image' ? 'image' : 'chat',
+      mediaFileName: p.name,
+      templateId: task.templateId,
+      outboxTaskId: task.id
+    })
+    const next = parts.map((x, j) => (j === i ? { ...x, status: 'sent' as const, waId: m.id, reason: null } : x))
+    updateTask(db, clock, task.id, { parts: next, partsSent: partsSentCount(next) })
+    return next
+  }
+
+  /** 每部分都发出了：任务记为已发（人工确认模式下我按了发送，没拿到消息 ID 的部分也算发出） */
+  function markSent(task: OutboxTask): void {
+    const parts = task.parts.map((p) => (p.status === 'sent' ? p : { ...p, status: 'sent' as const, reason: null }))
+    updateTask(db, clock, task.id, { status: 'sent', sentAt: clock.now(), parts, partsSent: parts.length, reason: null, nextTryAt: null })
     if (task.kind === 'open' && task.creatorId !== null) {
       const c = getCreator(db, task.creatorId)
       if (c && c.stage === STAGE.uncontacted) updateCreators(db, clock, [c.id], { stage: STAGE.connected })
@@ -72,7 +80,9 @@ export function createSender(opts: SenderOptions) {
     opts.onSent?.(getTask(db, task.id)!)
   }
 
-  function fail(task: OutboxTask, reason: string, countAsFailure: boolean): TickResult {
+  function fail(task: OutboxTask, reasonInput: string, countAsFailure: boolean): TickResult {
+    const latest = getTask(db, task.id) ?? task
+    const reason = isPartial(latest.parts) ? `部分失败：${reasonInput}（已发出的部分不会重发，点「重新发送」只补发没发出的）` : reasonInput
     updateTask(db, clock, task.id, { status: 'failed', reason, nextTryAt: null })
     if (countAsFailure) {
       afterRecord(recordSend(db, clock, { phone: task.phone, kind: task.kind, auto: task.mode === 'auto', outcome: 'failed', isRefused }, random))
@@ -85,23 +95,22 @@ export function createSender(opts: SenderOptions) {
     return { outcome: 'cancelled', taskId: task.id, reason }
   }
 
-  /** 核对一条「发送中」的任务是否已经发出：发出了就标成已发，没发完就重新排队（从没发的部分继续）。 */
+  /**
+   * 核对一条「发送中」的任务是否已经发出：只认 WhatsApp 确认过（ack ≥ 1）的消息——没发出去的图片也会留在聊天里
+   * （红色感叹号或时钟），以前把它当成已发。都发出了就标成已发，没发完就重新排队（只发没发出的部分）。
+   */
   async function verify(task: OutboxTask): Promise<'sent' | 'requeued'> {
     const since = (task.sendingAt ?? task.createdAt) - VERIFY_SLACK_MS
     const history = await connection.getMessages(task.phone, VERIFY_LIMIT)
-    const outgoing = history.filter((m) => m.direction === 'out' && m.at >= since)
-    const parts = partsOf(task)
-    const found = matchSentParts(parts, outgoing)
-    if (found.length >= parts.length) {
-      markSent(task, found)
+    const known = new Set(task.parts.map((p) => p.waId).filter(Boolean))
+    const outgoing = history.filter((m) => m.direction === 'out' && m.at >= since && !known.has(m.id))
+    let parts = task.parts
+    for (const { index, msg } of matchUnsent(parts, outgoing)) parts = recordPart(task, parts, index, msg)
+    if (parts.every((p) => p.status === 'sent')) {
+      markSent(getTask(db, task.id)!)
       return 'sent'
     }
-    updateTask(db, clock, task.id, {
-      status: 'pending',
-      partsSent: Math.max(task.partsSent, found.length),
-      reason: '核对聊天记录：还没发出，已重新排队',
-      nextTryAt: null
-    })
+    updateTask(db, clock, task.id, { status: 'pending', reason: '核对聊天记录：还有没发出的部分，已重新排队（只发没发出的）', nextTryAt: null })
     return 'requeued'
   }
 
@@ -147,38 +156,36 @@ export function createSender(opts: SenderOptions) {
     return null
   }
 
+  /** 一部分一部分发：每部分拿到消息 ID 才算发出；失败时停下，只把这一部分标成失败 */
   async function sendParts(task: OutboxTask): Promise<TickResult> {
-    const parts = partsOf(task)
-    try {
-      for (let i = task.partsSent; i < parts.length; i++) {
-        const part = parts[i]!
-        if (part.type === 'text') {
-          const r = await connection.sendText(task.phone, part.text)
-          recordSent(db, clock, { result: r, phone: task.phone, text: part.text, templateId: task.templateId, outboxTaskId: task.id })
-        } else {
-          const r = await connection.sendImage(task.phone, imagePath(opts.imagesDir, part.name), part.caption || undefined)
-          recordSent(db, clock, {
-            result: r,
-            phone: task.phone,
-            text: part.caption,
-            type: 'image',
-            mediaFileName: part.name,
-            templateId: task.templateId,
-            outboxTaskId: task.id
-          })
+    let parts = task.parts
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i]!
+      if (part.status === 'sent') continue
+      try {
+        const r =
+          part.type === 'text'
+            ? await connection.sendText(task.phone, part.text)
+            : await connection.sendImage(task.phone, imagePath(opts.imagesDir, part.name ?? ''))
+        if (!r.id) throw new ConnectionError('POSSIBLY_SENT', '没有拿到 WhatsApp 消息 ID')
+        parts = recordPart(task, parts, i, r)
+      } catch (error) {
+        const code = error instanceof ConnectionError ? error.code : 'SEND_FAILED'
+        const label = partLabel(parts, i)
+        if (code !== 'POSSIBLY_SENT') {
+          const next = parts.map((x, j) => (j === i ? { ...x, status: 'failed' as const, reason: errText(error) } : x))
+          updateTask(db, clock, task.id, { parts: next })
         }
-        updateTask(db, clock, task.id, { partsSent: i + 1 })
+        return sendError(getTask(db, task.id)!, error, parts.length > 1 ? label : null)
       }
-    } catch (error) {
-      return sendError(getTask(db, task.id)!, error)
     }
-    markSent(getTask(db, task.id)!, [])
+    markSent(getTask(db, task.id)!)
     return { outcome: 'sent', taskId: task.id }
   }
 
-  function sendError(task: OutboxTask, error: unknown): TickResult {
+  function sendError(task: OutboxTask, error: unknown, partName: string | null = null): TickResult {
     const code = error instanceof ConnectionError ? error.code : 'SEND_FAILED'
-    const reason = errText(error)
+    const reason = partName ? `${partName}：${errText(error)}` : errText(error)
     if (code === 'POSSIBLY_SENT') {
       // 留在「发送中」，下一次 tick 先核对聊天记录再决定
       recovered = false
@@ -253,7 +260,11 @@ export function createSender(opts: SenderOptions) {
     }
     if (msg && (msg.phone !== task.phone || msg.at < (task.sendingAt ?? 0) - VERIFY_SLACK_MS)) return false
     awaitingManual = null
-    markSent(task, msg ? [msg] : [])
+    if (msg) {
+      const i = task.parts.findIndex((p) => p.status !== 'sent')
+      if (i >= 0) recordPart(task, task.parts, i, msg)
+    }
+    markSent(getTask(db, task.id)!)
     changed()
     return true
   }

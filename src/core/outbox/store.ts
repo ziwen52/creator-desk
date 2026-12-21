@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import type { Clock } from '../clock'
 import type { Db } from '../db'
-import { TASK_STATUSES, TASK_STATUS_LABELS, type OutboxTask, type SendMode, type TaskKind, type TaskStatus } from './model'
+import { TASK_STATUSES, TASK_STATUS_LABELS, type OutboxTask, type PartState, type SendMode, type TaskKind, type TaskStatus } from './model'
+import { initialParts, legacyParts } from './parts'
 
 export { TASK_STATUSES, TASK_STATUS_LABELS, type OutboxTask, type SendMode, type TaskKind, type TaskStatus }
 
@@ -27,6 +28,7 @@ interface TaskRow {
   created_at: number
   updated_at: number
   meta: string | null
+  parts: string | null
 }
 
 const toTask = (r: TaskRow): OutboxTask => ({
@@ -44,6 +46,9 @@ const toTask = (r: TaskRow): OutboxTask => ({
   status: r.status,
   attempts: r.attempts,
   partsSent: r.parts_sent,
+  parts: r.parts
+    ? (JSON.parse(r.parts) as PartState[])
+    : legacyParts({ body: r.body, images: (JSON.parse(r.images) as unknown[]).map(String), partsSent: r.parts_sent }),
   reason: r.reason,
   nextTryAt: r.next_try_at,
   sendingAt: r.sending_at,
@@ -76,10 +81,13 @@ export function enqueue(db: Db, clock: Clock, input: NewTask): OutboxTask | null
   const now = clock.now()
   const res = db
     .prepare(
-      `INSERT INTO outbox (task_key, kind, creator_id, phone, scheduled_at, body, images, template_id, source, mode, status, created_at, updated_at, meta)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?) ON CONFLICT(task_key) DO NOTHING`
+      `INSERT INTO outbox (task_key, kind, creator_id, phone, scheduled_at, body, images, template_id, source, mode, status, created_at, updated_at, meta, parts)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?) ON CONFLICT(task_key) DO NOTHING`
     )
-    .run(t.key, kindOfKey(t.key), t.creatorId, t.phone, t.scheduledAt, t.body, JSON.stringify(t.images), t.templateId, t.source, t.mode, now, now, t.meta ? JSON.stringify(t.meta) : null)
+    .run(
+      t.key, kindOfKey(t.key), t.creatorId, t.phone, t.scheduledAt, t.body, JSON.stringify(t.images), t.templateId, t.source, t.mode, now, now,
+      t.meta ? JSON.stringify(t.meta) : null, JSON.stringify(initialParts(t))
+    )
   return res.changes > 0 ? getTask(db, Number(res.lastInsertRowid)) : null
 }
 
@@ -146,6 +154,7 @@ type Patch = Partial<{
   nextTryAt: number | null
   sendingAt: number | null
   sentAt: number | null
+  parts: PartState[]
 }>
 
 const COLS: Record<keyof Patch, string> = {
@@ -155,14 +164,15 @@ const COLS: Record<keyof Patch, string> = {
   reason: 'reason',
   nextTryAt: 'next_try_at',
   sendingAt: 'sending_at',
-  sentAt: 'sent_at'
+  sentAt: 'sent_at',
+  parts: 'parts'
 }
 
 export function updateTask(db: Db, clock: Clock, id: number, patch: Patch): void {
   const keys = Object.keys(patch) as (keyof Patch)[]
   if (keys.length === 0) return
   db.prepare(`UPDATE outbox SET ${keys.map((k) => `${COLS[k]} = ?`).join(', ')}, updated_at = ? WHERE id = ?`).run(
-    ...keys.map((k) => patch[k] ?? null),
+    ...keys.map((k) => (k === 'parts' ? JSON.stringify(patch.parts) : (patch[k] ?? null))),
     clock.now(),
     id
   )
@@ -210,15 +220,19 @@ export function cancelTask(db: Db, clock: Clock, id: number, reason: string): bo
 /**
  * 把失败 / 已取消的任务重新排队：立即发送；计划时间和创建时间都改成现在
  * （过期从现在算；「对方在任务创建后回复过」也从现在算，因为是我确认要重发的）。
+ * 已经发出的部分（比如文字）保留，只补发没发出的部分（比如失败的图片）。
  */
 export function requeueTask(db: Db, clock: Clock, id: number): boolean {
   const now = clock.now()
+  const task = getTask(db, id)
+  if (!task) return false
+  const parts = task.parts.map((p) => (p.status === 'failed' ? { ...p, status: 'pending' as const, reason: null } : p))
   const res = db
     .prepare(
-      `UPDATE outbox SET status = 'pending', reason = NULL, attempts = 0, next_try_at = NULL, scheduled_at = ?, created_at = ?, updated_at = ?
+      `UPDATE outbox SET status = 'pending', reason = NULL, attempts = 0, next_try_at = NULL, scheduled_at = ?, created_at = ?, updated_at = ?, parts = ?
        WHERE id = ? AND status IN ('failed', 'cancelled')`
     )
-    .run(now, now, now, id)
+    .run(now, now, now, JSON.stringify(parts), id)
   return res.changes > 0
 }
 

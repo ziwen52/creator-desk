@@ -27,7 +27,7 @@ export {
   type TaskStatus
 } from './store'
 export { EXPIRE_AFTER_MS, MAX_ATTEMPTS, NOT_REGISTERED_REASON, NEVER_SEND_STAGES, type Notice, type SenderOptions, type TickOutcome, type TickResult } from './sender'
-export { matchSentParts, partsOf, type Part } from './parts'
+export { initialParts, isPartial, matchUnsent, partLabel, partsSentCount, type Part, type PartState } from './parts'
 export type { OpenerResult } from './model'
 export {
   DEFAULT_NAME_KEY,

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { errorText } from '../ui'
 import type { AppInfo } from '../../../preload/api'
 import { SelfCheckPanel } from './SelfCheckPanel'
 import { AiSettingsPanel } from './settings/AiSettingsPanel'
@@ -16,7 +17,7 @@ export function SettingsPage(): React.JSX.Element {
     window.api.app
       .info()
       .then(setInfo)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+      .catch((e: unknown) => setError(errorText(e)))
   }, [])
 
   if (error) return <p className="error">读取应用信息失败：{error}</p>

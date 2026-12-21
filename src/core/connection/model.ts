@@ -44,6 +44,10 @@ export interface WaMessage {
   /** 文字内容；媒体消息为说明文字 */
   text: string
   mediaFileName: string | null
+  /** 这条消息被编辑过（text 是编辑后的内容） */
+  edited?: boolean
+  /** 自己发出的消息：WhatsApp 的发送确认（-1 失败、0 还在本地排队、1 服务器已收到、2 已送达、3 已读）；不知道时没有 */
+  ack?: number | null
 }
 
 export interface SendResult {
@@ -79,6 +83,8 @@ export interface Connection {
   onIncoming(cb: (msg: WaMessage) => void): Unsubscribe
   /** 自己发出的消息，包括在手机或网页上手动发的 */
   onOutgoing(cb: (msg: WaMessage) => void): Unsubscribe
+  /** 有人编辑了一条消息（msg.text 是编辑后的内容）；连接层收不到编辑事件时可以没有 */
+  onEdited?(cb: (msg: WaMessage) => void): Unsubscribe
   onStatus(cb: (info: StatusInfo) => void): Unsubscribe
 }
 

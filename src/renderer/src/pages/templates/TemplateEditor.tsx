@@ -71,7 +71,7 @@ export function TemplateEditor(props: {
           <MultiPick label="适用品牌" options={props.brands} value={form.brands} onChange={(v) => set('brands', v)} emptyHint="不选 = 全部品牌" />
         </div>
         <div className="span-2">
-          <TextField label="文字" multiline value={form.body} onChange={(v) => set('body', v ?? '')} />
+          <TextField label={form.purpose === 'product_images' ? '文字（有图片时可以不写）' : '文字'} multiline value={form.body} onChange={(v) => set('body', v ?? '')} />
           <p className="muted">
             可用变量：{props.variables.map((v) => `{${v}}`).join(' ')}。
           </p>

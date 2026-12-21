@@ -21,6 +21,8 @@ export interface MessageFeed {
   downloadMedia?(messageId: string, maxBytes: number): Promise<MediaDownload>
   onIncoming(cb: (msg: InboundMessage) => void): () => void
   onOutgoing(cb: (msg: InboundMessage) => void): () => void
+  /** 编辑消息（连接层收不到编辑事件时没有；补抓时也会按拉到的内容同步） */
+  onEdited?(cb: (msg: InboundMessage) => void): () => void
   onStatus(cb: (info: { status: string }) => void): () => void
 }
 
