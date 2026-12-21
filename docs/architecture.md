@@ -83,7 +83,7 @@ AI        ai
 - 界面：`pages/SettingsPage.tsx`（左侧分页、底部保存栏、未保存提示 `leave-guard.ts`）；`pages/settings/fields.tsx` 按注册表画每一格，`Section` / `OtherSections` / `Advanced`；`form.ts` 是草稿状态和「跟着保存一起保存的部分」（`useSavePart`：流程规则表、新 API Key，可带保存前检查）；专门组件名单在契约的 `SETTING_WIDGETS`，界面的 `WIDGETS` 少一个类型检查不过。
 - 「每位达人每天最多 AI 消息」0.7.1 并进安全阀的 `perCreatorDailyAuto`（迁移 `016`，取较小的）；AI 的判断里用 `getSafetyConfig(db).perCreatorDailyAuto`。
 - 「需要你处理」再提醒的间隔和次数是流程设置（`attentionRemindMinutes`、`attentionMaxReminders`）。
-- 导出日志：`main/log-buffer.ts` 接管 console（内存里最多 2000 行），`app:exportLog` 选位置写成文本。开发模式可以用环境变量 `CREATOR_DESK_DEV_DATA` 换数据目录。
+- 导出日志：`main/log-buffer.ts` 接管 console（内存里最多 2000 行），`app:exportLog` 选位置写成文本；导出时 `buildLogExport` 遮盖号码（只留后四位）和邮箱，设置修改记录也遮盖，内存里的日志不动。开发模式可以用环境变量 `CREATOR_DESK_DEV_DATA` 换数据目录。
 
 ## 速查：一个小改动要改哪里
 

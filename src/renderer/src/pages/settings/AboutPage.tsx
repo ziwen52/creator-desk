@@ -45,7 +45,7 @@ export function AboutPage(): React.JSX.Element {
       <SelfCheckPanel />
       <section className="settings-section" aria-label="导出日志">
         <h3>导出日志</h3>
-        <p className="setting-desc">把本次启动以来的运行日志和最近的设置修改存成一个文本文件，出问题时发给开发者。日志里不含密钥，但可能有达人号码，发给别人前请看一下。</p>
+        <p className="setting-desc">把本次启动以来的运行日志和最近的设置修改存成一个文本文件，出问题时发给开发者。日志里不含密钥；号码只保留后四位，邮箱已遮盖。</p>
         <div className="toolbar">
           <button type="button" className="button secondary" onClick={exportLog}>导出日志…</button>
           {msg && <span className="muted" role="status">{msg}</span>}
