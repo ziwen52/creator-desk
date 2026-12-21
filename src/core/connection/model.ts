@@ -102,7 +102,9 @@ export type ConnectionErrorCode =
 export class ConnectionError extends Error {
   constructor(
     readonly code: ConnectionErrorCode,
-    message: string
+    message: string,
+    /** WhatsApp 已经给这次发送分配了消息 ID（例如图片上传失败，本地留下了一条没发出去的消息） */
+    readonly waId: string | null = null
   ) {
     super(message)
     this.name = 'ConnectionError'

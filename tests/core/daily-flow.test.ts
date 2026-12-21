@@ -97,7 +97,7 @@ describe('一天的真实顺序（主线）', () => {
     approveItem(s.ctx, c.id, 'video')
     setPolicy(s.ctx, c.id, '示例政策：寄样 1 件，发布 1 条视频')
     skipItem(s.ctx, c.id, 'form', '测试：不用填表')
-    // 9. 产品图（产品讲解之前发）：素材（有图片可以不写文字），图片发送失败 → 部分失败，只补发图片；手动可以重复发
+    // 9. 产品图（手动发不限阶段，这里在讲解前发）：素材（有图片可以不写文字），图片发送失败 → 部分失败，只补发图片；手动可以重复发
     const t = saveTemplate(s.db, s.clock, null, { name: '测试产品图', purpose: 'product_images', stages: [], body: '', images: [IMG] })
     sendProductImages(s.ctx, c.id, t.id)
     // 图片连续失败 3 次（每次重试前时间快进过重试间隔）

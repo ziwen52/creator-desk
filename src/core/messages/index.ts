@@ -9,7 +9,8 @@ export {
   movePhone,
   phoneLookupAttempts,
   recordMessage,
-  recordSent
+  recordSent,
+  claimForApp
 } from './store'
 export type {
   CapturedBy,

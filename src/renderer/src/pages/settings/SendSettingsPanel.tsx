@@ -79,6 +79,7 @@ export function SendSettingsPanel(): React.JSX.Element {
         onResume={() => void window.api.safety.resume().then(reload)}
       />
 
+      <h4>主动消息的间隔（开场白、跟进、再次联系）</h4>
       <div className="form-grid settings-grid">
         <label className="field">
           <span>
@@ -92,6 +93,21 @@ export function SendSettingsPanel(): React.JSX.Element {
           <span>随机间隔：最大（秒）</span>
           <input type="number" value={Number.isNaN(form.maxIntervalSec) ? '' : form.maxIntervalSec} onChange={num('maxIntervalSec')} />
         </label>
+      </div>
+      <h4>回复的间隔</h4>
+      <p className="muted">对方最近 24 小时内发过消息后，我方发出的草稿、AI 自动回复、临时指令、手动选素材。每日上限、急停、时间段照常生效。</p>
+      <div className="form-grid settings-grid">
+        <label className="field">
+          <span>回复间隔：最小（秒）</span>
+          <input type="number" min={1} max={600} value={Number.isNaN(form.replyMinIntervalSec) ? '' : form.replyMinIntervalSec} onChange={num('replyMinIntervalSec')} />
+        </label>
+        <label className="field">
+          <span>回复间隔：最大（秒）</span>
+          <input type="number" min={1} max={600} value={Number.isNaN(form.replyMaxIntervalSec) ? '' : form.replyMaxIntervalSec} onChange={num('replyMaxIntervalSec')} />
+        </label>
+      </div>
+      <h4>上限和时间段（两种消息都算）</h4>
+      <div className="form-grid settings-grid">
         <label className="field">
           <span>每日上限（条）</span>
           <input type="number" min={1} value={Number.isNaN(form.dailyLimit) ? '' : form.dailyLimit} onChange={num('dailyLimit')} />

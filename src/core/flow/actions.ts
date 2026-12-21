@@ -87,7 +87,9 @@ export function unignorePhone(ctx: FlowContext, phone: string): boolean {
 export function sendProductImages(ctx: FlowContext, id: number, templateId: number, source: '手动' | 'AI' = '手动'): { queued: boolean } {
   const c = mustGetCreator(ctx, id)
   if (c.blacklisted) throw new FlowError('达人在黑名单里，不能发送')
-  if (!beforeExplain(c.stage)) throw new FlowError(`「${c.stage}」不能发产品图（只在产品讲解之前）`)
+  // 我手动发不限阶段；AI 自动建议发产品图仍然只在产品讲解之前
+  if (source === 'AI' && !beforeExplain(c.stage)) throw new FlowError(`「${c.stage}」AI 不能发产品图（只在产品讲解之前）`)
+  if (c.phonePending) throw new FlowError('号码待解析，换算出手机号后才能发送')
   const t = getTemplate(ctx.db, templateId)
   if (!t || t.purpose !== 'product_images' || !t.enabled) throw new FlowError('请选择一条启用的「产品图片」素材')
   if (source === 'AI' && templatesSentTo(ctx.db, c.id).has(t.id)) throw new FlowError('这条产品图片素材已经发给过这位达人')

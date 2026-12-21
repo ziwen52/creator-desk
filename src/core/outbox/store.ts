@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { Clock } from '../clock'
 import type { Db } from '../db'
 import { TASK_STATUSES, TASK_STATUS_LABELS, type OutboxTask, type PartState, type SendMode, type TaskKind, type TaskStatus } from './model'
-import { initialParts, legacyParts } from './parts'
+import { initialParts, legacyParts, ownsMessage } from './parts'
 
 export { TASK_STATUSES, TASK_STATUS_LABELS, type OutboxTask, type SendMode, type TaskKind, type TaskStatus }
 
@@ -239,6 +239,16 @@ export function requeueTask(db: Db, clock: Clock, id: number): boolean {
 /** 这位达人的全部任务（新的在后） */
 export function tasksOfCreator(db: Db, creatorId: number): OutboxTask[] {
   return (db.prepare('SELECT * FROM outbox WHERE creator_id = ? ORDER BY id').all(creatorId) as TaskRow[]).map(toTask)
+}
+
+/** 这个号码最近改动过的任务（新的在前） */
+export function recentTasksForPhone(db: Db, phone: string, since: number): OutboxTask[] {
+  return (db.prepare('SELECT * FROM outbox WHERE phone = ? AND updated_at >= ? ORDER BY id DESC LIMIT 50').all(phone, since) as TaskRow[]).map(toTask)
+}
+
+/** 这条「自己发出的消息」是本应用发件箱发送（或发送失败）留下的：返回那条任务，否则 null */
+export function ownTaskForMessage(db: Db, msg: { phone: string; waId: string; at: number; type: string; text: string }): OutboxTask | null {
+  return recentTasksForPhone(db, msg.phone, msg.at - 24 * 3_600_000).find((t) => ownsMessage(t.parts, msg)) ?? null
 }
 
 /** 合并记录：把一位达人的发件箱任务（含已发记录）移到另一位名下，并改成真实手机号。 */

@@ -8,9 +8,9 @@
  * 我在手机 / WhatsApp 页面上手动发的消息 → 人工参与（AI 只写草稿）。
  */
 import { getCreatorByPhone, insertCreator, insertPendingCreator, updateCreators, type Creator } from '../creators'
-import { cancelPendingFor } from '../outbox'
+import { cancelPendingFor, ownTaskForMessage } from '../outbox'
 import { clearAttention } from './attention'
-import { getMessageByWaId } from '../messages'
+import { claimForApp, getMessageByWaId } from '../messages'
 import { alert, changed, who, type FlowContext } from './context'
 import { getFlowSettings } from './settings'
 import { addLog, isIgnored } from './store'
@@ -89,6 +89,18 @@ export function handleIncoming(ctx: FlowContext, msg: IncomingMessage, capturedB
 const TAKEOVER_RECENT_MS = 10 * 60_000
 /** 我手动发消息时一起作废的在途 AI 任务（AI 自动回复、AI 发的产品图） */
 const AI_TASK_PREFIXES = ['ai:', 'aiimg:'] as const
+
+/**
+ * 「自己发出的消息」事件是发件箱这次发送留下的（按发件箱任务记下的消息 ID，或没发出的那一部分开始发送的时间窗口）：
+ * 改记为「本应用发送」，返回 true（调用方不再把它当手动发送、不进入人工参与）。
+ * 图片上传失败时 WhatsApp 也会为本地那条没发出去的消息触发事件，以前因此误进人工参与。
+ */
+export function claimOwnSend(ctx: FlowContext, phone: string, msg: IncomingMessage): boolean {
+  const task = ownTaskForMessage(ctx.db, { phone, waId: msg.id, at: msg.at, type: msg.type, text: msg.text })
+  if (!task) return false
+  claimForApp(ctx.db, msg.id, task.id)
+  return true
+}
 
 /**
  * 一条自己发出的消息入库一会儿之后调用：如果它仍是「手动」（不是发件箱发的），这位达人进入人工参与：

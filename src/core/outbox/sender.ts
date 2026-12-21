@@ -18,6 +18,16 @@ import type { Notice, SenderOptions, TickResult } from './types'
 export type { Notice, SenderOptions, TickOutcome, TickResult } from './types'
 
 export const EXPIRE_AFTER_MS = 72 * 60 * 60_000
+/** 对方在这么久以内发过消息，我方发出的（非主动）消息按「回复」的较短间隔发 */
+export const REPLY_WINDOW_MS = 24 * 3_600_000
+/** 主动消息：开场白、跟进、阶段提醒、再次联系（始终用随机间隔） */
+const PROACTIVE_PREFIXES = ['open:', 'follow:', 'remind:', 'recontact:'] as const
+
+/** 这条任务按「回复」的节奏发：不是主动消息，并且对方最近 24 小时内发过消息 */
+export function isReplyTask(task: Pick<OutboxTask, 'key'>, lastIncoming: number | null, now: number): boolean {
+  if (PROACTIVE_PREFIXES.some((p) => task.key.startsWith(p))) return false
+  return lastIncoming !== null && now - lastIncoming <= REPLY_WINDOW_MS
+}
 export const MAX_ATTEMPTS = 3
 const RETRY_DELAY_MS = 5 * 60_000
 /** 这些阶段一律不发（黑名单只放骗子，明确拒绝、不符合要求靠阶段拦住） */
@@ -102,7 +112,7 @@ export function createSender(opts: SenderOptions) {
   async function verify(task: OutboxTask): Promise<'sent' | 'requeued'> {
     const since = (task.sendingAt ?? task.createdAt) - VERIFY_SLACK_MS
     const history = await connection.getMessages(task.phone, VERIFY_LIMIT)
-    const known = new Set(task.parts.map((p) => p.waId).filter(Boolean))
+    const known = new Set([...task.parts.map((p) => p.waId), ...task.parts.flatMap((p) => p.attempts ?? [])].filter(Boolean))
     const outgoing = history.filter((m) => m.direction === 'out' && m.at >= since && !known.has(m.id))
     let parts = task.parts
     for (const { index, msg } of matchUnsent(parts, outgoing)) parts = recordPart(task, parts, index, msg)
@@ -162,6 +172,9 @@ export function createSender(opts: SenderOptions) {
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i]!
       if (part.status === 'sent') continue
+      // 先记下开始发送的时间：发送失败时 WhatsApp 也会为本地那条消息触发「自己发出的消息」事件，靠它认出是本应用发的
+      parts = parts.map((x, j) => (j === i ? { ...x, triedAt: clock.now() } : x))
+      updateTask(db, clock, task.id, { parts })
       try {
         const r =
           part.type === 'text'
@@ -172,10 +185,10 @@ export function createSender(opts: SenderOptions) {
       } catch (error) {
         const code = error instanceof ConnectionError ? error.code : 'SEND_FAILED'
         const label = partLabel(parts, i)
-        if (code !== 'POSSIBLY_SENT') {
-          const next = parts.map((x, j) => (j === i ? { ...x, status: 'failed' as const, reason: errText(error) } : x))
-          updateTask(db, clock, task.id, { parts: next })
-        }
+        const waId = error instanceof ConnectionError ? error.waId : null
+        const attempts = (p: PartState): string[] => (waId ? [...(p.attempts ?? []), waId] : (p.attempts ?? []))
+        const next = parts.map((x, j) => (j !== i ? x : code !== 'POSSIBLY_SENT' ? { ...x, status: 'failed' as const, reason: errText(error), attempts: attempts(x) } : { ...x, attempts: attempts(x) }))
+        updateTask(db, clock, task.id, { parts: next })
         return sendError(getTask(db, task.id)!, error, parts.length > 1 ? label : null)
       }
     }
@@ -226,7 +239,7 @@ export function createSender(opts: SenderOptions) {
     if (!task) return { outcome: 'idle' }
     const why = await liveCheck(task)
     if (why) return cancel(task, why)
-    const gate = checkSend(db, clock, { phone: task.phone, auto: task.mode === 'auto', isRefused })
+    const gate = checkSend(db, clock, { phone: task.phone, auto: task.mode === 'auto', isRefused, reply: isReplyTask(task, lastIncomingAt(db, task.phone), clock.now()) })
     if (!gate.ok) {
       if (gate.gate === 'per_creator') updateTask(db, clock, task.id, { nextTryAt: gate.retryAt, reason: gate.reason })
       return { outcome: gate.gate === 'stopped' ? 'stopped' : 'waiting', taskId: task.id, reason: gate.reason, retryAt: gate.retryAt }

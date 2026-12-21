@@ -1,13 +1,15 @@
 import type { Clock } from '../clock'
 import { defineSettings, getSetting, readSettings, saveSettings, setSetting, withUnit, type Db, type SettingChange } from '../db'
 import { localDate, startOfLocalDay } from '../clock'
-import { MIN_FLOOR, safetyConfigFields, safetyConfigSchema, type SafetyConfig } from './model'
+import { MIN_FLOOR, REPLY_FLOOR, safetyConfigFields, safetyConfigSchema, type SafetyConfig } from './model'
 
 export { safetyConfigFields, safetyConfigSchema, type SafetyConfig }
 
 export const DEFAULT_SAFETY_CONFIG: SafetyConfig = {
   minIntervalSec: 45,
   maxIntervalSec: 90,
+  replyMinIntervalSec: 3,
+  replyMaxIntervalSec: 8,
   dailyLimit: 40,
   windowStart: '09:00',
   windowEnd: '20:00',
@@ -55,6 +57,11 @@ export function safetyConfigProblems(cfg: Record<keyof SafetyConfig, unknown>, n
   if (typeof cfg.minIntervalSec === 'number' && typeof cfg.maxIntervalSec === 'number' && cfg.maxIntervalSec < cfg.minIntervalSec) {
     p.push('随机间隔最大值不能小于最小值')
   }
+  intIn(p, '回复间隔最小值', cfg.replyMinIntervalSec, REPLY_FLOOR, 600, ' 秒')
+  intIn(p, '回复间隔最大值', cfg.replyMaxIntervalSec, REPLY_FLOOR, 600, ' 秒')
+  if (typeof cfg.replyMinIntervalSec === 'number' && typeof cfg.replyMaxIntervalSec === 'number' && cfg.replyMaxIntervalSec < cfg.replyMinIntervalSec) {
+    p.push('回复间隔最大值不能小于最小值')
+  }
   intIn(p, '每日上限', cfg.dailyLimit, 1, 1000, ' 条')
   intIn(p, '每个达人每天最多自动消息数', cfg.perCreatorDailyAuto, 1, 50, ' 条')
   const startOk = typeof cfg.windowStart === 'string' && HHMM.test(cfg.windowStart)
@@ -87,6 +94,8 @@ export const SAFETY_SETTINGS = defineSettings<SafetyConfig>({
   fields: {
     minIntervalSec: { label: '随机间隔最小值', unit: '秒', format: seconds },
     maxIntervalSec: { label: '随机间隔最大值', unit: '秒', format: seconds },
+    replyMinIntervalSec: { label: '回复间隔最小值', unit: '秒', format: seconds },
+    replyMaxIntervalSec: { label: '回复间隔最大值', unit: '秒', format: seconds },
     dailyLimit: { label: '每日上限', unit: '条', format: String },
     windowStart: { label: '允许发送开始时间', format: String },
     windowEnd: { label: '允许发送结束时间', format: String },
@@ -145,6 +154,10 @@ export function saveSafetyConfig(db: Db, clock: Clock, patch: Partial<SafetyConf
     const last = (db.prepare('SELECT MAX(at) AS at FROM safety_log').get() as { at: number | null }).at
     if (last !== null) setSafetyState(db, clock, { nextAllowedAt: Math.min(state.nextAllowedAt, last + next.maxIntervalSec * 1000) })
   }
+  if (next.replyMaxIntervalSec < current.replyMaxIntervalSec && state.replyNextAllowedAt !== null && state.replyNextAllowedAt > now) {
+    const last = (db.prepare('SELECT MAX(at) AS at FROM safety_log').get() as { at: number | null }).at
+    if (last !== null) setSafetyState(db, clock, { replyNextAllowedAt: Math.min(state.replyNextAllowedAt, last + next.replyMaxIntervalSec * 1000) })
+  }
   return { config: next, changes }
 }
 
@@ -154,11 +167,13 @@ export interface SafetyState {
   stoppedAt: number | null
   /** 上一次判断时是否处于「上限减半」（用于只在变化时通知） */
   throttled: boolean
-  /** 随机间隔：在这之前不发下一条 */
+  /** 随机间隔：在这之前不发下一条主动消息（开场白、跟进、再次联系） */
   nextAllowedAt: number | null
+  /** 回复间隔：在这之前不发下一条回复 */
+  replyNextAllowedAt: number | null
 }
 
-const DEFAULT_STATE: SafetyState = { stopped: false, stopReason: null, stoppedAt: null, throttled: false, nextAllowedAt: null }
+const DEFAULT_STATE: SafetyState = { stopped: false, stopReason: null, stoppedAt: null, throttled: false, nextAllowedAt: null, replyNextAllowedAt: null }
 
 export function getSafetyState(db: Db): SafetyState {
   const stored = getSetting(db, STATE_KEY)

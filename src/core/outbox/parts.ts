@@ -62,3 +62,19 @@ export function matchUnsent(parts: PartState[], outgoing: WaMessage[]): { index:
   }
   return found
 }
+
+/** 「自己发出的消息」事件和发送开始时间相差这么多以内，才可能是本应用这次发送留下的 */
+export const ATTEMPT_WINDOW_MS = 2 * 60_000
+
+/**
+ * 一条「自己发出的消息」是不是本应用某次发送留下的（包括没发出去的：图片上传失败时 WhatsApp 也会为本地消息触发事件）。
+ * 先按消息 ID 认；没有 ID 记录时，按「没发出的那一部分在时间窗口内开始发送、类型（和文字）一致」认。
+ */
+export function ownsMessage(parts: PartState[], msg: { waId: string; at: number; type: string; text: string }): boolean {
+  if (parts.some((p) => p.waId === msg.waId || (p.attempts ?? []).includes(msg.waId))) return true
+  return parts.some((p) => {
+    if (p.status === 'sent' || !p.triedAt || Math.abs(msg.at - p.triedAt) > ATTEMPT_WINDOW_MS) return false
+    if (p.type === 'image') return msg.type === 'image'
+    return msg.type === 'chat' && norm(msg.text) === norm(p.text)
+  })
+}

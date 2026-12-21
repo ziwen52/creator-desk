@@ -25,7 +25,11 @@ export const partStateSchema = z.object({
   name: z.string().nullable(),
   status: z.enum(['pending', 'sent', 'failed']),
   waId: z.string().nullable(),
-  reason: z.string().nullable()
+  reason: z.string().nullable(),
+  /** 最近一次开始发送这一部分的时间（判断「自己发出的消息」事件是不是本应用发的） */
+  triedAt: z.number().nullable().optional(),
+  /** 没有算发出的尝试留下的 WhatsApp 消息 ID（上传失败的本地消息等） */
+  attempts: z.array(z.string()).optional()
 })
 export type PartState = z.infer<typeof partStateSchema>
 

@@ -9,7 +9,7 @@ import type { OutboxTask } from '../outbox'
 import type { StoredMessage } from '../messages'
 import { ITEM_LABELS } from './checklist'
 import { alert, changed, who, type FlowContext } from './context'
-import { checkTakeover, creatorKey, handleIncoming, type IncomingMessage } from './inbound'
+import { checkTakeover, claimOwnSend, creatorKey, handleIncoming, type IncomingMessage } from './inbound'
 import { resolvePendingPhone } from './resolve'
 import { planFor, todoKey, type NextStep } from './plan'
 import { ensureDefaultRules } from './rules'
@@ -135,12 +135,12 @@ export function createFlowEngine(opts: FlowEngineOptions): FlowEngine {
         if (c && !c.fromHistory && !c.blacklisted) evaluateCreator(ctx, c)
         return
       }
+      const key = creatorKey(msg)
+      const c = key === null ? null : getCreatorByPhone(ctx.db, key)
+      // 发件箱自己发的（包括发送失败、本地留下的那条图片）：不算手动发送，不进入人工参与
+      if (c && capturedBy === 'live' && claimOwnSend(ctx, c.phone, msg)) return
       // 我发出了一条消息（手动或软件发）：这位达人的「需要你处理」马上消失
-      if (capturedBy !== 'catchup') {
-        const key = creatorKey(msg)
-        const c = key === null ? null : getCreatorByPhone(ctx.db, key)
-        if (c) outgoingSeen(ctx, c.id)
-      }
+      if (c && capturedBy !== 'catchup') outgoingSeen(ctx, c.id)
       if (capturedBy !== 'live') return
       let cancel: () => void = () => undefined
       cancel = schedule(() => {
@@ -155,6 +155,8 @@ export function createFlowEngine(opts: FlowEngineOptions): FlowEngine {
     },
     onSent(task) {
       handleSent(ctx, task)
+      // 软件发出的消息：这位达人的「需要你处理」消失（我已经回复了）
+      if (task.creatorId !== null) outgoingSeen(ctx, task.creatorId)
     },
     onPhoneResolved(chatId, phone) {
       const c = resolvePendingPhone(ctx, chatId, phone)

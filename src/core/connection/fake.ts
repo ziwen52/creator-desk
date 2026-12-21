@@ -100,9 +100,15 @@ export function createFakeConnection(clock: Clock, initial: ConnectionStatus = '
     else if (nextFailure) {
       const code = nextFailure
       nextFailure = null
-      if (leaveUnconfirmed) makeMessage(phone, 'out', text, type, media).ack = -1
+      let local: WaMessage | null = null
+      if (leaveUnconfirmed) {
+        // 像真实 WhatsApp 一样：本地那条没发出去的消息也会触发一次「自己发出的消息」事件
+        local = makeMessage(phone, 'out', text, type, media)
+        local.ack = -1
+        for (const cb of outgoingCbs) cb({ ...local })
+      }
       leaveUnconfirmed = false
-      throw new ConnectionError(code, `模拟发送失败：${code}`)
+      throw new ConnectionError(code, `模拟发送失败：${code}`, local?.id ?? null)
     }
   }
 

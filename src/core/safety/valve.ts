@@ -123,16 +123,20 @@ const fmtTime = (ms: number): string => {
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-/** 发一条之前检查。auto：是否全自动发送（人工确认的不计入每个达人的自动消息上限）。 */
-export function checkSend(db: Db, clock: Clock, input: { phone: string; auto: boolean; isRefused: IsRefused }): CheckResult {
+/**
+ * 发一条之前检查。auto：是否全自动发送（人工确认的不计入每个达人的自动消息上限）。
+ * reply：回复（对方最近 24 小时内发过消息后的回复）用单独的较短间隔；急停、时间段、每日上限照常。
+ */
+export function checkSend(db: Db, clock: Clock, input: { phone: string; auto: boolean; isRefused: IsRefused; reply?: boolean }): CheckResult {
   const now = clock.now()
   const state = getSafetyState(db)
   if (state.stopped) return { ok: false, gate: 'stopped', reason: `已急停：${state.stopReason ?? '手动急停'}`, retryAt: null }
   const cfg = getSafetyConfig(db)
   const win = windowCheck(cfg, now)
   if (!win.inside) return { ok: false, gate: 'window', reason: `不在允许发送的时间段（${cfg.windowStart}–${cfg.windowEnd}）`, retryAt: win.nextStart }
-  if (state.nextAllowedAt !== null && now < state.nextAllowedAt) {
-    return { ok: false, gate: 'interval', reason: `随机间隔，${fmtTime(state.nextAllowedAt)} 后再发`, retryAt: state.nextAllowedAt }
+  const next = input.reply ? state.replyNextAllowedAt : state.nextAllowedAt
+  if (next !== null && now < next) {
+    return { ok: false, gate: 'interval', reason: `${input.reply ? '回复间隔' : '随机间隔'}，${fmtTime(next)} 后再发`, retryAt: next }
   }
   const limit = dailyLimit(db, clock, input.isRefused)
   if (limit.usedToday >= limit.limit) {
@@ -163,12 +167,14 @@ export function recordSend(
     input.auto ? 1 : 0,
     input.outcome
   )
+  // 每发一条（不管哪种）都重新定两种间隔：下一条主动消息至少隔「随机间隔」，下一条回复隔「回复间隔」
   const gapSec = cfg.minIntervalSec + random() * (cfg.maxIntervalSec - cfg.minIntervalSec)
-  return evaluateHealth(db, clock, input.isRefused, { nextAllowedAt: now + Math.round(gapSec * 1000) })
+  const replyGapSec = cfg.replyMinIntervalSec + random() * (cfg.replyMaxIntervalSec - cfg.replyMinIntervalSec)
+  return evaluateHealth(db, clock, input.isRefused, { nextAllowedAt: now + Math.round(gapSec * 1000), replyNextAllowedAt: now + Math.round(replyGapSec * 1000) })
 }
 
 /** 重新判断失败率 / 拒绝率；状态变化时返回变化（用于通知）。 */
-export function evaluateHealth(db: Db, clock: Clock, isRefused: IsRefused, extra: Partial<{ nextAllowedAt: number }> = {}): 'throttled' | 'recovered' | null {
+export function evaluateHealth(db: Db, clock: Clock, isRefused: IsRefused, extra: Partial<{ nextAllowedAt: number; replyNextAllowedAt: number }> = {}): 'throttled' | 'recovered' | null {
   const prev = getSafetyState(db)
   const abnormal = health(db, isRefused).abnormal
   setSafetyState(db, clock, { ...extra, throttled: abnormal })

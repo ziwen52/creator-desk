@@ -56,7 +56,8 @@ export function aiSuggestionProblem(c: Creator, suggestion: string): string | nu
   if (!(AI_SUGGESTIONS as readonly string[]).includes(suggestion)) return `「${suggestion.slice(0, 40)}」不在 AI 可以建议的范围`
   const item = ITEM_OF[suggestion]
   if (item) {
-    if (c.stage !== PREP_STAGE) return `当前阶段是「${c.stage}」，清单项只在「${PREP_STAGE}」`
+    // 规则和我手动操作一致：沟通中也可以（应用后进入合作准备中）
+    if (c.stage !== PREP_STAGE && c.stage !== STAGE.talking) return `当前阶段是「${c.stage}」，清单项只在「${STAGE.talking}」和「${PREP_STAGE}」`
     const st = itemState(c, item).status
     // 已经是待审核（例如资料字段刚被填上自动变的）：这条建议等于已经做了
     if (st !== '未收到' && st !== '未填' && st !== '待审核' && st !== '待核对') return `${ITEM_LABELS[item]}现在是「${st}」`
@@ -81,9 +82,15 @@ export function applyAiSuggestion(ctx: FlowContext, id: number, suggestion: stri
   if (item) {
     try {
       const st = itemState(c, item).status
-      if (st === '待审核' || st === '待核对') return { applied: true, note: `${ITEM_LABELS[item]}已经是「${st}」` }
-      markArrived(ctx, c.id, item, 'AI')
-      return { applied: true, note: `${ITEM_LABELS[item]} → 待审核（AI 判断到了，可撤销）` }
+      let note = st === '待审核' || st === '待核对' ? `${ITEM_LABELS[item]}已经是「${st}」` : `${ITEM_LABELS[item]} → 待审核（AI 判断到了，可撤销）`
+      if (st !== '待审核' && st !== '待核对') markArrived(ctx, c.id, item, 'AI')
+      // 沟通中应用第一项清单建议：进入合作准备中（和我手动通过一项一样）
+      const now = mustGetCreator(ctx, c.id)
+      if (now.stage === STAGE.talking) {
+        changeStage(ctx, now, PREP_STAGE, { reason: `AI 判断${ITEM_LABELS[item]}到了，进入合作准备中`, auto: true, undoable: true })
+        note += `；阶段 ${STAGE.talking} → ${PREP_STAGE}`
+      }
+      return { applied: true, note }
     } catch (error) {
       return { applied: false, note: `建议「${suggestion}」没有执行：${error instanceof Error ? error.message : String(error)}` }
     }

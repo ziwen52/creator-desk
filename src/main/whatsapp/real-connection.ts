@@ -188,7 +188,7 @@ export function createRealConnection(clock: Clock, log: (msg: string, err?: unkn
     const r = sendResultSchema.parse(result)
     if ('error' in r) throw new ConnectionError('NOT_REGISTERED', '号码未注册 WhatsApp')
     const verdict = judgeSend(r)
-    if (verdict !== 'ok') throw new ConnectionError(verdict.code, verdict.message)
+    if (verdict !== 'ok') throw new ConnectionError(verdict.code, verdict.message, r.id || null)
     return { id: r.id, at: clock.now() }
   }
 

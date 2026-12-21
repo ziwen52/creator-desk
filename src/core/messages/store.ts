@@ -126,6 +126,11 @@ export interface SentMessageInput {
   outboxTaskId?: number | null
 }
 
+/** 一条记成「手动」的消息其实是本应用发件箱发送（或发送失败）留下的：改记为「本应用发送」。返回是否改了。 */
+export function claimForApp(db: Db, waId: string, outboxTaskId: number): boolean {
+  return db.prepare(`UPDATE messages SET source = 'app', outbox_task_id = ? WHERE wa_id = ? AND source = 'manual'`).run(outboxTaskId, waId).changes > 0
+}
+
 /** 发件箱发送成功后调用：记为「本应用发送」。 */
 export function recordSent(db: Db, clock: Clock, input: SentMessageInput): RecordOutcome {
   const msg: InboundMessage = {

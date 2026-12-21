@@ -3,7 +3,7 @@
  * 图片失败显示「部分失败」、只补发失败的图片；没发出去（ack < 1）的消息留在聊天记录里也不算已发。
  */
 import { describe, expect, it } from 'vitest'
-import { enqueue, getTask, requeueTask } from '../../src/core/outbox'
+import { ATTEMPT_WINDOW_MS, enqueue, getTask, ownsMessage, requeueTask } from '../../src/core/outbox'
 import { listMessages } from '../../src/core/messages'
 import { MIN, setupFlow } from '../helpers/flow-setup'
 
@@ -71,5 +71,39 @@ describe('文字和每张图片分别记录状态', () => {
     const { db, task } = setup()
     db.prepare('UPDATE outbox SET parts = NULL, parts_sent = 1 WHERE id = ?').run(task.id)
     expect(getTask(db, task.id)!.parts.map((p) => p.status)).toEqual(['sent', 'pending', 'pending'])
+  })
+})
+
+describe('发送失败的图片留下的消息事件：不算手动发送', () => {
+  it('图片上传失败时 WhatsApp 为本地消息触发的事件：按任务记下的消息 ID 认成本应用发送，不进人工参与', async () => {
+    const { conn, db, task, c, flush, outbox, runDelayed, get } = setup()
+    await outbox.tick()
+    conn.failNextSend('SEND_FAILED', { leaveUnconfirmed: true, after: 1 })
+    await flush(1)
+    runDelayed()
+    const local = listMessages(db, c.phone).filter((m) => m.type === 'image')
+    expect(local).toHaveLength(1)
+    expect(local[0]!.source).toBe('app')
+    expect(get(c.id).takeoverUntil).toBeNull()
+    expect(getTask(db, task.id)!.parts[1]!.attempts).toEqual([local[0]!.waId])
+  })
+
+  it('没有消息 ID 时按时间窗口认：没发出的那一部分刚开始发送、类型一致；窗口外或类型不同的算手动', () => {
+    const parts = [
+      { type: 'text' as const, text: '测试产品介绍', name: null, status: 'sent' as const, waId: 'A1', reason: null, triedAt: 1000 },
+      { type: 'image' as const, text: '', name: IMG_A, status: 'failed' as const, waId: null, reason: 'x', triedAt: 5000 }
+    ]
+    expect(ownsMessage(parts, { waId: 'B2', at: 6000, type: 'image', text: '' })).toBe(true)
+    expect(ownsMessage(parts, { waId: 'B3', at: 5000 + ATTEMPT_WINDOW_MS + 1, type: 'image', text: '' })).toBe(false)
+    expect(ownsMessage(parts, { waId: 'B4', at: 6000, type: 'chat', text: '我手动打的字' })).toBe(false)
+    expect(ownsMessage(parts, { waId: 'A1', at: 999_999, type: 'chat', text: '' })).toBe(true)
+  })
+
+  it('我自己在 WhatsApp 里手动发的照常进入人工参与', async () => {
+    const { conn, c, flush, runDelayed, get } = setup()
+    await flush()
+    conn.simulateManualSend(c.phone, '我手动打的字')
+    runDelayed()
+    expect(get(c.id).takeoverUntil).not.toBeNull()
   })
 })

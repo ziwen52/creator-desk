@@ -26,7 +26,7 @@ export {
   type TaskKind,
   type TaskStatus
 } from './store'
-export { EXPIRE_AFTER_MS, MAX_ATTEMPTS, NOT_REGISTERED_REASON, NEVER_SEND_STAGES, type Notice, type SenderOptions, type TickOutcome, type TickResult } from './sender'
+export { EXPIRE_AFTER_MS, isReplyTask, REPLY_WINDOW_MS, MAX_ATTEMPTS, NOT_REGISTERED_REASON, NEVER_SEND_STAGES, type Notice, type SenderOptions, type TickOutcome, type TickResult } from './sender'
 export { initialParts, isPartial, matchUnsent, partLabel, partsSentCount, type Part, type PartState } from './parts'
 export type { OpenerResult } from './model'
 export {
@@ -78,3 +78,6 @@ export function createOutbox(opts: SenderOptions): Outbox {
     }
   }
 }
+
+export { ownTaskForMessage } from './store'
+export { ATTEMPT_WINDOW_MS, ownsMessage } from './parts'
