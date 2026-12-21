@@ -8,6 +8,7 @@ import { stageIs } from '../stages'
 import { isEndStage, needsAttention, notifyMe, sendProductImages, type FlowContext } from '../flow'
 import { lastOutgoingAt } from '../messages'
 import { enqueue } from '../outbox'
+import { getSafetyConfig } from '../safety'
 import { startOfLocalDay } from '../clock'
 import type { AdapterRouter } from './adapters'
 import { buildPrompt, type PromptTrigger } from './context'
@@ -210,7 +211,9 @@ export async function executeJob(deps: RunnerDeps, j: JobInput, current: () => C
   const blocked = o.reply === null ? flags : intercept({ text: o.reply, output: o, settings: s1, whitelist: built.whitelist, recentOutgoing: built.recentOutgoing })
   if (o.reply !== null) {
     if (stageIs(c.stage, 'neverSend')) blocked.push(`达人阶段是「${c.stage}」，不自动发消息`)
-    if (messagesSince(db, c.id, startOfLocalDay(clock.now())) >= s1.perCreatorDaily) blocked.push(`这位达人今天的 AI 消息已到上限（${s1.perCreatorDaily} 条）`)
+    // 和发送前检查用同一个上限（v0.7.1 合并）：发送与安全 →「每个达人每天最多自动消息数」
+    const perCreator = getSafetyConfig(db).perCreatorDailyAuto
+    if (messagesSince(db, c.id, startOfLocalDay(clock.now())) >= perCreator) blocked.push(`这位达人今天的自动消息已到上限（${perCreator} 条）`)
   }
   // 原因优先用 AI 自己写的 needs_human_reason
   const ownReason = o.needs_human ? o.needs_human_reason?.trim() : ''

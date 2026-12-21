@@ -91,22 +91,38 @@ export const SAFETY_SETTINGS = defineSettings<SafetyConfig>({
   scope: '发送节奏与安全',
   page: 'send',
   defaults: DEFAULT_SAFETY_CONFIG,
+  // 界面顺序 = 这里的顺序：时间段 → 间隔 → 上限 → 预热；高级里是异常降速
   fields: {
-    minIntervalSec: { label: '随机间隔最小值', unit: '秒', format: seconds },
-    maxIntervalSec: { label: '随机间隔最大值', unit: '秒', format: seconds },
-    replyMinIntervalSec: { label: '回复间隔最小值', unit: '秒', format: seconds },
-    replyMaxIntervalSec: { label: '回复间隔最大值', unit: '秒', format: seconds },
-    dailyLimit: { label: '每日上限', unit: '条', format: String },
-    windowStart: { label: '允许发送开始时间', format: String },
-    windowEnd: { label: '允许发送结束时间', format: String },
-    windowAllDay: { label: '全天可发送', format: onOff },
-    warmupEnabled: { label: '新号预热', format: onOff },
-    warmupStartedAt: { label: '预热开始日期', format: (v) => (typeof v === 'number' ? localDate(v) : '无') },
-    perCreatorDailyAuto: { label: '每个达人每天最多自动消息数', unit: '条', format: String },
-    healthSampleSize: { label: '失败率样本数', advanced: true, format: String },
-    healthMinSamples: { label: '最少样本数', advanced: true, format: String },
-    maxFailureRate: { label: '失败率阈值', advanced: true, format: pct },
-    maxRefusalRate: { label: '拒绝率阈值', advanced: true, format: pct }
+    windowAllDay: { label: '全天可发送', section: 'window', description: '打开后不按时间段拦截；关闭后只在下面的时间段里发送', format: onOff },
+    windowStart: { label: '允许发送开始时间', section: 'window', input: 'time', description: '每天从这个时间开始发送', disabledWhen: { field: 'windowAllDay', equals: true }, format: String },
+    windowEnd: { label: '允许发送结束时间', section: 'window', input: 'time', description: '到这个时间停止；早于开始时间表示跨午夜', disabledWhen: { field: 'windowAllDay', equals: true }, format: String },
+    minIntervalSec: { label: '随机间隔最小值', section: 'pace', unit: '秒', min: MIN_FLOOR, description: '主动消息（开场白、跟进、再次联系）之间至少等这么久；正式版不低于 30 秒', format: seconds },
+    maxIntervalSec: { label: '随机间隔最大值', section: 'pace', unit: '秒', description: '主动消息之间最多等这么久，实际在最小值和最大值之间随机', format: seconds },
+    replyMinIntervalSec: { label: '回复间隔最小值', section: 'pace', unit: '秒', min: REPLY_FLOOR, max: 600, description: '对方 24 小时内发过消息后，我方回复（草稿、AI 自动回复、临时指令）之间至少等这么久', format: seconds },
+    replyMaxIntervalSec: { label: '回复间隔最大值', section: 'pace', unit: '秒', min: REPLY_FLOOR, max: 600, description: '回复之间最多等这么久', format: seconds },
+    dailyLimit: { label: '每日上限', section: 'limits', unit: '条', min: 1, max: 1000, description: '一天最多发多少条（主动消息和回复都算）', format: String },
+    perCreatorDailyAuto: {
+      label: '每个达人每天最多自动消息数',
+      section: 'limits',
+      unit: '条',
+      min: 1,
+      max: 50,
+      description: 'AI 自动回复和自动发送都算；到上限后 AI 只写草稿，自动任务顺延到明天（v0.7.1 起和「每位达人每天最多 AI 消息」合并）',
+      format: String
+    },
+    warmupEnabled: { label: '新号预热', section: 'warmup', description: '前 14 天每日上限从 10 条逐步升到设定值', format: onOff },
+    warmupStartedAt: {
+      label: '预热开始日期',
+      section: 'warmup',
+      input: 'date',
+      description: '不填为今天',
+      showWhen: { field: 'warmupEnabled', equals: true },
+      format: (v) => (typeof v === 'number' ? localDate(v) : '无')
+    },
+    maxFailureRate: { label: '失败率阈值', advanced: true, input: 'percent', min: 0, max: 100, step: 5, description: '近期新建联的发送失败率超过这个值，每日上限减半', format: pct },
+    maxRefusalRate: { label: '拒绝率阈值', advanced: true, input: 'percent', min: 0, max: 100, step: 5, description: '近期新建联被拒绝的比例超过这个值，每日上限减半', format: pct },
+    healthSampleSize: { label: '失败率样本数', advanced: true, unit: '条', min: 10, max: 500, description: '按最近多少条新建联算失败率和拒绝率', format: String },
+    healthMinSamples: { label: '最少样本数', advanced: true, unit: '条', min: 5, max: 500, description: '样本不到这么多条时不降速', format: String }
   },
   read: (get) => {
     const stored = get(CONFIG_KEY)

@@ -11,9 +11,10 @@ export const WAIT_SENDING_MS = 5_000
 /** 设置项：自动检查更新（没有设置过 = 开） */
 export const UPDATES_ENABLED_SETTING = defineSetting<boolean>({
   key: 'updates.enabled',
-  page: 'app',
+  page: 'about',
+  section: 'update',
   label: '自动检查更新',
-  description: '启动后和每 6 小时检查一次；下载完由我点「重启安装」',
+  description: '从公开的 GitHub Releases 检查（不需要令牌）：启动后和每 6 小时一次，有新版本在后台下载，下载完由我点「重启安装」',
   schema: z.boolean(),
   defaultValue: true
 })

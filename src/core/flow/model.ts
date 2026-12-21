@@ -209,6 +209,10 @@ export const flowSettingsSchema = z.object({
   takeoverForever: z.boolean(),
   /** 「需要你处理」的桌面通知带提示音 */
   attentionSound: z.boolean(),
+  /** 「需要你处理」没处理时隔多久再提醒（分钟） */
+  attentionRemindMinutes: z.number(),
+  /** 「需要你处理」最多再提醒几次（0 = 不再提醒） */
+  attentionMaxReminders: z.number(),
   /** 暂不感兴趣时默认多少天后再联系 */
   recontactDays: z.number(),
   /** 我自己的号码（这些号码发来的消息不建档） */

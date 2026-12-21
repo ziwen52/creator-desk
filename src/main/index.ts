@@ -17,10 +17,12 @@ import { initUpdater } from './updater'
 import type { UpdateControl } from './update-control'
 import { countByStatus } from '../core/outbox'
 import { createMainWindow } from './window'
+import { installLogBuffer } from './log-buffer'
 import { contract } from '../contract'
 import { attachWhatsAppView, flushWhatsAppStorage } from './whatsapp/view'
 import { onActiveChat, onPageTheme } from './whatsapp/active-chat-state'
 
+installLogBuffer() // 记下运行日志，「关于与诊断 → 导出日志」用
 configureDataDir() // 必须在 ready 之前
 
 let mainWindow: BrowserWindow | null = null

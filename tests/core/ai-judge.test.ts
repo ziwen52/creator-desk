@@ -1,3 +1,4 @@
+import { saveSafetyConfig } from '../../src/core/safety'
 import { describe, expect, it } from 'vitest'
 import { applyDraftOnly } from '../../src/core/ai'
 import { updateCreators } from '../../src/core/creators'
@@ -137,8 +138,9 @@ describe('AI 的判断', () => {
     expect(s.sentTo(b.phone)).toHaveLength(0)
   })
 
-  it('每天上限：每位达人的 AI 消息到上限后变草稿；全局调用到上限后不再调用', async () => {
-    const s = setupAi({ settings: { tierGlobal: 'auto', perCreatorDaily: 1, dailyCallLimit: 2, mergeWaitSec: 0 } })
+  it('每天上限：每位达人的自动消息到上限后变草稿（和发送前检查同一个上限）；全局调用到上限后不再调用', async () => {
+    const s = setupAi({ settings: { tierGlobal: 'auto', dailyCallLimit: 2, mergeWaitSec: 0 } })
+    saveSafetyConfig(s.db, s.clock, { perCreatorDailyAuto: 1 }, { dev: true })
     s.primary.push({ text: out({ reply: 'one' }) }, { text: out({ reply: 'two different words here' }) }, { text: out({ reply: 'three' }) })
     const c = s.creator('15554019', { stage: STAGE.talking })
     s.conn.simulateReply(c.phone, 'first')
@@ -146,7 +148,7 @@ describe('AI 的判断', () => {
     s.conn.simulateReply(c.phone, 'second')
     await s.advanceAi(MIN)
     expect(s.aiTasks(c.id)).toHaveLength(1)
-    expect(s.drafts(c.id)[0]!.blocked.join()).toContain('今天的 AI 消息已到上限')
+    expect(s.drafts(c.id)[0]!.blocked.join()).toContain('今天的自动消息已到上限')
     s.conn.simulateReply(c.phone, 'third')
     await s.advanceAi(MIN)
     expect(s.primary.calls).toHaveLength(2)

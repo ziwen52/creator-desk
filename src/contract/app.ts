@@ -22,7 +22,9 @@ export interface UpdateStateView {
 
 export const appContract = {
   app: {
-    info: call(z.tuple([]), returns<AppInfo>())
+    info: call(z.tuple([]), returns<AppInfo>()),
+    /** 导出最近的运行日志（选保存位置）；返回保存的路径，取消返回 null */
+    exportLog: call(z.tuple([]), returns<string | null>())
   },
   update: {
     /** packaged = false 时（开发模式）不检查更新 */

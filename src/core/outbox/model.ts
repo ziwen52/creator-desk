@@ -128,6 +128,8 @@ export const sendSettingsPatchSchema = z
       .object({
         minIntervalSec: z.number(),
         maxIntervalSec: z.number(),
+        replyMinIntervalSec: z.number(),
+        replyMaxIntervalSec: z.number(),
         dailyLimit: z.number(),
         windowStart: z.string().max(10),
         windowEnd: z.string().max(10),

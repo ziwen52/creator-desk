@@ -7,6 +7,8 @@ import { LEGACY_STAGE_NAMES, STAGES, stageIs, stagesWhere } from '../stages'
 import { defineSetting, defineSettings, readSettings, readValue, saveSettings, writeValue, type Db, type SettingChange } from '../db'
 import { type AdapterConfig, type AiSettings, aiSettingsSchema, quickInstructionsSchema, type AiTrigger, type Tier, TIERS, type VisionAdapterChoice } from './model'
 
+const TIER_NAMES: Record<Tier, string> = { shadow: '影子', draft: '草稿', auto: '自动' }
+
 export const VISION_ADAPTER_LABELS: Record<VisionAdapterChoice, string> = { auto: '自动（主用支持就用主用，否则用备用）', primary: '主用', backup: '备用' }
 
 /** 产品讲解、待下单由我人工处理，任何设置都不能让 AI 处理 */
@@ -38,7 +40,6 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
   confidenceThreshold: 0.7,
   mergeWaitSec: 10,
   dailyCallLimit: 300,
-  perCreatorDaily: 6,
   retentionDays: 90,
   timeoutSec: 120,
   visionEnabled: true,
@@ -48,8 +49,11 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
 
 const KEY = 'ai.settings'
 
-/** 以前版本有、现在删掉的字段：读取旧设置时先去掉，不能因为多了旧字段整体回退成默认 */
-const REMOVED_FIELDS = ['optionalChecks', 'maxLength', 'blockWords'] as const
+/**
+ * 以前版本有、现在删掉的字段：读取旧设置时先去掉，不能因为多了旧字段整体回退成默认。
+ * perCreatorDaily（每位达人每天最多 AI 消息）v0.7.1 并进安全阀的「每个达人每天最多自动消息数」（迁移 016 取两者较小的）。
+ */
+const REMOVED_FIELDS = ['optionalChecks', 'maxLength', 'blockWords', 'perCreatorDaily'] as const
 
 /** 已回复、有意向合并成了沟通中（迁移 009）：旧设置里的阶段名照着改 */
 const RENAMED_STAGES: Readonly<Record<string, string>> = LEGACY_STAGE_NAMES
@@ -117,25 +121,32 @@ export const AI_SETTINGS = defineSettings<AiSettings>({
   scope: 'AI',
   page: 'ai',
   defaults: DEFAULT_AI_SETTINGS,
+  // 界面：顶部（总开关、全局档位）→ 回复规则和内容底线 → 模型和看图；其余放进「高级」
   fields: {
-    enabled: { label: 'AI 总开关' },
-    primary: { label: '主用适配器', format: adapterText },
-    backup: { label: '备用适配器', format: adapterText, advanced: true },
-    rules: { label: '回复规则', format: charCount },
-    baselineEnabled: { label: '内容底线' },
-    baselineText: { label: '内容底线文字', format: charCount },
-    allowedStages: { label: 'AI 可处理的阶段' },
-    tierGlobal: { label: '全局档位' },
-    tierOverrides: { label: '按触发类型和阶段的档位', advanced: true },
-    confidenceThreshold: { label: '置信度阈值', advanced: true },
-    mergeWaitSec: { label: '合并等待时间', unit: '秒', advanced: true },
-    dailyCallLimit: { label: '每天最多调用', unit: '次', advanced: true },
-    perCreatorDaily: { label: '每位达人每天最多 AI 消息', unit: '条', advanced: true },
-    retentionDays: { label: '记录保留天数', unit: '天', description: '对方发来的图片也保留这么久，到期删除图片文件（识别出的文字描述保留）', advanced: true },
-    timeoutSec: { label: '调用超时', unit: '秒', advanced: true },
-    visionEnabled: { label: '识别图片' },
-    visionAdapter: { label: '看图用哪个适配器', format: (v) => VISION_ADAPTER_LABELS[v as VisionAdapterChoice] ?? String(v) },
-    visionDailyLimit: { label: '每天最多看图', unit: '次', advanced: true }
+    enabled: { label: 'AI 总开关', section: 'top', description: '关掉后 AI 不写也不发，跟进和阶段通知只提醒你；托盘菜单里也能开关' },
+    tierGlobal: { label: '全局档位', section: 'top', input: 'custom', widget: 'tierGlobal', format: (v) => TIER_NAMES[v as Tier] ?? String(v), description: '影子 = 只记录 AI 会怎么写；草稿 = 我审核后发；自动 = 没被拦下的直接进发件箱' },
+    rules: { label: '回复规则', section: 'rules', input: 'custom', widget: 'rules', format: charCount },
+    baselineEnabled: { label: '内容底线', section: 'rules', input: 'custom', widget: 'baseline' },
+    baselineText: { label: '内容底线文字', section: 'rules', input: 'custom', widget: 'baseline', format: charCount },
+    primary: { label: '主用适配器', section: 'model', input: 'custom', widget: 'adapters', format: adapterText },
+    backup: { label: '备用适配器', section: 'model', input: 'custom', widget: 'adapters', format: adapterText },
+    visionEnabled: { label: '识别图片', section: 'vision', description: '对方发来的图片识别一次，存下文字描述给 AI 参考' },
+    visionAdapter: {
+      label: '看图用哪个适配器',
+      section: 'vision',
+      input: 'choice',
+      choices: Object.entries(VISION_ADAPTER_LABELS).map(([value, label]) => ({ value, label })),
+      description: 'CLI 适配器不能看图；Ollama 只有视觉模型能看图',
+      format: (v) => VISION_ADAPTER_LABELS[v as VisionAdapterChoice] ?? String(v)
+    },
+    visionDailyLimit: { label: '每天最多看图', section: 'vision', unit: '次', min: 1, max: 10_000, description: '超过后当天的图片只记「暂时看不到内容」' },
+    allowedStages: { label: 'AI 可处理的阶段', advanced: true, input: 'custom', widget: 'stages', description: '产品讲解、待下单永远不交给 AI；明确拒绝 / 不符合要求只通知你' },
+    tierOverrides: { label: '按触发类型和阶段的档位', advanced: true, input: 'custom', widget: 'tierOverrides', description: '优先级：触发 + 阶段 > 触发 > 阶段 > 全局' },
+    confidenceThreshold: { label: '置信度阈值', advanced: true, input: 'percent', min: 0, max: 100, step: 5, description: 'AI 的把握低于这个值时，自动档也变成草稿等你看', format: (v) => (typeof v === 'number' ? `${Math.round(v * 100)}%` : String(v)) },
+    mergeWaitSec: { label: '合并等待时间', unit: '秒', min: 0, max: 120, advanced: true, description: '对方最后一条消息后等多久再调用（连发几条只调用一次）' },
+    dailyCallLimit: { label: '每天最多调用', unit: '次', min: 1, max: 100_000, advanced: true, description: '所有达人一起算，到上限后当天不再调用' },
+    timeoutSec: { label: '调用超时', unit: '秒', min: 5, max: 900, advanced: true, description: '单次调用超过这么久算失败（主用超时会切到备用）' },
+    retentionDays: { label: '记录保留天数', unit: '天', min: 1, max: 3650, description: 'AI 调用记录保留这么久；对方发来的图片也保留这么久，到期删除图片文件（识别出的文字描述保留）', advanced: true }
   },
   read: (get) => readAiSettings(get(KEY)),
   // 先按 schema 检查类型（不合法时抛 zod 的错），再检查是否合理
@@ -188,8 +199,10 @@ export const DEFAULT_QUICK_INSTRUCTIONS: readonly string[] = [
 export const QUICK_INSTRUCTIONS_SETTING = defineSetting<string[]>({
   key: 'ai.quickInstructions',
   page: 'ai',
+  section: 'quick',
+  input: 'lines',
   label: '常用指令',
-  description: 'WhatsApp 页助手栏「让 AI 写」里一键选用的指令',
+  description: 'WhatsApp 页助手栏「让 AI 写」里一键选用。一行一条，最多 30 条、每条 200 字以内；删掉一行就是删除',
   schema: quickInstructionsSchema,
   defaultValue: [...DEFAULT_QUICK_INSTRUCTIONS]
 })
