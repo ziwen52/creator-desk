@@ -29,6 +29,7 @@ import type {
 } from '../core/flow/model'
 import type {
   AiAdoptionView,
+  AiBarState,
   AiOutput,
   AiRunDetailView,
   AiRunView,
@@ -108,5 +109,6 @@ export type AdapterConfigView = UiAdapterConfig
 export type AiOutputView = AiOutput
 export type AiTryView = TryResult
 export type SuggestionView = Suggestion
+export type AiBarStateView = AiBarState
 export type LinkEntryView = LinkEntry
 export type { AiAdoptionView, AiRunDetailView, AiRunView, AiSettingsData, AiSettingsView, AiTestView, KeySlot }

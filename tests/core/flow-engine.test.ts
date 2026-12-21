@@ -77,7 +77,8 @@ describe('达人主动联系', () => {
     const c = listCreators(s.db)[0]!
     expect(c).toMatchObject({ phone: '15559999', stage: STAGE.talking, source: '主动联系', amazonUrl: null })
     expect(pendingReplies(s.ctx).map((r) => r.creatorId)).toEqual([c.id])
-    expect(s.alertsFor(c.id).map((a) => a.kind)).toEqual(['new_inbound'])
+    // 0.7.0：消息里有链接，多一条「填为亚马逊主页 / TK 账号？」的一键提示（不自动填）
+    expect(s.alertsFor(c.id).map((a) => a.kind).sort()).toEqual(['hint', 'new_inbound'])
     await s.advance(10 * DAY, HOUR)
     expect(s.sentTo(c.phone)).toHaveLength(0)
   })

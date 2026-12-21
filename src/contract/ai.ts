@@ -11,6 +11,7 @@ import {
   uiAdapterSchema,
   type AiAdoptionView,
   type AiRunDetailView,
+  type AiBarState,
   type AiRunView,
   type AiSettingsView,
   type AiTestView,
@@ -35,6 +36,10 @@ export const aiContract = {
     /** 用最近一条消息试一下：只显示结果，不发送、不改数据 */
     tryRules: call(z.tuple([aiPreviewInputSchema]), returns<TryResult>()),
     drafts: call(z.tuple([positiveId.nullish()]), returns<AiRunView[]>()),
+    /** 助手栏：对方最新动作的时间、在等的调用、没有草稿的原因 */
+    barState: call(z.tuple([positiveId]), returns<AiBarState>()),
+    /** 重新生成（草稿过时或没有草稿）：没处理过的新消息马上排一次调用 */
+    refresh: call(z.tuple([positiveId]), returns<number>()),
     runs: call(z.tuple([positiveId.nullish()]), returns<AiRunView[]>()),
     run: call(z.tuple([positiveId]), returns<AiRunDetailView | null>()),
     /** 发送草稿；selected 是勾选的建议（文字发出后才应用），不传 = 全部 */
@@ -43,6 +48,8 @@ export const aiContract = {
     applyDraft: call(z.tuple([positiveId, selectedSchema]), returns<{ actions: string[] }>()),
     /** 丢弃：不改任何资料 */
     discardDraft: call(z.tuple([positiveId]), returns<void>()),
+    /** 影子档的一条建议：应用（true）或忽略（false） */
+    decideShadow: call(z.tuple([positiveId, z.string().min(1).max(100), z.boolean()]), returns<{ actions: string[] }>()),
     /** 让 AI 写：我的临时指令（结果先变草稿；勾了直接发送且没被拦才进发件箱） */
     instruct: call(z.tuple([instructInputSchema]), returns<InstructResult>()),
     /** 重新生成：作废这条草稿，按原来的触发（含原指令）重新调用 */

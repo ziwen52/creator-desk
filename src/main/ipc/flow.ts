@@ -7,6 +7,7 @@ import {
   complete,
   deleteRule,
   dismissAlert,
+  useHint,
   endTakeover,
   pauseAi,
   enroll,
@@ -89,6 +90,7 @@ function run(ctx: FlowContext, a: Action): Creator | null {
     case 'sendTemplate':
       sendTemplate(ctx, a.id, a.templateId)
       return getCreator(ctx.db, a.id)
+    case 'useHint': return useHint(ctx, a.alertId, a.use, a.value)
     case 'dismissAlert': {
       const alert = listOpenAlerts(ctx.db).find((x) => x.id === a.alertId)
       dismissAlert(ctx, a.alertId)

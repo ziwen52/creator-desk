@@ -17,7 +17,8 @@ import { expireDrafts, onTaskSent, reclaimNotices, settleQueued, voidDrafts } fr
 import { executeJob, isEngaged, skipReason, type Current, type JobInput, type RunEnd } from './runner'
 import { getAiSettings, stageAllowed, tierFor } from './settings'
 import { pruneRuns, refUsed, runForRef } from './store'
-import { imagesAwaitingVision, pruneMedia, type StoredMessage } from '../messages'
+import { imagesAwaitingVision, listMessages, pruneMedia, type StoredMessage } from '../messages'
+import { unansweredIncoming } from './bar'
 import { createVisionService, VISION_WAIT_MS, type VisionDeps } from './vision'
 import { instruct, regenerate } from './instruct'
 import type { InstructInput, InstructResult } from './model'
@@ -44,6 +45,8 @@ export interface AiService {
   tick(): Promise<RunEnd[]>
   /** 有没有在等的调用（测试 / 界面用） */
   pending(creatorId: number): { dueAt: number; running: boolean } | null
+  /** 「重新生成」（草稿已过时或没有草稿时）：对方还没回复的消息里没处理过的，马上排一次调用 */
+  refresh(creatorId: number): number
   /** 删除达人前清掉内存里的待调用 */
   forget(creatorId: number): void
   /** 发件箱发出任务后：应用草稿里勾选的建议 */
@@ -253,6 +256,23 @@ export function createAiService(o: AiServiceOptions): AiService {
     pending(creatorId) {
       const j = jobs.get(creatorId)
       return j ? { dueAt: j.dueAt, running: j.running } : null
+    },
+    refresh(creatorId) {
+      if (!enabled()) throw new Error('AI 总开关关着')
+      const c = getCreator(db, creatorId)
+      if (!c) throw new Error('达人不存在')
+      const fresh = unansweredIncoming(listMessages(db, c.phone, 50))
+      let n = 0
+      for (const m of fresh) {
+        const ref = m.editedAt ? `edit:${m.waId}:${m.editedAt}` : `msg:${m.waId}`
+        if (refUsed(db, ref)) continue
+        queueReply(c, ref, m.editedAt ?? m.sentAt, '我点了重新生成，草稿作废')
+        n++
+      }
+      if (n === 0) throw new Error('最新的消息已经处理过了；要换个说法可以用「让 AI 写」')
+      jobFor(c.id).dueAt = clock.now()
+      ctx.onChange?.()
+      return n
     },
     forget(creatorId) {
       jobs.delete(creatorId)

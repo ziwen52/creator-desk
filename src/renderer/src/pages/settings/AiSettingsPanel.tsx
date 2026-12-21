@@ -150,7 +150,7 @@ export function AiSettingsPanel(): React.JSX.Element {
         </label>
         <label className="field">
           <span>合并等待（秒）：对方最后一条消息后等多久再调用</span>
-          <input type="number" min={0} value={form.mergeWaitSec} onChange={(e) => set('mergeWaitSec', Math.round(Number(e.target.value)))} />
+          <input type="number" min={0} max={120} value={form.mergeWaitSec} onChange={(e) => set('mergeWaitSec', Math.round(Number(e.target.value)))} />
         </label>
         <label className="field">
           <span>每天最多调用次数</span>

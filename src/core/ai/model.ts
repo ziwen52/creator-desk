@@ -114,7 +114,7 @@ export const aiSettingsSchema = z
     /** 按触发类型和阶段单独设置：键为「触发|阶段」，* 表示全部 */
     tierOverrides: z.record(tierKey, z.enum(TIERS)),
     confidenceThreshold: z.number().min(0).max(1),
-    mergeWaitSec: z.number().int().min(0).max(3600),
+    mergeWaitSec: z.number().int().min(0, '合并等待时间不能小于 0 秒').max(120, '合并等待时间最多 120 秒'),
     dailyCallLimit: z.number().int().min(1).max(100_000),
     perCreatorDaily: z.number().int().min(1).max(100),
     retentionDays: z.number().int().min(1).max(3650),
@@ -268,6 +268,13 @@ export interface AiRunView {
 export interface AiRunDetailView extends AiRunView {
   prompt: string | null
   rawOutput: string | null
+}
+
+/** 助手栏的 AI 状态：对方最新动作的时间（判断草稿是否过时）、在等的调用、没有草稿的原因 */
+export interface AiBarState {
+  latestInAt: number | null
+  pending: { dueAt: number; running: boolean } | null
+  reason: string | null
 }
 
 /** 切自动档前看的采纳率 */

@@ -5,7 +5,7 @@
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createManualClock } from '../../src/core/clock'
-import { getCreator, listCreators } from '../../src/core/creators'
+import { getCreator, listCreators, updateCreators } from '../../src/core/creators'
 import { builtinMigrations, openDatabase } from '../../src/core/db'
 import {
   approveItem,
@@ -13,6 +13,8 @@ import {
   enterExplain,
   evaluateCreator,
   explain,
+  fillAiFields,
+  profileFilled,
   listLog,
   markArrived,
   pendingReviews,
@@ -79,10 +81,36 @@ describe('合作清单：顺序不限，只由我通过', () => {
     expect(s.get(c.id).formStatus).toBe('未填')
   })
 
-  it('打回：回到未收到，记录原因；没有原因不能打回；只有待审核的项能通过 / 打回', () => {
+  it('0.7.0：未收到可以直接通过；沟通中通过一项自动进入合作准备中；其他阶段也能操作', () => {
+    const s = setupFlow()
+    const c = s.creator('15550521', { stage: STAGE.talking })
+    approveItem(s.ctx, c.id, 'video')
+    expect(s.get(c.id)).toMatchObject({ videoStatus: '通过', stage: STAGE.prep })
+    const d = s.creator('15550522', { stage: STAGE.shipped })
+    markArrived(s.ctx, d.id, 'form')
+    rejectItem(s.ctx, d.id, 'form', '店铺名填错')
+    skipItem(s.ctx, d.id, 'profile', '老合作')
+    expect(s.get(d.id)).toMatchObject({ stage: STAGE.shipped, formStatus: '未填', profileStatus: '跳过' })
+  })
+
+  it('0.7.0：亚马逊主页或 TK 账号被填上，资料项从未收到变待审核；已经处理过的不动', () => {
+    const s = setupFlow()
+    const c = s.creator('15550523', { stage: STAGE.talking })
+    expect(profileFilled(s.ctx, c.id, '手动')).toBeNull()
+    updateCreators(s.db, s.clock, [c.id], { tkAccount: '@demo_creator' })
+    expect(profileFilled(s.ctx, c.id, '手动')?.profileStatus).toBe('待审核')
+    approveItem(s.ctx, c.id, 'profile')
+    updateCreators(s.db, s.clock, [c.id], { amazonUrl: 'https://www.amazon.com/shop/demo' })
+    expect(profileFilled(s.ctx, c.id, '手动')).toBeNull()
+    expect(s.get(c.id).profileStatus).toBe('通过')
+    const d = s.creator('15550524', { stage: STAGE.talking })
+    fillAiFields(s.ctx, d.id, { amazonUrl: 'https://www.amazon.com/shop/demo2' })
+    expect(s.get(d.id).profileStatus).toBe('待审核')
+  })
+
+  it('打回：回到未收到，记录原因；没有原因不能打回', () => {
     const s = setupFlow()
     const c = s.creator('15550511', { stage: STAGE.prep })
-    expect(() => approveItem(s.ctx, c.id, 'video')).toThrow()
     markArrived(s.ctx, c.id, 'video')
     expect(() => rejectItem(s.ctx, c.id, 'video', '  ')).toThrow()
     rejectItem(s.ctx, c.id, 'video', '没有带 #ad 披露')

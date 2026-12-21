@@ -71,6 +71,26 @@ export function applyDraftOnly(ctx: FlowContext, id: number, selected: readonly 
   return { actions: res.actions }
 }
 
+/**
+ * 影子档的建议（0.7.0）：助手栏显示成一键按钮，不自动应用。apply = true 应用这一条，false = 忽略这一条。
+ * 只处理状态还是「影子」的建议；应用前按当前资料重新检查（阶段可能已经变了）。
+ */
+export function decideShadowSuggestion(ctx: FlowContext, runId: number, suggestionId: string, apply: boolean): { actions: string[] } {
+  const r = getRun(ctx.db, runId)
+  const s = r?.suggestions.find((x) => x.id === suggestionId)
+  if (!r || r.tier !== 'shadow' || !s || s.status !== 'shadow') throw new DraftError('这条建议已经处理过或不存在')
+  let actions: string[] = []
+  let suggestions = r.suggestions.map((x) => (x.id === suggestionId ? { ...x, status: 'discarded' as const, note: '我忽略了' } : x))
+  if (apply) {
+    const res = applySuggestions(ctx, r.creatorId, [{ ...s, status: 'pending' }], null, reasonOf(r))
+    suggestions = r.suggestions.map((x) => (x.id === suggestionId ? res.suggestions[0]! : x))
+    actions = res.actions
+  }
+  updateRun(ctx.db, ctx.clock, r.id, { suggestions, actions: [...r.actions, ...actions] })
+  ctx.onChange?.()
+  return { actions }
+}
+
 /** 丢弃：不改任何资料 */
 export function discardDraft(ctx: FlowContext, id: number): void {
   const r = mustDraft(ctx, id)

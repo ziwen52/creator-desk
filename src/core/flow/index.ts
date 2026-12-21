@@ -6,6 +6,7 @@ export { createFlowEngine, evaluateCreator, FLOW_TICK_MS, handleSent, subscribeF
 export type { AiHooks, FlowContext, FlowNotice, ScheduledStep, StageNotice } from './context'
 export { notifyStage } from './notice'
 export { ATTENTION_MAX_REMINDERS, ATTENTION_REMIND_MS, clearAttention, listAttention, needsAttention, remindAttention } from './attention'
+export { firstLink, hintKind, listHints, noticeMediaHints, useHint, type HintUse } from './hints'
 export { AI_SUGGESTIONS, aiSuggestionProblem, applyAiSuggestion, fillAiFields, aiTransitionsFor, isActiveForAi, notifyMe, type AiStageResult, type ExtractedFields } from './ai-actions'
 export { checkTakeover, creatorKey, handleIncoming, shouldAutoCreate, type IncomingMessage } from './inbound'
 export { resolvePendingPhone } from './resolve'
@@ -48,6 +49,7 @@ export {
   ITEM_LABELS,
   markArrived,
   itemState,
+  profileFilled,
   missingFromCreator,
   RECEIVED_ITEMS,
   rejectItem,

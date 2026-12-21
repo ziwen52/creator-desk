@@ -105,7 +105,7 @@ describe('草稿档：建议确认前不写入资料', () => {
   })
 
   it('应用前重新检查：阶段已经变了的建议跳过并说明', async () => {
-    const s = setupAi({ settings: { tierGlobal: 'draft' } })
+    const s = setupAi({ settings: { tierGlobal: 'draft', mergeWaitSec: 60 } })
     const { c, d } = await draftFor(s, '15556005')
     setStageManually(s.flowCtx, c.id, STAGE.talking, '测试：我改了阶段')
     applyDraftOnly(s.flowCtx, d.id, ['stage:清单:验证视频'])
@@ -198,7 +198,7 @@ describe('自动档：只有没问题的才应用，而且要等消息真正发�
   }
 
   it('排队后、发出前：资料不变；发出后才应用', async () => {
-    const s = setupAi({ settings: { tierGlobal: 'auto' } })
+    const s = setupAi({ settings: { tierGlobal: 'auto', mergeWaitSec: 60 } })
     const { c, before, run } = await queuedAuto(s, '15556120')
     expect(snapshot(s, c.id)).toEqual(before)
     expect(getRun(s.db, run.id)!.suggestions.every((x) => x.status === 'queued')).toBe(true)

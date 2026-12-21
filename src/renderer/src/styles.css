@@ -235,6 +235,13 @@ ul.compact { margin: 0; padding-left: 20px; font-size: 13px; max-height: 240px; 
 .as-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .as-chip { border: 1px solid var(--as-line); background: var(--as-bg2); border-radius: 12px; padding: 2px 8px; font: inherit; font-size: 12px; cursor: pointer; color: var(--as-fg2); text-align: left; }
 .as-chip:hover { background: var(--as-hover); }
+.as-input { flex: 1; min-width: 0; box-sizing: border-box; font: inherit; font-size: 13px; border: 1px solid var(--as-line-strong); border-radius: 6px; padding: 4px 6px; background: var(--as-input); color: var(--as-fg); }
+.as-hintcard { display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--as-line); border-radius: 6px; background: var(--as-bg2); }
+.as-check { gap: 4px; }
+.as-mark { border: 1px solid var(--as-line); background: var(--as-bg2); color: var(--as-fg2); border-radius: 10px; padding: 0 6px; font: inherit; font-size: 12px; cursor: pointer; }
+.as-mark.on { border-color: var(--as-accent); }
+.as-mark.warn { color: var(--as-red); }
+.as-stale { font-size: 12px; color: var(--as-red); }
 .as-hint { padding: 12px 10px; color: var(--as-muted); font-size: 12px; }
 .todo-page { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
 .todo-split { flex: 1; min-height: 0; display: flex; border: 1px solid #dcdcde; background: #fff; }

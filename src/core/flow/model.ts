@@ -71,7 +71,7 @@ export interface FlowLogEntry {
 }
 
 /** check_form / draft / video_published 只剩旧数据（M3.1 起不再产生） */
-export type AlertKind = 'review' | 'ready' | 'check_form' | 'other_product' | 'video_published' | 'no_template' | 'stay' | 'draft' | 'new_inbound' | 'ai' | 'todo' | 'attention'
+export type AlertKind = 'review' | 'ready' | 'check_form' | 'other_product' | 'video_published' | 'no_template' | 'stay' | 'draft' | 'new_inbound' | 'ai' | 'todo' | 'attention' | 'hint'
 
 export interface DraftPayload {
   taskKey: string
@@ -251,7 +251,9 @@ export const flowActionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('undo'), logId: positiveId }),
   z.object({ kind: z.literal('productImages'), id: positiveId, templateId: positiveId }),
   z.object({ kind: z.literal('sendTemplate'), id: positiveId, templateId: positiveId }),
-  z.object({ kind: z.literal('dismissAlert'), alertId: positiveId })
+  z.object({ kind: z.literal('dismissAlert'), alertId: positiveId }),
+  /** 一键提示：收到视频 → 设为验证视频；收到链接 → 填为亚马逊主页 / TK 账号（value 是我确认后的文字） */
+  z.object({ kind: z.literal('useHint'), alertId: positiveId, use: z.enum(['video', 'amazonUrl', 'tkAccount']), value: text(500).nullable().optional() })
 ])
 export type FlowAction = z.infer<typeof flowActionSchema>
 

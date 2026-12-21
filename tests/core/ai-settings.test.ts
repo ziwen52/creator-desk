@@ -49,7 +49,7 @@ describe('AI 设置', () => {
   it('默认：关闭、全局影子、阶段通知草稿；阈值 0.7，合并 60 秒，每天 300 次、每人 6 条；底线打开', () => {
     const { db } = fresh()
     const s = getAiSettings(db)
-    expect(s).toMatchObject({ enabled: false, tierGlobal: 'shadow', confidenceThreshold: 0.7, mergeWaitSec: 60, dailyCallLimit: 300, perCreatorDaily: 6, baselineEnabled: true, retentionDays: 90 })
+    expect(s).toMatchObject({ enabled: false, tierGlobal: 'shadow', confidenceThreshold: 0.7, mergeWaitSec: 10, dailyCallLimit: 300, perCreatorDaily: 6, baselineEnabled: true, retentionDays: 90 })
     expect(tierFor(s, 'stage_notice', STAGE.prep)).toBe('draft')
     expect(tierFor(s, 'reply', STAGE.talking)).toBe('shadow')
   })
@@ -75,7 +75,7 @@ describe('AI 设置', () => {
     expect(s).not.toHaveProperty('maxLength')
     // 单个字段坏了只用那个字段的默认值
     setSetting(db, clock, 'ai.settings', { enabled: true, mergeWaitSec: 'oops' })
-    expect(getAiSettings(db)).toMatchObject({ enabled: true, mergeWaitSec: 60 })
+    expect(getAiSettings(db)).toMatchObject({ enabled: true, mergeWaitSec: 10 })
     // 之后照常保存
     expect(saveAiSettings(db, clock, { perCreatorDaily: 4 }).settings.perCreatorDaily).toBe(4)
   })

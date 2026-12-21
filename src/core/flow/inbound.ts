@@ -17,6 +17,7 @@ import { addLog, isIgnored } from './store'
 import { isEndStage, TAKEOVER_FOREVER } from './stages'
 import { cancelFlowTasks, changeStage, patchWithLog } from './transitions'
 import { STAGE } from '../stages'
+import { noticeMediaHints } from './hints'
 
 export interface IncomingMessage {
   id: string
@@ -77,7 +78,9 @@ export function handleIncoming(ctx: FlowContext, msg: IncomingMessage, capturedB
   // 骗子（黑名单）、历史数据、结束状态（含明确拒绝）：消息照常入库、进「达人有新回复」，但不再自动推进
   if (c.blacklisted || c.fromHistory || isEndStage(c.stage)) return
 
-  if (c.stage === STAGE.connected) changeStage(ctx, c, STAGE.talking, { reason: '达人回复了', auto: true })
+  if (c.stage === STAGE.connected) c = changeStage(ctx, c, STAGE.talking, { reason: '达人回复了', auto: true })
+  // 视频 / 链接：助手栏显示一键按钮，进待办（不判断内容）
+  noticeMediaHints(ctx, c, msg)
 }
 
 /** 手动发的消息超过这么久才拿到（补抓到的旧消息）不算人工参与 */
