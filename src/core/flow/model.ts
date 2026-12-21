@@ -152,6 +152,29 @@ export interface EnrollPreviewRow {
   note: string | null
 }
 
+/** 「检查号码格式」：疑似缺了国家区号的号码 */
+export interface PhoneIssue {
+  creatorId: number
+  name: string | null
+  /** 现在存的号码（10 位） */
+  phone: string
+  /** 补上默认国家区号后的号码 */
+  fixed: string
+  /** 补好的号码已经有记录：修正时合并进这条 */
+  mergeWith: number | null
+  /** 因「号码未注册」失败的开场白条数 */
+  failedOpeners: number
+}
+
+export interface PhoneFixResult {
+  fixed: number
+  merged: number
+  /** 修正后的达人（合并的是合并进去的那条） */
+  creatorIds: number[]
+  /** 这些达人因「号码未注册」失败的开场白（可以批量重新排队） */
+  failedOpeners: number
+}
+
 /** 「需要你处理」和普通通知带上号码（打开对话用） */
 export type FlowAlertWithPhone = FlowAlert & { phone: string | null }
 

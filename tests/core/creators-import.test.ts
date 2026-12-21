@@ -91,8 +91,8 @@ describe('导入预览与写入', () => {
 
   it('默认国家区号', () => {
     const { db } = setup()
-    const p = previewImport(db, [['手机号'], ['(555) 000-001']], ['phone'], { defaultCountryCode: '1' })
-    expect(p.rows[0]!.phone).toBe('1' + '555000001')
+    const p = previewImport(db, [['手机号'], ['(555) 000-0011']], ['phone'], { defaultCountryCode: '1' })
+    expect(p.rows[0]!.phone).toBe('1' + '5550000011')
   })
 
   it('收件地址列即使手动选了也不导入', () => {

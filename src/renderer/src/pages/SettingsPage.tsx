@@ -6,6 +6,7 @@ import { FlowSettingsPanel } from './settings/FlowSettingsPanel'
 import { QuickInstructions } from './settings/QuickInstructions'
 import { SendSettingsPanel } from './settings/SendSettingsPanel'
 import { UpdatePanel } from './settings/UpdatePanel'
+import { PhoneSettings } from './settings/PhoneSettings'
 
 export function SettingsPage(): React.JSX.Element {
   const [info, setInfo] = useState<AppInfo | null>(null)
@@ -34,6 +35,7 @@ export function SettingsPage(): React.JSX.Element {
         <dt>数据库版本</dt>
         <dd>{info.schemaVersion}</dd>
       </dl>
+      <PhoneSettings />
       <SendSettingsPanel />
       <FlowSettingsPanel />
       <AiSettingsPanel />

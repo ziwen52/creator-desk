@@ -26,6 +26,9 @@ const VERIFY_LIMIT = 50
 /** 核对聊天记录时，往前多看一点（手机时间和电脑时间可能有偏差） */
 const VERIFY_SLACK_MS = 2 * 60_000
 
+/** 号码未注册的失败原因（导入时最常见的原因是美国号码缺了国家区号 1） */
+export const NOT_REGISTERED_REASON = '号码未注册 WhatsApp（如果是美国号码，可能缺了 +1，可以在「达人」页点「检查号码格式」）'
+
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 export function createSender(opts: SenderOptions) {
@@ -182,7 +185,8 @@ export function createSender(opts: SenderOptions) {
       updateTask(db, clock, task.id, { reason: `发送结果不确定，待核对：${reason}` })
       return { outcome: 'uncertain', taskId: task.id, reason }
     }
-    if (code === 'NOT_REGISTERED' || code === 'INVALID_PHONE') return fail(task, reason, true)
+    if (code === 'NOT_REGISTERED') return fail(task, NOT_REGISTERED_REASON, true)
+    if (code === 'INVALID_PHONE') return fail(task, reason, true)
     if (code === 'BANNED') {
       emergencyStop(db, clock, 'WhatsApp 账号被封禁')
       updateTask(db, clock, task.id, { status: 'pending', reason: '账号被封禁，已急停' })
@@ -221,7 +225,7 @@ export function createSender(opts: SenderOptions) {
       return { outcome: gate.gate === 'stopped' ? 'stopped' : 'waiting', taskId: task.id, reason: gate.reason, retryAt: gate.retryAt }
     }
     if (task.kind === 'open' && task.partsSent === 0 && (await connection.checkNumber(task.phone)) === 'not_registered') {
-      return fail(task, '号码未注册 WhatsApp', true)
+      return fail(task, NOT_REGISTERED_REASON, true)
     }
     updateTask(db, clock, task.id, { status: 'sending', attempts: task.attempts + 1, sendingAt: clock.now(), reason: null })
     const sending = getTask(db, task.id)!

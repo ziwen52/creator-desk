@@ -222,6 +222,11 @@ export function requeueTask(db: Db, clock: Clock, id: number): boolean {
   return res.changes > 0
 }
 
+/** 这位达人的全部任务（新的在后） */
+export function tasksOfCreator(db: Db, creatorId: number): OutboxTask[] {
+  return (db.prepare('SELECT * FROM outbox WHERE creator_id = ? ORDER BY id').all(creatorId) as TaskRow[]).map(toTask)
+}
+
 /** 合并记录：把一位达人的发件箱任务（含已发记录）移到另一位名下，并改成真实手机号。 */
 export function moveTasks(db: Db, fromId: number, toId: number, phone: string): number {
   return db.prepare('UPDATE outbox SET creator_id = ?, phone = ? WHERE creator_id = ?').run(toId, phone, fromId).changes

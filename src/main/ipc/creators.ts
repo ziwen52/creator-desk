@@ -50,6 +50,8 @@ export function registerCreatorsIpc(deps: {
     }
   })
 
+  handle(contract.creators.saveCountryCode, (code) => saveDefaultCountryCode(db, clock, code))
+
   handle(contract.creators.list, (filter) => listCreators(db, filter))
 
   handle(contract.creators.update, (list, patch) => {

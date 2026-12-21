@@ -71,7 +71,7 @@ export function previewImport(db: Db, table: Table, mappingInput: Mapping, optio
   const history = col('historyStatus') >= 0 || col('historyIntent') >= 0 || col('historyStage') >= 0
   const existing = existingPhones(db)
   const seen = new Set<string>()
-  const counts = { new: 0, invalid: 0, duplicate: 0, exists: 0, needsStage: 0 }
+  const counts = { new: 0, invalid: 0, duplicate: 0, exists: 0, needsStage: 0, phoneWarnings: 0 }
 
   const rows = data.map((cells, i): PreviewRow => {
     const get = (f: ImportField): string => {
@@ -122,7 +122,10 @@ export function previewImport(db: Db, table: Table, mappingInput: Mapping, optio
     if (cleaned.valid) seen.add(cleaned.phone)
     counts[status]++
     if (status === 'new' && stage === null) counts.needsStage++
-    return { line: i + 2, rawPhone, phone: cleaned.phone, status, reason, fields, stage, unknown }
+    const phoneWarning = status === 'new' && cleaned.warning !== ''
+    if (phoneWarning) counts.phoneWarnings++
+    const phoneNote = cleaned.warning || (cleaned.addedCountryCode ? `已补 +${options.defaultCountryCode ?? ''}` : '')
+    return { line: i + 2, rawPhone, phone: cleaned.phone, phoneNote, phoneWarning, status, reason, fields, stage, unknown }
   })
   const addressColumns = header.filter((h) => isAddressHeader(h))
   return { history, rows, counts, addressColumns }

@@ -204,6 +204,11 @@ export function phoneLookupAttempts(db: Db, chatId: string): number {
   return row.n ?? 0
 }
 
+/** 号码改了（补国家区号）：旧号码下的消息归到新号码 */
+export function movePhone(db: Db, from: string, to: string): number {
+  return db.prepare('UPDATE messages SET phone = ? WHERE phone = ?').run(to, from).changes
+}
+
 /** 这个号码最近一条对方发来的消息的时间；没有返回 null。 */
 export function lastIncomingAt(db: Db, phone: string): number | null {
   const row = db.prepare(`SELECT MAX(sent_at) AS at FROM messages WHERE phone = ? AND direction = 'in'`).get(phone) as { at: number | null }

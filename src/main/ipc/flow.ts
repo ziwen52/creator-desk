@@ -12,6 +12,9 @@ import {
   enroll,
   enterExplain,
   explain,
+  fixPhones,
+  phoneIssues,
+  requeueNotRegistered,
   getFlowSettings,
   ignoreCreator,
   listIgnored,
@@ -144,4 +147,7 @@ export function registerFlowIpc(ctx: FlowContext): void {
   handle(contract.flow.unignore, (phone) => unignorePhone(ctx, phone))
   handle(contract.flow.enrollPreview, (ids) => previewEnroll(ctx, ids))
   handle(contract.flow.enroll, (ids) => enroll(ctx, ids))
+  handle(contract.flow.phoneIssues, () => phoneIssues(ctx))
+  handle(contract.flow.fixPhones, (ids) => fixPhones(ctx, ids))
+  handle(contract.flow.requeueNotRegistered, (ids) => requeueNotRegistered(ctx, ids))
 }

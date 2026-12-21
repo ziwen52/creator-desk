@@ -10,6 +10,8 @@ import {
   type FlowRule,
   type FlowSettingsView,
   type PendingView,
+  type PhoneFixResult,
+  type PhoneIssue,
   type WhyView
 } from '../core/flow/model'
 import { STAGES } from '../core/stages'
@@ -35,6 +37,12 @@ export const flowContract = {
     unignore: call(z.tuple([z.string().regex(/^\d{1,20}$/)]), returns<boolean>()),
     enrollPreview: call(z.tuple([enrollIdsSchema]), returns<EnrollPreviewRow[]>()),
     enroll: call(z.tuple([enrollIdsSchema]), returns<number>()),
+    /** 「检查号码格式」：疑似缺国家区号的号码 */
+    phoneIssues: call(z.tuple([]), returns<PhoneIssue[]>()),
+    /** 修正（补国家区号，和已有号码重复时合并） */
+    fixPhones: call(z.tuple([enrollIdsSchema]), returns<PhoneFixResult>()),
+    /** 因「号码未注册」失败的开场白重新排队 */
+    requeueNotRegistered: call(z.tuple([enrollIdsSchema]), returns<number>()),
     onChanged: event<void>()
   }
 }

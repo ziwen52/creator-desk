@@ -5,6 +5,7 @@ export {
   lastOutgoingAt,
   listConversations,
   listMessages,
+  movePhone,
   phoneLookupAttempts,
   recordMessage,
   recordSent

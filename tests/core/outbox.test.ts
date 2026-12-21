@@ -5,7 +5,7 @@ import { getCreator, updateCreators, upsertCreator } from '../../src/core/creato
 import { openDatabase } from '../../src/core/db'
 import { getMessageByWaId, listMessages } from '../../src/core/messages'
 import { enqueueOpeners } from '../../src/core/flow'
-import { createOutbox, enqueue, getTask, listTasks, requeueTask, type Notice, type OutboxTask, type TickOutcome } from '../../src/core/outbox'
+import { createOutbox, enqueue, getTask, listTasks, NOT_REGISTERED_REASON, requeueTask, type Notice, type OutboxTask, type TickOutcome } from '../../src/core/outbox'
 import { emergencyStop, getSafetyState, resume, saveSafetyConfig } from '../../src/core/safety'
 import { saveTemplate } from '../../src/core/templates'
 import { STAGE } from '../../src/core/stages'
@@ -291,7 +291,7 @@ describe('开场白', () => {
     const c = upsertCreator(db, clock, '15550009')
     enqueueOpeners(db, clock, [c.id], 'auto')
     await run(2)
-    expect(listTasks(db)[0]).toMatchObject({ status: 'failed', reason: '号码未注册 WhatsApp' })
+    expect(listTasks(db)[0]).toMatchObject({ status: 'failed', reason: NOT_REGISTERED_REASON })
   })
 
   it('人工确认模式：打开对话填好内容，我按发送后才算完成', async () => {

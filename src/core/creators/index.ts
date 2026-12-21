@@ -9,6 +9,7 @@ export {
   insertCreator,
   insertPendingCreator,
   resolveCreatorPhone,
+  setCreatorPhone,
   listCreators,
   updateCreators,
   upsertCreator,
@@ -42,7 +43,7 @@ export {
 } from './model'
 /** 阶段配置在 stages 模块；这里保留以前就有的导出 */
 export { FIRST_STAGE, STAGES, type Stage } from '../stages'
-export { cleanPhone, validatePhone, PHONE_MAX_DIGITS, PHONE_MIN_DIGITS, type CleanedPhone, type CleanPhoneOptions } from './phone'
+export { cleanPhone, isValidInternational, suggestCountryFix, validatePhone, PHONE_MAX_DIGITS, PHONE_MIN_DIGITS, type CleanedPhone, type CleanPhoneOptions } from './phone'
 export { parseCsv, parsePasted, parseSpreadsheet, tableToXlsx, toCsv, type Table } from './table'
 export { historyStage, normalizeHistoryValue, type HistoryInput, type HistoryResult } from './history'
 export {
