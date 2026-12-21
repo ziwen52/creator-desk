@@ -34,7 +34,8 @@ export { instruct, instructBlock, InstructError, regenerate } from './instruct'
 export { previewPrompt, tryRules, type PreviewInput, type TryResult } from './preview'
 export { executeJob, isEngaged, skipReason, type Current, type JobInput, type RunEnd } from './runner'
 export { aiOutputSchema, OUTPUT_FORMAT_DOC, parseAiOutput, type AiOutput } from './schema'
-export { CATCHUP_REPLY_WINDOW_MS, createAiService, subscribeAi, type AiService, type AiServiceOptions } from './service'
+export { CATCHUP_REPLY_WINDOW_MS, createAiService, type AiService, type AiServiceOptions } from './service'
+export { subscribeAi } from './subscribe'
 export {
   AI_STAGE_CHOICES,
   AI_SETTINGS,

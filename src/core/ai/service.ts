@@ -8,7 +8,6 @@
  * - 看图：图片下载完识别一次（vision.ts）；新消息里有还没识别完的图片时，回复最多等 VISION_WAIT_MS，超时按「暂时看不到」继续。
  * 流程（flow）通过 AiHooks 调进来；flow 不依赖 ai。
  */
-import type { EventBus } from '../events'
 import { getCreator, getCreatorByPhone, type Creator } from '../creators'
 import { creatorKey, type AiHooks, type FlowContext, type IncomingMessage, type ScheduledStep, type StageNotice } from '../flow'
 import type { AdapterRouter } from './adapters'
@@ -301,37 +300,4 @@ export function createAiService(o: AiServiceOptions): AiService {
       return regenerate({ ctx, router: o.router, nonce }, runId)
     }
   }
-}
-
-const errText = (error: unknown): string => (error instanceof Error ? error.message : String(error))
-
-/** AI 订阅下层事件（在流程引擎之后订阅）；出错只记日志，不影响消息入库和发送 */
-export function subscribeAi(events: EventBus, service: AiService): () => void {
-  const offs = [
-    events.on('message.stored', ({ msg, capturedBy }) => {
-      try {
-        service.onIncoming(msg, capturedBy)
-      } catch (error) {
-        console.warn('[ai] 处理新消息出错：', errText(error))
-      }
-    }),
-    events.on('message.edited', ({ msg, capturedBy }) => {
-      try {
-        service.onEdited(msg, capturedBy)
-      } catch (error) {
-        console.warn('[ai] 处理编辑消息出错：', errText(error))
-      }
-    }),
-    events.on('media.ready', ({ msg }) => {
-      service.onMediaReady(msg).catch((error: unknown) => console.warn('[ai] 看图出错：', errText(error)))
-    }),
-    events.on('outbox.sent', ({ task }) => {
-      try {
-        service.onSent(task)
-      } catch (error) {
-        console.warn('[ai] 应用草稿建议出错：', errText(error))
-      }
-    })
-  ]
-  return () => offs.forEach((off) => off())
 }

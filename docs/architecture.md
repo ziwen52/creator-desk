@@ -42,7 +42,7 @@ AI        ai
 基础      stages   clock ◀── db   events
 ```
 
-- 下层要通知上层时发事件（`core/events`，事件名和内容类型集中在 `CoreEvents`）：`message.stored`（新消息入库）、`phone.resolved`（LID 换算出号码）、`media.ready`（对方发来的图片下载完成，ai 看图）、`outbox.sent`（任务发出）。flow 先订阅（`subscribeFlow`），ai 后订阅（`subscribeAi`）。
+- 下层要通知上层时发事件（`core/events`，事件名和内容类型集中在 `CoreEvents`）：`message.stored`（新消息入库）、`message.edited`（对方编辑了消息，0.7.0）、`phone.resolved`（LID 换算出号码）、`media.ready`（对方发来的图片下载完成，ai 看图）、`outbox.sent`（任务发出）。flow 先订阅（`subscribeFlow`），ai 后订阅（`subscribeAi`）。
 - 需要返回值的回调（AI 的 `AiHooks`、发送前检查 `preSendCheck`）仍是注入的接口。
 - 各模块的 `model.ts` 是数据结构定义，只依赖 zod、`core/stages` 和别的 `model.ts`，不受分层限制；界面、preload 用 `import type` 引用。
 
@@ -254,3 +254,18 @@ WhatsApp 视图（主世界）：页面桥 + active-chat.ts（只读：chat.acti
 - **直接发送**：没有固定拦截（`intercept` + needs_human + 置信度）、没有阶段 / 清单建议时，调用 `sendDraft(…, [])`（同我点发送、不勾建议：approved 任务，人工参与期间照发；发件箱发出记「应用发送」，不触发人工参与）。明确拒绝的任务带 `meta.confirmedEnd`，发件箱实时检查只对「明确拒绝」放行（不符合要求仍拦）。
 - **重新生成**：`regenerate(deps, runId)`：草稿标作废（建议作废、清「需要你处理」）；指令按原指令再 `instruct`；其他放回原触发编号（`releaseRefs`）后用 `info.followup / notices` 和 `msg:` 编号重建 `JobInput`，`maxDraft: true` 跑一次 `executeJob`。
 - **常用指令**：`QUICK_INSTRUCTIONS_SETTING`（`ai.quickInstructions`，`defineSetting`，在设置总目录里）。
+
+## 真人使用修正（0.7.0）
+
+每次改动后按 [daily-flow-checklist.md](daily-flow-checklist.md) 自查；主线的自动化版本是 `tests/core/daily-flow.test.ts`。
+
+- **号码国家码**（`core/creators/phone.ts`、`flow/phone-fix.ts`）：`cleanPhone` 只给「正好 10 位、没有 + / 00」的号码补默认国家码（设置 `creators.countryCode`，默认 `1`），用 libphonenumber-js 检查有效性和歧义，结果写进导入预览的 `phoneNote / phoneWarning`。「检查号码格式」：`phoneIssues`（10 位、原样无效、补码后有效）→ `fixPhones`（`movePhone` 搬消息，已有记录时 `mergeCreatorInto` 合并）→ `requeueNotRegistered`（因「未注册」失败的开场白重新排队）。
+- **发送分部分**（`outbox/parts.ts`，迁移 012 `outbox.parts`）：任务按「文字 + 每张图片」拆成 parts，各自记 status / waId / reason；图片不再带说明文字。页面桥 `sendOutcome` 发出后重读消息拿 `ack / messageSendResult / mediaStage`，`main/whatsapp/send-result.ts` 的 `judgeSend` 判断：失败 → `SEND_FAILED`，ack < 1 → `POSSIBLY_SENT`。核对时只认 ack ≥ 1 的消息（`matchUnsent`）。部分失败 → 任务 failed、原因以「部分失败：」开头；`requeueTask` 只把失败的 part 改回 pending。
+- **手动发送可重复**：`sendTemplate` / 手动 `sendProductImages` 的任务编号带 `uniqueStamp`；「同一达人不重复收到同一条素材」只用于自动任务（开场白、跟进、AI 发图）。产品图片素材有图片时 body 可以为空（`templateInputSchema` 的 refine）。
+- **校验错误一句中文**：`contract/errors.ts` 的 `friendlyError`（取 zod 第一条 message，多处问题加「还有 N 处」），IPC `handle` 统一转换，界面 `errorText` 用同一个函数。
+- **清单**（`flow/checklist.ts`）：清单项任何阶段可操作；`approveItem` 接受「未收到」；沟通中通过一项 → 合作准备中。`profileFilled` 在亚马逊主页 / TK 账号被填上（IPC `creators.update`、`fillAiFields`、`useHint`）时把资料项从未收到改成待审核。AI 的清单建议仍只在合作准备中（已经是待审核的算已执行）。
+- **一键提示**（`flow/hints.ts`，通知 kind `hint`）：`handleIncoming` 末尾 `noticeMediaHints`：消息类型是 video / ptv，或文字里有 `http(s)://` 链接就加一条通知，编号 `hint:video|link:<消息编号>`（同一条不会重复加，忽略 = `dismissAlert`）。`useHint`（FlowAction `useHint`）设为验证视频或填字段。不判断内容。
+- **影子建议按钮**：`ai/drafts.ts` 的 `decideShadowSuggestion(runId, id, apply)`（IPC `ai.decideShadow`），只处理状态 `shadow` 的建议。
+- **助手栏状态**（`ai/bar.ts`，IPC `ai.barState / ai.refresh`）：`latestInAt`（对方最新消息或编辑时间，草稿早于它 → 已过时）、`pending`（服务里在等的调用）、`reason`（没有草稿的原因）。`refresh` 把还没回复、没处理过的消息马上排一次调用。合并等待默认 10 秒（0–120，迁移 014 把旧默认 60 改成 10）。
+- **编辑消息**（迁移 013 `messages.edited_at`）：页面桥订阅 `chat.msg_edited`（自检 `editEvents`），`messages.applyEdit` 更新内容；补抓时已有消息带 `edited` 也同步。事件 `message.edited`：flow 按新消息处理（一键提示等），ai 用 `edit:<waId>:<editedAt>` 编号排一次回复（旧草稿作废）。
+- **待办**（`flow/todo.ts`，迁移 015 `flow_todo` 归 flow）：`pendingView` 取代原来 IPC 里拼的待办数据：稍后提醒中的达人不出现（`snoozed` 列给界面和「下一个」）；「不用回复」之前的新回复不列；同一位达人的通知并进他的新回复（`PendingReply.notices`）；没有新回复的通知超过 3 天进 `collapsed`。我发出任何消息（`message.stored` 方向 out，非补抓）→ `outgoingSeen` 清「需要你处理」。`remindSnoozed` 每分钟跑一次（`main/flow-runner.ts`）。
