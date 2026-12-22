@@ -153,7 +153,7 @@ better-sqlite3 13 自带 N-API 预编译二进制（ABI 稳定），Node 和 Ele
 主进程 outbox-runner：每 5 秒 tick 一次（每次最多一条）                          ▼
   急停 / 连接 → 核对「发送中」（崩溃恢复）→ 过期取消（72 小时）→ 提醒我确认「人工确认」的任务（不挡住后面的）
   → 下一条到时间的任务 → 实时检查（对方回复过、黑名单、人工参与时只发我确认过的、历史数据、AI 的 preSendCheck）
-  → safety.checkSend（急停、时间段、随机间隔、每日上限 / 预热 / 减半、每人上限）
+  → safety.checkSend（急停、时间段、随机间隔、每日上限 / 预热 / 减半、每人上限；两个上限可设不限：`dailyUnlimited`、`perCreatorUnlimited`）
   → 开场白先 checkNumber → connection.sendText / sendImage → messages.recordSent → safety.recordSend
 ```
 

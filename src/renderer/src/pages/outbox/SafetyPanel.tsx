@@ -29,11 +29,11 @@ export function SafetyPanel(): React.JSX.Element {
           </>
         ) : (
           <>
-            {s.state === 'throttled' && <span className="tag tag-amber">已降速</span>}
+            {s.state === 'throttled' && <span className="tag tag-amber">{s.limit === null ? '新建联异常' : '已降速'}</span>}
             <button type="button" className="button danger" onClick={() => void window.api.safety.stop().then(reload)}>急停</button>
           </>
         )}
-        <span>今天已发 {s.usedToday} / {s.limit}</span>
+        <span>今天已发 {s.usedToday} / {s.limit ?? '不限'}</span>
         <span className="muted">
           下一条预计 {s.nextSend.at === null ? '—' : fmtTime(s.nextSend.at)}（{s.nextSend.reason}）· 参数在「设置」页修改
         </span>

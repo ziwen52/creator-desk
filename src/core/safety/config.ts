@@ -11,12 +11,14 @@ export const DEFAULT_SAFETY_CONFIG: SafetyConfig = {
   replyMinIntervalSec: 3,
   replyMaxIntervalSec: 8,
   dailyLimit: 40,
+  dailyUnlimited: false,
   windowStart: '09:00',
   windowEnd: '20:00',
   windowAllDay: false,
   warmupEnabled: false,
   warmupStartedAt: null,
   perCreatorDailyAuto: 3,
+  perCreatorUnlimited: false,
   healthSampleSize: 50,
   healthMinSamples: 20,
   maxFailureRate: 0.2,
@@ -64,6 +66,8 @@ export function safetyConfigProblems(cfg: Record<keyof SafetyConfig, unknown>, n
   }
   intIn(p, '每日上限', cfg.dailyLimit, 1, 1000, ' 条')
   intIn(p, '每个达人每天最多自动消息数', cfg.perCreatorDailyAuto, 1, 50, ' 条')
+  if (typeof cfg.dailyUnlimited !== 'boolean') p.push('每日不限开关不正确')
+  if (typeof cfg.perCreatorUnlimited !== 'boolean') p.push('自动消息不限开关不正确')
   const startOk = typeof cfg.windowStart === 'string' && HHMM.test(cfg.windowStart)
   const endOk = typeof cfg.windowEnd === 'string' && HHMM.test(cfg.windowEnd)
   if (!startOk) p.push('允许发送的开始时间应为 HH:MM')
@@ -100,7 +104,9 @@ export const SAFETY_SETTINGS = defineSettings<SafetyConfig>({
     maxIntervalSec: { label: '随机间隔最大值', section: 'pace', unit: '秒', description: '主动消息之间最多等这么久，实际在最小值和最大值之间随机', format: seconds },
     replyMinIntervalSec: { label: '回复间隔最小值', section: 'pace', unit: '秒', min: REPLY_FLOOR, max: 600, description: '对方 24 小时内发过消息后，我方回复（草稿、AI 自动回复、临时指令）之间至少等这么久', format: seconds },
     replyMaxIntervalSec: { label: '回复间隔最大值', section: 'pace', unit: '秒', min: REPLY_FLOOR, max: 600, description: '回复之间最多等这么久', format: seconds },
-    dailyLimit: { label: '每日上限', section: 'limits', unit: '条', min: 1, max: 1000, description: '一天最多发多少条（主动消息和回复都算）', format: String },
+    dailyUnlimited: { label: '每日不限条数', section: 'limits', description: '打开后不按每日上限拦截，新号预热和异常减半也不起作用；时间段、间隔、急停照常。一天发太多有被 WhatsApp 封号的风险', format: onOff },
+    dailyLimit: { label: '每日上限', section: 'limits', unit: '条', min: 1, max: 1000, description: '一天最多发多少条（主动消息和回复都算）', disabledWhen: { field: 'dailyUnlimited', equals: true }, format: String },
+    perCreatorUnlimited: { label: '同一个人的自动消息不限条数', section: 'limits', description: '打开后 AI 自动回复和自动发送不再按下面的条数拦截', format: onOff },
     perCreatorDailyAuto: {
       label: '每个达人每天最多自动消息数',
       section: 'limits',
@@ -108,6 +114,7 @@ export const SAFETY_SETTINGS = defineSettings<SafetyConfig>({
       min: 1,
       max: 50,
       description: 'AI 自动回复和自动发送都算；到上限后 AI 只写草稿，自动任务顺延到明天（v0.7.1 起和「每位达人每天最多 AI 消息」合并）',
+      disabledWhen: { field: 'perCreatorUnlimited', equals: true },
       format: String
     },
     warmupEnabled: { label: '新号预热', section: 'warmup', description: '前 14 天每日上限从 10 条逐步升到设定值', format: onOff },

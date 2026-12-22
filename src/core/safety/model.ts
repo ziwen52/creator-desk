@@ -18,6 +18,8 @@ export const safetyConfigFields = z
     replyMaxIntervalSec: z.number().int().min(REPLY_FLOOR).max(600),
     /** 每日上限（条） */
     dailyLimit: z.number().int().min(1).max(1000),
+    /** 每日不限：不按每日上限拦截，预热和异常减半也不起作用；上限的数字保留，关闭后恢复 */
+    dailyUnlimited: z.boolean(),
     /** 允许发送的时间段（本地时间）；end 小于 start 表示跨午夜 */
     windowStart: hhmm,
     windowEnd: hhmm,
@@ -29,6 +31,8 @@ export const safetyConfigFields = z
     warmupStartedAt: z.number().int().nullable(),
     /** 每个达人每天最多几条自动消息 */
     perCreatorDailyAuto: z.number().int().min(1).max(50),
+    /** 每个达人的自动消息不限条数；上限的数字保留 */
+    perCreatorUnlimited: z.boolean(),
     /** 近 N 条新建联用于计算失败率 / 拒绝率 */
     healthSampleSize: z.number().int().min(10).max(500),
     /** 样本数达到这么多才判断 */

@@ -15,7 +15,7 @@ export function SendStatus(props: { view: SendSettingsView; onStop: () => void; 
           {s.state === 'normal' && <span className="tag tag-green">正常</span>}
           {s.state === 'throttled' && (
             <>
-              <span className="tag tag-amber">已降速</span>
+              <span className="tag tag-amber">{s.limit === null ? '新建联异常' : '已降速'}</span>
               <span className="warn">{s.throttleReason}</span>
             </>
           )}
@@ -33,13 +33,15 @@ export function SendStatus(props: { view: SendSettingsView; onStop: () => void; 
         </dd>
         <dt>今日已发</dt>
         <dd>
-          {s.usedToday} / {s.limit}
-          {s.limit !== s.base && <span className="muted">（设定 {s.base}）</span>}
+          {s.usedToday} / {s.limit ?? '不限'}
+          {s.limit !== null && s.limit !== s.base && <span className="muted">（设定 {s.base}）</span>}
         </dd>
         <dt>新号预热</dt>
         <dd>
           {w === null
             ? '未开启'
+            : w.limitToday === null
+              ? '每日不限，预热不起作用'
             : w.day <= w.totalDays
               ? `预热第 ${w.day} 天，今日上限 ${w.limitToday}`
               : `预热已结束（第 ${w.day} 天），按设定上限发送`}

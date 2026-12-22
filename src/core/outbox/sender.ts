@@ -8,11 +8,11 @@ import { ConnectionError } from '../connection'
 import { getCreator, getCreatorByPhone, updateCreators } from '../creators'
 import { STAGE, stageIs, stagesWhere } from '../stages'
 import { lastIncomingAt, recordSent } from '../messages'
-import { checkSend, emergencyStop, evaluateHealth, recordSend, type IsRefused } from '../safety'
+import { checkSend, emergencyStop, evaluateHealth, getSafetyConfig, recordSend, type IsRefused } from '../safety'
 import { imagePath } from '../templates'
 import { isPartial, matchUnsent, partLabel, partsSentCount, type PartState } from './parts'
 import { getOutboxSettings } from './settings'
-import { awaitingConfirm, cancelTask, confirmedAt, getTask, isExplicitKey, nextDue, noteWaiting, pendingBefore, tasksWithStatus, updateTask, type OutboxTask } from './store'
+import { awaitingConfirm, cancelTask, confirmedAt, getTask, isExplicitKey, nextDue, noteWaiting, pendingBefore, releaseDeferred, tasksWithStatus, updateTask, type OutboxTask } from './store'
 import type { Notice, SenderOptions, TickResult } from './types'
 
 export type { Notice, SenderOptions, TickOutcome, TickResult } from './types'
@@ -64,8 +64,9 @@ export function createSender(opts: SenderOptions) {
 
   function afterRecord(change: 'throttled' | 'recovered' | null): void {
     if (change === 'throttled') {
-      notify({ level: 'warning', title: '安全阀：每日上限已减半', body: '近 50 条新建联的失败率或拒绝率异常，请检查号码质量和开场白。' })
-    } else if (change === 'recovered') notify({ level: 'info', title: '安全阀：每日上限已恢复', body: '近 50 条新建联的失败率和拒绝率已回到正常范围。' })
+      const unlimited = getSafetyConfig(db).dailyUnlimited
+      notify({ level: 'warning', title: unlimited ? '安全阀：新建联异常' : '安全阀：每日上限已减半', body: `近 50 条新建联的失败率或拒绝率异常，请检查号码质量和开场白。${unlimited ? '你设了每日不限，没有自动减半。' : ''}` })
+    } else if (change === 'recovered') notify({ level: 'info', title: getSafetyConfig(db).dailyUnlimited ? '安全阀：新建联已恢复正常' : '安全阀：每日上限已恢复', body: '近 50 条新建联的失败率和拒绝率已回到正常范围。' })
   }
 
   /** 一部分发出了（拿到了 WhatsApp 消息 ID）：记进消息记录和任务的分部分状态 */
@@ -271,6 +272,7 @@ export function createSender(opts: SenderOptions) {
       opts.onNeedConfirm?.(t)
       changed()
     }
+    if (getSafetyConfig(db).perCreatorUnlimited) releaseDeferred(db, clock)
     const task = nextDue(db, clock.now())
     if (!task) return { outcome: 'idle' }
     const why = await liveCheck(task)

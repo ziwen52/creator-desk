@@ -330,6 +330,20 @@ describe('开场白', () => {
     expect(getTask(db, t.id)).toMatchObject({ status: 'sent', reason: null })
   })
 
+  it('0.7.2 因每人每天上限顺延到明天的任务，打开「不限」后马上能发', async () => {
+    const { db, clock, conn, creator, add, run } = setup()
+    saveSafetyConfig(db, clock, { perCreatorDailyAuto: 1 })
+    creator('15550001')
+    add('15550001', 'manual:1')
+    const t = add('15550001', 'manual:2')!
+    await run(3)
+    expect(getTask(db, t.id)).toMatchObject({ status: 'pending', nextTryAt: expect.any(Number) })
+    saveSafetyConfig(db, clock, { perCreatorUnlimited: true })
+    await run(1)
+    expect(getTask(db, t.id)!.status).toBe('sent')
+    expect(conn.sent).toHaveLength(2)
+  })
+
   it('0.7.2 人工确认：提醒我一次，我点「确认发送」后由软件发出文字和图片；不占住别的任务；「不发了」取消', async () => {
     const asked: string[] = []
     const { db, clock, conn, creator, add, outbox, run } = setup({ onNeedConfirm: (t) => asked.push(t.phone) })

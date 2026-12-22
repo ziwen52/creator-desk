@@ -206,8 +206,8 @@ export async function executeJob(deps: RunnerDeps, j: JobInput, current: () => C
   if (o.reply !== null) {
     if (stageIs(c.stage, 'neverSend')) blocked.push(`达人阶段是「${c.stage}」，不自动发消息`)
     // 和发送前检查用同一个上限（v0.7.1 合并）：发送与安全 →「每个达人每天最多自动消息数」
-    const perCreator = getSafetyConfig(db).perCreatorDailyAuto
-    if (messagesSince(db, c.id, startOfLocalDay(clock.now())) >= perCreator) blocked.push(`这位达人今天的自动消息已到上限（${perCreator} 条）`)
+    const { perCreatorDailyAuto: perCreator, perCreatorUnlimited } = getSafetyConfig(db)
+    if (!perCreatorUnlimited && messagesSince(db, c.id, startOfLocalDay(clock.now())) >= perCreator) blocked.push(`这位达人今天的自动消息已到上限（${perCreator} 条）`)
   }
   // 原因优先用 AI 自己写的 needs_human_reason
   const ownReason = o.needs_human ? o.needs_human_reason?.trim() : ''

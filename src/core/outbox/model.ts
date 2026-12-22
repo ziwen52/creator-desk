@@ -107,12 +107,12 @@ export interface SendSettingsView {
   outbox: OutboxSettings
   status: {
     usedToday: number
-    /** 今天实际生效的上限 */
-    limit: number
+    /** 今天实际生效的上限；null = 不限 */
+    limit: number | null
     /** 设置的每日上限 */
     base: number
     /** 预热：day 从 1 起，可能超过 totalDays（预热已结束） */
-    warmup: { day: number; totalDays: number; limitToday: number } | null
+    warmup: { day: number; totalDays: number; limitToday: number | null } | null
     inWindow: boolean
     nextSend: { at: number | null; reason: string }
     state: 'normal' | 'throttled' | 'stopped'
@@ -134,12 +134,14 @@ export const sendSettingsPatchSchema = z
         replyMinIntervalSec: z.number(),
         replyMaxIntervalSec: z.number(),
         dailyLimit: z.number(),
+        dailyUnlimited: z.boolean(),
         windowStart: z.string().max(10),
         windowEnd: z.string().max(10),
         windowAllDay: z.boolean(),
         warmupEnabled: z.boolean(),
         warmupStartedAt: z.number().nullable(),
         perCreatorDailyAuto: z.number(),
+        perCreatorUnlimited: z.boolean(),
         healthSampleSize: z.number(),
         healthMinSamples: z.number(),
         maxFailureRate: z.number(),

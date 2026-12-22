@@ -166,6 +166,11 @@ export function noteWaiting(db: Db, clock: Clock, reason: string): number {
   return db.prepare(`UPDATE outbox SET reason = ?, updated_at = ? WHERE ${SENDABLE} AND scheduled_at <= ? AND next_try_at IS NULL AND reason IS NOT ?`).run(reason, now, now, reason).changes
 }
 
+/** 「每个达人每天上限」顺延到明天、还没试过发送的任务，改回现在就能发（我把上限设成不限之后） */
+export function releaseDeferred(db: Db, clock: Clock): void {
+  db.prepare(`UPDATE outbox SET next_try_at = NULL, reason = NULL, updated_at = ? WHERE status = 'pending' AND attempts = 0 AND next_try_at IS NOT NULL`).run(clock.now())
+}
+
 /** 最早一条待发任务可以发的时间（计划时间和重试时间取较晚的）；没有待发任务返回 null */
 export function earliestPendingAt(db: Db): number | null {
   const row = db
