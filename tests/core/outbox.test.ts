@@ -5,7 +5,7 @@ import { getCreator, updateCreators, upsertCreator } from '../../src/core/creato
 import { openDatabase } from '../../src/core/db'
 import { getMessageByWaId, listMessages } from '../../src/core/messages'
 import { enqueueOpeners } from '../../src/core/flow'
-import { awaitingConfirm, cancelTask, confirmTask, createOutbox, enqueue, getTask, listTasks, NOT_REGISTERED_REASON, requeueTask, type Notice, type OutboxTask, type TickOutcome } from '../../src/core/outbox'
+import { awaitingConfirm, cancelTask, confirmTask, createOutbox, enqueue, getTask, listTasks, NOT_REGISTERED_REASON, requeueTask, waitingTasks, type Notice, type OutboxTask, type TickOutcome } from '../../src/core/outbox'
 import { emergencyStop, getSafetyState, resume, saveSafetyConfig } from '../../src/core/safety'
 import { saveTemplate } from '../../src/core/templates'
 import { STAGE } from '../../src/core/stages'
@@ -293,6 +293,41 @@ describe('开场白', () => {
     enqueueOpeners(db, clock, [c.id], 'auto')
     await run(2)
     expect(listTasks(db)[0]).toMatchObject({ status: 'failed', reason: NOT_REGISTERED_REASON })
+  })
+
+  it('0.7.2 不在发送时间段时点了「确认发送」：不发，任务上写明原因和什么时候发；到点自动发出并清掉原因', async () => {
+    const { db, clock, conn, creator, add, outbox } = setup({ start: at(21, 24) })
+    creator('15550001')
+    const a = add('15550001', 'manual:9', { mode: 'manual', images: [IMG_A] })!
+    await outbox.tick()
+    confirmTask(db, clock, a.id)
+    expect((await outbox.tick()).outcome).toBe('waiting')
+    const t = getTask(db, a.id)!
+    expect(t.status).toBe('pending')
+    expect(t.reason).toContain('不在允许发送的时间段')
+    expect(t.reason).toContain('12/10')
+    expect(waitingTasks(db, clock.now()).map((x) => x.id)).toEqual([a.id])
+    clock.advance(12 * 3_600_000)
+    expect((await outbox.tick()).outcome).toBe('sent')
+    expect(getTask(db, a.id)).toMatchObject({ status: 'sent', reason: null })
+    expect(conn.sent.map((m) => m.type)).toEqual(['chat', 'image'])
+  })
+
+  it('0.7.2 开场白用完每日上限后，我确认的图片也要等：写明是每日上限；调高上限后马上能发', async () => {
+    const { db, clock, conn, creator, add, outbox, run } = setup()
+    saveSafetyConfig(db, clock, { dailyLimit: 2 })
+    for (const p of ['15550001', '15550002', '15550003']) creator(p)
+    add('15550001', 'open:1')
+    add('15550002', 'open:2')
+    await run(3)
+    expect(conn.sent).toHaveLength(2)
+    const t = add('15550003', 'manual:9', { mode: 'manual', body: '', images: [IMG_A] })!
+    confirmTask(db, clock, t.id)
+    await outbox.tick()
+    expect(getTask(db, t.id)).toMatchObject({ status: 'pending', reason: expect.stringContaining('达到每日上限 2') })
+    saveSafetyConfig(db, clock, { dailyLimit: 5 })
+    await outbox.tick()
+    expect(getTask(db, t.id)).toMatchObject({ status: 'sent', reason: null })
   })
 
   it('0.7.2 人工确认：提醒我一次，我点「确认发送」后由软件发出文字和图片；不占住别的任务；「不发了」取消', async () => {

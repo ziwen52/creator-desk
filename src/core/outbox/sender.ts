@@ -12,7 +12,7 @@ import { checkSend, emergencyStop, evaluateHealth, recordSend, type IsRefused } 
 import { imagePath } from '../templates'
 import { isPartial, matchUnsent, partLabel, partsSentCount, type PartState } from './parts'
 import { getOutboxSettings } from './settings'
-import { awaitingConfirm, cancelTask, confirmedAt, getTask, isExplicitKey, nextDue, pendingBefore, tasksWithStatus, updateTask, type OutboxTask } from './store'
+import { awaitingConfirm, cancelTask, confirmedAt, getTask, isExplicitKey, nextDue, noteWaiting, pendingBefore, tasksWithStatus, updateTask, type OutboxTask } from './store'
 import type { Notice, SenderOptions, TickResult } from './types'
 
 export type { Notice, SenderOptions, TickOutcome, TickResult } from './types'
@@ -41,6 +41,10 @@ const VERIFY_SLACK_MS = 2 * 60_000
 /** 号码未注册的失败原因（导入时最常见的原因是美国号码缺了国家区号 1） */
 export const NOT_REGISTERED_REASON = '号码未注册 WhatsApp（如果是美国号码，可能缺了 +1，可以在「达人」页点「检查号码格式」）'
 
+const fmtLocal = (ms: number): string => {
+  const d = new Date(ms)
+  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 export function createSender(opts: SenderOptions) {
@@ -274,6 +278,8 @@ export function createSender(opts: SenderOptions) {
     const gate = checkSend(db, clock, { phone: task.phone, auto: task.mode === 'auto', isRefused, reply: isReplyTask(task, lastIncomingAt(db, task.phone), clock.now()) })
     if (!gate.ok) {
       if (gate.gate === 'per_creator') updateTask(db, clock, task.id, { nextTryAt: gate.retryAt, reason: gate.reason })
+      // 间隔只等几秒到一两分钟，不用写；其他的写明原因和什么时候能发
+      else if (gate.gate !== 'interval') noteWaiting(db, clock, `还没发：${gate.reason}${gate.retryAt ? `，${fmtLocal(gate.retryAt)} 后自动发` : '，恢复发送后自动发'}`)
       return { outcome: gate.gate === 'stopped' ? 'stopped' : 'waiting', taskId: task.id, reason: gate.reason, retryAt: gate.retryAt }
     }
     if (task.kind === 'open' && task.partsSent === 0 && (await connection.checkNumber(task.phone)) === 'not_registered') {

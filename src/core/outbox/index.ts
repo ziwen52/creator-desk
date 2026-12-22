@@ -4,6 +4,7 @@ import { createSender, type Sender, type SenderOptions } from './sender'
 
 export {
   awaitingConfirm,
+  waitingTasks,
   confirmedAt,
   confirmTask,
   cancelPendingFor,

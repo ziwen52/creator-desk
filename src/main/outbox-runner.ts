@@ -76,6 +76,8 @@ export function startOutboxRunner(opts: {
     if (r.outcome === 'busy') return
     const changedOutcome = !last || last.outcome !== r.outcome || last.reason !== (r.reason ?? null)
     last = { outcome: r.outcome, reason: r.reason ?? null, at: clock.now() }
+    // 没发出时把原因写进日志（reason 里没有号码和内容）
+    if (changedOutcome && r.outcome !== 'idle' && r.outcome !== 'sent') console.info(`[outbox] ${r.outcome}：${r.reason ?? ''}`)
     if (changedOutcome) push(contract.outbox.onChanged, undefined)
   }
   const tick = (): void => {

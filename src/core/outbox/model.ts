@@ -90,6 +90,8 @@ export interface OutboxStatusView {
   counts: Record<TaskStatus, number>
   /** 等我点「确认发送」的任务（人工确认模式） */
   awaitingConfirm: OutboxTask[]
+  /** 我已经点了发送（或全自动）、到时间但还没发出的任务，原因在 reason 里 */
+  waiting: OutboxTask[]
   /** 最近一次 tick 的结果说明（如「随机间隔，10:32 后再发」） */
   lastTick: { outcome: string; reason: string | null; at: number } | null
 }

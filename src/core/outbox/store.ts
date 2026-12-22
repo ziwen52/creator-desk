@@ -155,6 +155,17 @@ export function nextDue(db: Db, now: number): OutboxTask | null {
   return row ? toTask(row) : null
 }
 
+/** 到时间、可以由软件发、但还没发出的任务（在等时间段、每日上限、间隔、连接……），原因写在 reason 里 */
+export function waitingTasks(db: Db, now: number): OutboxTask[] {
+  return (db.prepare(`SELECT * FROM outbox WHERE ${SENDABLE} AND scheduled_at <= ? ORDER BY scheduled_at, id`).all(now) as TaskRow[]).map(toTask)
+}
+
+/** 被安全阀拦住时，把原因写到所有在等的任务上（不然点了发送却看不出为什么没发）。返回改了几条 */
+export function noteWaiting(db: Db, clock: Clock, reason: string): number {
+  const now = clock.now()
+  return db.prepare(`UPDATE outbox SET reason = ?, updated_at = ? WHERE ${SENDABLE} AND scheduled_at <= ? AND next_try_at IS NULL AND reason IS NOT ?`).run(reason, now, now, reason).changes
+}
+
 /** 最早一条待发任务可以发的时间（计划时间和重试时间取较晚的）；没有待发任务返回 null */
 export function earliestPendingAt(db: Db): number | null {
   const row = db

@@ -6,17 +6,22 @@ import { useCallback, useEffect, useState } from 'react'
 import type { OutboxTaskView } from '../../preload/api'
 import { errorText, Thumb } from './ui'
 
-/** 等我确认的任务；creatorId 不传 = 全部 */
-export function useAwaitingConfirm(creatorId?: number): { tasks: OutboxTaskView[]; reload: () => void } {
+/** 这位达人等我确认的任务，和已经点了发送、还没发出的任务（写明原因） */
+function useAwaitingConfirm(creatorId: number): { tasks: OutboxTaskView[]; waiting: { id: number; reason: string }[]; reload: () => void } {
   const [tasks, setTasks] = useState<OutboxTaskView[]>([])
+  const [waiting, setWaiting] = useState<{ id: number; reason: string }[]>([])
   const reload = useCallback(() => {
-    void window.api.outbox.status().then((s) => setTasks(s.awaitingConfirm.filter((t) => creatorId === undefined || t.creatorId === creatorId)))
+    void window.api.outbox.status().then((s) => {
+      setTasks(s.awaitingConfirm.filter((t) => t.creatorId === creatorId))
+      const offline = s.lastTick?.outcome === 'not_connected' ? `还没发：WhatsApp 未连接或读取对话失败（${s.lastTick.reason ?? ''}）` : null
+      setWaiting(s.waiting.filter((t) => t.creatorId === creatorId).map((t) => ({ id: t.id, reason: offline ?? t.reason ?? '排队中，马上发出' })))
+    })
   }, [creatorId])
   useEffect(() => {
     reload()
     return window.api.outbox.onChanged(reload)
   }, [reload])
-  return { tasks, reload }
+  return { tasks, waiting, reload }
 }
 
 export function ConfirmSendCard(props: { t: OutboxTaskView; showPhone?: boolean; onDone: () => void }): React.JSX.Element {
@@ -47,11 +52,12 @@ export function ConfirmSendCard(props: { t: OutboxTaskView; showPhone?: boolean;
 }
 
 export function AssistantConfirm(props: { creatorId: number }): React.JSX.Element | null {
-  const { tasks, reload } = useAwaitingConfirm(props.creatorId)
-  if (tasks.length === 0) return null
+  const { tasks, waiting, reload } = useAwaitingConfirm(props.creatorId)
+  if (tasks.length + waiting.length === 0) return null
   return (
     <section className="as-block" aria-label="等你确认发送">
       {tasks.map((t) => <ConfirmSendCard key={t.id} t={t} onDone={reload} />)}
+      {waiting.map((t) => <div key={t.id} className="as-note" role="status">{t.reason}</div>)}
     </section>
   )
 }

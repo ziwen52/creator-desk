@@ -1,7 +1,7 @@
 /** 「发件箱」页。入参已按契约校验。 */
 import type { Clock } from '../../core/clock'
 import type { Db } from '../../core/db'
-import { awaitingConfirm, cancelTask, confirmTask, countByStatus, listTasks, requeueTask } from '../../core/outbox'
+import { awaitingConfirm, cancelTask, confirmTask, countByStatus, listTasks, requeueTask, waitingTasks } from '../../core/outbox'
 import { contract } from '../../contract'
 import type { OutboxRunner } from '../outbox-runner'
 import { handle } from './handle'
@@ -12,6 +12,7 @@ export function registerOutboxIpc(deps: { db: Db; clock: Clock; runner: OutboxRu
   handle(contract.outbox.status, () => ({
     counts: countByStatus(db),
     awaitingConfirm: awaitingConfirm(db, clock.now()),
+    waiting: waitingTasks(db, clock.now()),
     lastTick: runner.lastTick()
   }))
   handle(contract.outbox.cancel, (taskId) => {
