@@ -18,7 +18,8 @@ body { margin: 0; }
 .nav-item:hover { background: rgba(255, 255, 255, 0.08); }
 .nav-item.active { background: #1f8a70; color: #fff; }
 .nav-item:focus-visible { outline: 2px solid #8fd3c1; outline-offset: 1px; }
-.content { flex: 1; min-width: 0; padding: 24px 32px; overflow: auto; display: flex; flex-direction: column; }
+/* relative：里面绝对定位的元素不会把整个窗口撑高（撑高后会多一条滚动条，下面一片空白） */
+.content { position: relative; flex: 1; min-width: 0; padding: 24px 32px; overflow: auto; display: flex; flex-direction: column; }
 .content h1 { margin: 0 0 16px; font-size: 20px; font-weight: 600; }
 .muted { color: #646970; }
 .error { color: #b32d2e; }
@@ -298,13 +299,14 @@ ul.compact { margin: 0; padding-left: 20px; font-size: 13px; max-height: 240px; 
 /* ---------- v0.7.1：设置页左侧分页 ---------- */
 /* 红色只用于急停和「需要你处理」；设置页里的问题提示、未保存高亮都用琥珀色 / 主题绿 */
 .settings-layout { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 24px; align-items: start; max-width: 1080px; }
-.settings-tabs { position: sticky; top: 0; display: flex; flex-direction: column; gap: 2px; }
+.settings-tabs { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 2px; }
 .settings-tab { text-align: left; border: 0; background: transparent; padding: 9px 12px; border-radius: 6px; font: inherit; font-size: 14px; color: #1d2327; cursor: pointer; display: flex; align-items: center; justify-content: space-between; }
 .settings-tab:hover { background: #ebeef0; }
 .settings-tab.active { background: #e3f1ec; color: #155e4c; font-weight: 600; }
 .settings-tab:focus-visible { outline: 2px solid #8fd3c1; outline-offset: 1px; }
-.settings-body { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.settings-body > h2 { font-size: 18px; margin: 0; }
+.settings-body { display: flex; flex-direction: column; gap: 32px; min-width: 0; }
+.settings-page { display: flex; flex-direction: column; gap: 16px; min-width: 0; scroll-margin-top: 16px; }
+.settings-page > h2 { font-size: 18px; margin: 0; }
 .settings-section { background: #fff; border: 1px solid #e0e2e4; border-radius: 8px; padding: 12px 16px; display: flex; flex-direction: column; gap: 4px; }
 .settings-section h3 { font-size: 14px; margin: 0 0 4px; color: #1d2327; }
 .setting-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 8px 0; border-top: 1px solid #f0f0f1; }
@@ -324,7 +326,7 @@ ul.compact { margin: 0; padding-left: 20px; font-size: 13px; max-height: 240px; 
 .setting-block textarea { width: 100%; font: inherit; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .segmented { display: inline-flex; border: 1px solid #c3c4c7; border-radius: 6px; overflow: hidden; }
-.segmented .seg { padding: 4px 12px; cursor: pointer; font-size: 13px; border-left: 1px solid #c3c4c7; background: #fff; }
+.segmented .seg { position: relative; padding: 4px 12px; cursor: pointer; font-size: 13px; border-left: 1px solid #c3c4c7; background: #fff; }
 .segmented .seg:first-child { border-left: 0; }
 .segmented .seg input { position: absolute; opacity: 0; pointer-events: none; }
 .segmented .seg.active { background: #1f8a70; color: #fff; }
@@ -345,7 +347,7 @@ tr.changed td { background: #fff8e5; }
 .settings-section.self-check { margin: 0; }
 .settings-section p { font-size: 13px; margin: 4px 0; }
 .settings-section .info { font-size: 13px; }
-.settings-body > .changes summary { font-size: 13px; cursor: pointer; color: #50575e; }
+.settings-page > .changes summary { font-size: 13px; cursor: pointer; color: #50575e; }
 .confirm-list { display: flex; flex-direction: column; gap: 8px; max-height: 40vh; overflow: auto; }
 .confirm-send .as-readonly { max-height: 160px; overflow: auto; }
 .confirm-send .thumb img { width: 64px; height: 64px; object-fit: cover; border-radius: 4px; }

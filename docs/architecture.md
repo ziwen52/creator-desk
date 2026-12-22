@@ -80,7 +80,7 @@ AI        ai
 - 每个字段还可以登记：`page`（覆盖组的页，同一组可以分在几页，如流程设置的「我的号码」在号码页）、`section`（页内小节）、`input`（toggle / number / percent / text / time / date / choice / lines / custom，不写按默认值推断）、`choices`、`min` / `max` / `step`、`disabledWhen` / `showWhen`（看同组另一个字段）、`widget`（custom 用哪个专门组件，几个字段可以共用）。
 - `core/db/catalog-view.ts`：`describeSettings`（每一格的视图，组内按 `fields` 的顺序）、`readAllSettings`、`settingsCatalogView`、`saveSettingsPage`（按页保存：只认登记过的组和字段，一个事务，任何一组不合理整体不保存；默认用 `saveSettings` / `writeValue`，需要额外动作的组登记 `SettingsSaver`）。
 - IPC：`settings:catalog`、`settings:savePage`（`main/ipc/settings-page.ts`，这里登记安全阀收紧下一条时间、AI 改模型后重置切换、总开关刷新托盘、打开自动更新时立即检查）。
-- 界面：`pages/SettingsPage.tsx`（左侧分页、底部保存栏、未保存提示 `leave-guard.ts`）；`pages/settings/fields.tsx` 按注册表画每一格，`Section` / `OtherSections` / `Advanced`；`form.ts` 是草稿状态和「跟着保存一起保存的部分」（`useSavePart`：流程规则表、新 API Key，可带保存前检查）；专门组件名单在契约的 `SETTING_WIDGETS`，界面的 `WIDGETS` 少一个类型检查不过。
+- 界面：`pages/SettingsPage.tsx`（0.7.2 起所有分区在一页里连续滚动，左侧导航跳转和高亮在 `settings/scroll-spy.ts`；底部一个保存栏保存所有分区，未保存提示 `leave-guard.ts`）；`pages/settings/fields.tsx` 按注册表画每一格，`Section` / `OtherSections` / `Advanced`；`form.ts` 是草稿状态和「跟着保存一起保存的部分」（`useSavePart`：流程规则表、新 API Key，可带保存前检查）；专门组件名单在契约的 `SETTING_WIDGETS`，界面的 `WIDGETS` 少一个类型检查不过。
 - 「每位达人每天最多 AI 消息」0.7.1 并进安全阀的 `perCreatorDailyAuto`（迁移 `016`，取较小的）；AI 的判断里用 `getSafetyConfig(db).perCreatorDailyAuto`。
 - 「需要你处理」再提醒的间隔和次数是流程设置（`attentionRemindMinutes`、`attentionMaxReminders`）。
 - 导出日志：`main/log-buffer.ts` 接管 console（内存里最多 2000 行），`app:exportLog` 选位置写成文本；导出时 `buildLogExport` 遮盖号码（只留后四位）和邮箱，设置修改记录也遮盖，内存里的日志不动。开发模式可以用环境变量 `CREATOR_DESK_DEV_DATA` 换数据目录。
