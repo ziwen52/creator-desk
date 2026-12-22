@@ -4,7 +4,7 @@ import { errorText, Modal } from '../../ui'
 
 /**
  * 发送开场白：为每个勾选的达人加一条开场白任务（重复点不会重复加）。
- * 人工确认：轮到时打开对话、填好内容，我按发送后才算完成；全自动：按安全阀的节奏自动发。
+ * 人工确认：轮到时在助手栏和发件箱显示内容和图片，我点「确认发送」后由软件发出；全自动：按安全阀的节奏自动发。
  */
 export function OpenerDialog(props: { ids: number[]; onClose: () => void }): React.JSX.Element {
   const [mode, setMode] = useState<SendModeName>('manual')
@@ -32,7 +32,7 @@ export function OpenerDialog(props: { ids: number[]; onClose: () => void }): Rea
             <legend>发送方式</legend>
             <label className="check">
               <input type="radio" name="mode" checked={mode === 'manual'} onChange={() => setMode('manual')} />
-              人工确认：轮到时打开对话、填好内容，我按发送后才算完成
+              人工确认：轮到时显示内容和图片，我点「确认发送」后由软件发出
             </label>
             <label className="check">
               <input type="radio" name="mode" checked={mode === 'auto'} onChange={() => setMode('auto')} />

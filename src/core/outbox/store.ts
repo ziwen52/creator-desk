@@ -118,11 +118,37 @@ export function countByStatus(db: Db): Record<TaskStatus, number> {
   return out
 }
 
+/** 可以由软件发出的待发任务：全自动，或者「人工确认」的我已经点了「确认发送」 */
+const SENDABLE = `status = 'pending' AND (mode = 'auto' OR json_extract(meta, '$.confirmedAt') IS NOT NULL)`
+
+/** 到时间、等我点「确认发送」的任务（人工确认模式） */
+export function awaitingConfirm(db: Db, now: number): OutboxTask[] {
+  const rows = db
+    .prepare(`SELECT * FROM outbox WHERE status = 'pending' AND mode = 'manual' AND json_extract(meta, '$.confirmedAt') IS NULL AND scheduled_at <= ? ORDER BY scheduled_at, id`)
+    .all(now) as TaskRow[]
+  return rows.map(toTask)
+}
+
+/** 我点了「确认发送」：之后由软件按正常节奏发出文字和图片。返回是否确认了 */
+export function confirmTask(db: Db, clock: Clock, id: number): boolean {
+  const now = clock.now()
+  const res = db
+    .prepare(
+      `UPDATE outbox SET meta = json_set(COALESCE(meta, '{}'), '$.confirmedAt', ?), next_try_at = NULL, reason = NULL, updated_at = ?
+       WHERE id = ? AND status = 'pending' AND mode = 'manual' AND json_extract(meta, '$.confirmedAt') IS NULL`
+    )
+    .run(now, now, id)
+  return res.changes > 0
+}
+
+/** 我点「确认发送」的时间；没确认过（或全自动）返回 null */
+export const confirmedAt = (t: Pick<OutboxTask, 'meta'>): number | null => (typeof t.meta?.confirmedAt === 'number' ? t.meta.confirmedAt : null)
+
 /** 下一条到时间的待发任务（按计划时间先后） */
 export function nextDue(db: Db, now: number): OutboxTask | null {
   const row = db
     .prepare(
-      `SELECT * FROM outbox WHERE status = 'pending' AND scheduled_at <= ? AND (next_try_at IS NULL OR next_try_at <= ?)
+      `SELECT * FROM outbox WHERE ${SENDABLE} AND scheduled_at <= ? AND (next_try_at IS NULL OR next_try_at <= ?)
        ORDER BY scheduled_at, id LIMIT 1`
     )
     .get(now, now) as TaskRow | undefined
@@ -132,7 +158,7 @@ export function nextDue(db: Db, now: number): OutboxTask | null {
 /** 最早一条待发任务可以发的时间（计划时间和重试时间取较晚的）；没有待发任务返回 null */
 export function earliestPendingAt(db: Db): number | null {
   const row = db
-    .prepare(`SELECT MIN(MAX(scheduled_at, COALESCE(next_try_at, 0))) AS at FROM outbox WHERE status = 'pending'`)
+    .prepare(`SELECT MIN(MAX(scheduled_at, COALESCE(next_try_at, 0))) AS at FROM outbox WHERE ${SENDABLE}`)
     .get() as { at: number | null }
   return row.at
 }

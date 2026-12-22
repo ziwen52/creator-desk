@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { CreatorView, FlowAction, ReceivedItemName } from '../../../../preload/api'
 import { errorText, fmtTime } from '../../ui'
-import { promptText } from './flow-ui'
+import { askText } from '../../ask-text'
 import { STAGE } from '../../../../core/stages'
 
 /**
@@ -28,8 +28,8 @@ export function unfinished(c: CreatorView): string[] {
 
 function ItemButtons(props: { c: CreatorView; item: ReceivedItemName; status: string; run: Run; busy: boolean }): React.JSX.Element | null {
   const { c, item, status, run, busy } = props
-  const ask = (title: string, kind: 'itemReject' | 'itemSkip'): void => {
-    const reason = promptText(title)
+  const ask = async (title: string, kind: 'itemReject' | 'itemSkip'): Promise<void> => {
+    const reason = await askText(title)
     if (reason) run({ kind, id: c.id, item, reason })
   }
   return (
@@ -40,11 +40,11 @@ function ItemButtons(props: { c: CreatorView; item: ReceivedItemName; status: st
       )}
       {(status === '待审核' || status === '待核对') && (
         <>
-          <button type="button" className="button small secondary" disabled={busy} onClick={() => ask('打回原因（会记录下来，状态回到未收到 / 未填）', 'itemReject')}>打回</button>
+          <button type="button" className="button small secondary" disabled={busy} onClick={() => void ask('打回原因（会记录下来，状态回到未收到 / 未填）', 'itemReject')}>打回</button>
         </>
       )}
       {status !== '跳过' && status !== '通过' && (
-        <button type="button" className="button small secondary" disabled={busy} onClick={() => ask('跳过的原因（会记录下来）', 'itemSkip')}>跳过</button>
+        <button type="button" className="button small secondary" disabled={busy} onClick={() => void ask('跳过的原因（会记录下来）', 'itemSkip')}>跳过</button>
       )}
     </span>
   )
@@ -65,7 +65,7 @@ function Row(props: { label: string; status: string; at: number | null; note: st
   )
 }
 
-export function ChecklistPanel(props: { creator: CreatorView; run: Run; busy: boolean; onSaved: () => void }): React.JSX.Element {
+export function ChecklistPanel(props: { creator: CreatorView; run: Run; busy: boolean; runError: string | null; onSaved: () => void }): React.JSX.Element {
   const { creator: c, run, busy } = props
   const [amazonUrl, setAmazonUrl] = useState(c.amazonUrl ?? '')
   const [tkAccount, setTkAccount] = useState(c.tkAccount ?? '')
@@ -128,7 +128,7 @@ export function ChecklistPanel(props: { creator: CreatorView; run: Run; busy: bo
           <ItemButtons c={c} item="form" status={c.formStatus} run={run} busy={busy} />
         </Row>
       </ul>
-      {error && <p className="error" role="alert">{error}</p>}
+      {(error ?? props.runError) && <p className="error" role="alert">没有成功：{error ?? props.runError}</p>}
     </section>
   )
 }

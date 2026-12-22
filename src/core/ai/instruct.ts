@@ -8,15 +8,17 @@
  */
 import { getCreator, type Creator } from '../creators'
 import { stageIs } from '../stages'
-import { clearAttention, type FlowContext } from '../flow'
+import { clearAttention, NO_EVIDENCE, type FlowContext } from '../flow'
 import { startOfLocalDay } from '../clock'
 import { buildPrompt } from './context'
 import { sendDraft, DraftError } from './drafts'
 import { intercept } from './intercept'
-import { callModel, executeJob, type JobInput, type RunnerDeps } from './runner'
+import { callModel } from './call-model'
+import { executeJob, type JobInput, type RunnerDeps } from './runner'
 import { getAiSettings } from './settings'
 import { callsSince, getRun, insertRun, releaseRefs, updateRun } from './store'
 import { markSuggestions, suggestionsFrom } from './suggestions'
+import { isMessageRef } from './triggers'
 import type { InstructInput, InstructResult } from './model'
 
 export class InstructError extends DraftError {}
@@ -68,7 +70,7 @@ export async function instruct(deps: RunnerDeps, input: InstructInput): Promise<
     return { kind: 'draft', runId: run.id, reasons: [why] }
   }
   const o = r.output
-  const { suggestions, notes } = suggestionsFrom(c1, o)
+  const { suggestions, notes } = suggestionsFrom(c1, o, NO_EVIDENCE)
   const actions = [...notes]
   const productId = o.product_image_template_id !== null && built.productIds.includes(o.product_image_template_id) ? o.product_image_template_id : null
   if (o.product_image_template_id !== null && productId === null) actions.push(`产品图片素材 ${o.product_image_template_id} 不存在或没启用，没有发`)
@@ -118,7 +120,7 @@ export async function regenerate(deps: RunnerDeps, runId: number): Promise<Instr
   const info = r.info ?? {}
   const job: JobInput = {
     creatorId: c.id,
-    replyRefs: r.refs.filter((x) => x.startsWith('msg:') || x.startsWith('edit:')),
+    replyRefs: r.refs.filter((x) => isMessageRef(x) || x.startsWith('gen:')),
     replyAt: null,
     followup: (info.followup as JobInput['followup']) ?? null,
     notices: Array.isArray(info.notices) ? (info.notices as JobInput['notices']) : [],

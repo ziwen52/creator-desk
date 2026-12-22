@@ -7,9 +7,10 @@
 import { getCreator } from '../creators'
 import { clearAttention, notifyMe, sendProductImages, type FlowContext } from '../flow'
 import { enqueue, getTaskByKey, type OutboxTask } from '../outbox'
-import { decidedDrafts, getRun, openDrafts, releaseRefs, runsWithQueued, updateRun, type AiRun } from './store'
+import { decidedDrafts, getRun, openDrafts, openShadows, releaseRefs, runsWithQueued, updateRun, type AiRun } from './store'
 import { applySuggestions, markSuggestions } from './suggestions'
 import { editRatio, SMALL_EDIT } from './text'
+import { evidenceOf, runAfter, type ManualSend } from './triggers'
 import type { AiTrigger } from './model'
 
 export const FOLLOWUP_DRAFT_TTL_MS = 12 * 3_600_000
@@ -47,15 +48,21 @@ export function sendDraft(ctx: FlowContext, id: number, text: string, selected: 
   const ratio = editRatio(r.draftText ?? '', body)
   const outcome = ratio === 0 ? 'sent' : 'edited'
   const suggestions = markSuggestions(r.suggestions, 'queued', '等这条消息发出后应用', selected)
-  updateRun(ctx.db, ctx.clock, r.id, { outcome, finalText: body, editRatio: Math.round(ratio * 1000) / 1000, decidedAt: now, taskKey: key, suggestions })
+  const actions = [...r.actions]
   const img = r.info?.productImage
   if (typeof img === 'number') {
     try {
-      sendProductImages(ctx, c.id, img, '手动')
-    } catch {
-      /* 产品图发不了（已发过等）不影响文字 */
+      // 我在草稿上看过图片才点的发送：不用再确认一次，跟文字一起由软件发出
+      sendProductImages(ctx, c.id, img, '草稿')
+      actions.push(`产品图片素材 ${img} 已进发件箱`)
+    } catch (e) {
+      // 图片排不进去不影响文字，但要让我知道
+      const why = `产品图片没有发：${e instanceof Error ? e.message : String(e)}`
+      actions.push(why)
+      notifyMe(ctx, { key: `ai-image:${r.id}`, creatorId: c.id, title: '草稿里的产品图片没有发', body: why })
     }
   }
+  updateRun(ctx.db, ctx.clock, r.id, { outcome, finalText: body, editRatio: Math.round(ratio * 1000) / 1000, decidedAt: now, taskKey: key, suggestions, actions })
   clearAttention(ctx, c.id)
   ctx.onChange?.()
   return { outcome, editRatio: ratio }
@@ -64,7 +71,7 @@ export function sendDraft(ctx: FlowContext, id: number, text: string, selected: 
 /** 只应用建议，不回复：勾选的立即应用（应用前重新检查），没勾选的丢弃 */
 export function applyDraftOnly(ctx: FlowContext, id: number, selected: readonly string[] | null = null): { actions: string[] } {
   const r = mustDraft(ctx, id)
-  const res = applySuggestions(ctx, r.creatorId, r.suggestions, selected, reasonOf(r))
+  const res = applySuggestions(ctx, r.creatorId, r.suggestions, selected, reasonOf(r), evidenceOf(ctx.db, r.refs))
   updateRun(ctx.db, ctx.clock, r.id, { outcome: 'applied', decidedAt: ctx.clock.now(), suggestions: res.suggestions, actions: [...r.actions, ...res.actions] })
   clearAttention(ctx, r.creatorId)
   ctx.onChange?.()
@@ -82,7 +89,7 @@ export function decideShadowSuggestion(ctx: FlowContext, runId: number, suggesti
   let actions: string[] = []
   let suggestions = r.suggestions.map((x) => (x.id === suggestionId ? { ...x, status: 'discarded' as const, note: '我忽略了' } : x))
   if (apply) {
-    const res = applySuggestions(ctx, r.creatorId, [{ ...s, status: 'pending' }], null, reasonOf(r))
+    const res = applySuggestions(ctx, r.creatorId, [{ ...s, status: 'pending' }], null, reasonOf(r), evidenceOf(ctx.db, r.refs))
     suggestions = r.suggestions.map((x) => (x.id === suggestionId ? res.suggestions[0]! : x))
     actions = res.actions
   }
@@ -105,19 +112,27 @@ export function onTaskSent(ctx: FlowContext, task: OutboxTask): void {
   if (typeof runId !== 'number') return
   const r = getRun(ctx.db, runId)
   if (!r || !r.suggestions.some((x) => x.status === 'queued')) return
-  const res = applySuggestions(ctx, r.creatorId, r.suggestions, null, reasonOf(r))
+  const res = applySuggestions(ctx, r.creatorId, r.suggestions, null, reasonOf(r), evidenceOf(ctx.db, r.refs))
   updateRun(ctx.db, ctx.clock, r.id, { suggestions: res.suggestions, actions: [...r.actions, ...res.actions] })
   ctx.onChange?.()
 }
 
-/** 作废这位达人的草稿（未应用的建议一起作废）；返回作废的草稿（阶段通知要并入下一次调用） */
-export function voidDrafts(ctx: FlowContext, creatorId: number, reason: string): AiRun[] {
-  const list = openDrafts(ctx.db, creatorId)
+/**
+ * 作废这位达人的草稿和影子内容（未应用的建议一起作废）；返回作废的草稿（阶段通知要并入下一次调用）。
+ * sent：我手动发出的那条消息——只作废针对它之前的，针对对方之后新消息的草稿留着。
+ */
+export function voidDrafts(ctx: FlowContext, creatorId: number, reason: string, sent?: ManualSend): AiRun[] {
+  const old = (r: AiRun): boolean => !sent || !runAfter(ctx.db, r, sent)
+  const list = openDrafts(ctx.db, creatorId).filter(old)
+  for (const r of openShadows(ctx.db, creatorId).filter(old)) {
+    const suggestions = r.suggestions.map((x) => (x.status === 'shadow' ? { ...x, status: 'void' as const, note: reason } : x))
+    updateRun(ctx.db, ctx.clock, r.id, { outcome: 'void', suggestions, actions: [...r.actions, reason] })
+  }
   for (const r of list) {
     updateRun(ctx.db, ctx.clock, r.id, { outcome: 'void', decidedAt: ctx.clock.now(), error: reason, suggestions: markSuggestions(r.suggestions, 'void', reason) })
   }
   // 已经排队（自动档或我点了发送）、文字还没发出去的：这条会被发件箱取消，建议也作废
-  for (const r of runsWithQueued(ctx.db, creatorId)) {
+  for (const r of runsWithQueued(ctx.db, creatorId).filter(old)) {
     const t = r.taskKey ? getTaskByKey(ctx.db, r.taskKey) : null
     if (t && t.status === 'sent') continue
     voidQueued(ctx, r, `${reason}；消息没有发出，建议不应用`)

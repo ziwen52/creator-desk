@@ -276,6 +276,12 @@ export interface AiBarState {
   reason: string | null
 }
 
+/** 推给助手栏的状态变化 */
+export interface AiStateEvent {
+  creatorId: number
+  bar: AiBarState
+}
+
 /** 切自动档前看的采纳率 */
 export interface AiAdoptionView {
   samples: number

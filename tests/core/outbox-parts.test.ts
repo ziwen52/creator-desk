@@ -74,6 +74,44 @@ describe('文字和每张图片分别记录状态', () => {
   })
 })
 
+describe('0.7.2：ack 没到「已发出」不算已发，也不重复发', () => {
+  /** 第一张图片返回「结果不确定」，聊天里留下一条 ack 由测试控制的消息 */
+  async function uploading() {
+    const f = setup()
+    await f.outbox.tick()
+    f.conn.failNextSend('POSSIBLY_SENT', { leaveUnconfirmed: true, after: 1 })
+    expect((await f.outbox.tick()).outcome).toBe('uncertain')
+    const local = (await f.conn.getMessages(f.task.phone, 20)).find((m) => m.type === 'image')!
+    local.ack = 0
+    return { ...f, local }
+  }
+
+  it('还在上传：等着，不重发；后来确认发出了就接着发下一张', async () => {
+    const { db, task, conn, clock, outbox, flush, local } = await uploading()
+    clock.advance(31_000)
+    expect((await outbox.tick()).outcome).toBe('uncertain')
+    expect(getTask(db, task.id)!.status).toBe('sending')
+    expect(conn.sent.filter((m) => m.type === 'image')).toHaveLength(0)
+    local.ack = 1
+    await flush()
+    const t = getTask(db, task.id)!
+    expect(t.status).toBe('sent')
+    expect(t.parts[1]!.waId).toBe(local.id)
+    // 只补发了第二张
+    expect(conn.sent.filter((m) => m.type === 'image').map((m) => m.mediaFileName)).toEqual([IMG_B])
+  })
+
+  it('一直没确认：标为部分失败并写明原因，不算已发、不自动重发', async () => {
+    const { db, task, conn, clock, outbox } = await uploading()
+    clock.advance(4 * MIN)
+    await outbox.tick()
+    const t = getTask(db, task.id)!
+    expect(t.status).toBe('failed')
+    expect(t.reason).toContain('没有确认「已发出」')
+    expect(conn.sent.filter((m) => m.type === 'image')).toHaveLength(0)
+  })
+})
+
 describe('发送失败的图片留下的消息事件：不算手动发送', () => {
   it('图片上传失败时 WhatsApp 为本地消息触发的事件：按任务记下的消息 ID 认成本应用发送，不进人工参与', async () => {
     const { conn, db, task, c, flush, outbox, runDelayed, get } = setup()

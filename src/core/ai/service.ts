@@ -3,24 +3,26 @@
  * - 新消息：等对方停下 mergeWaitSec 秒（期间再来消息重新计时）再调用；调用期间来新消息 → 结果作废、重新调用；
  * - 同一时刻同一达人只发一条：回复和阶段通知同时出现时合并成一次调用；
  * - 影子档：跟进 / 阶段通知照 M3 的方式走，AI 只写记录；
- * - 我手动发消息（人工参与）：这位达人的旧草稿和在途的调用作废（不重来）；暂停 AI：完全不调用；
+ * - 我手动发消息（人工参与）：只作废针对我发送之前的草稿和在途调用；对方之后的新消息照常生成草稿（0.7.2）；暂停 AI：完全不调用；
+ * - 每次状态变化（来了新动作、开始生成、生成完、作废）都调用 onState，界面靠它更新，不用定时刷新；
  * - 发件箱发出前再查一次（总开关、暂停、人工参与），我确认过的草稿除外；发出后应用草稿里勾选的建议。
  * - 看图：图片下载完识别一次（vision.ts）；新消息里有还没识别完的图片时，回复最多等 VISION_WAIT_MS，超时按「暂时看不到」继续。
  * 流程（flow）通过 AiHooks 调进来；flow 不依赖 ai。
  */
 import { getCreator, getCreatorByPhone, type Creator } from '../creators'
-import { creatorKey, type AiHooks, type FlowContext, type IncomingMessage, type ScheduledStep, type StageNotice } from '../flow'
-import type { AdapterRouter } from './adapters'
-import type { OutboxTask } from '../outbox'
+import { creatorKey, type AiHooks, type ScheduledStep, type StageNotice } from '../flow'
+import { stageIs } from '../stages'
 import { expireDrafts, onTaskSent, reclaimNotices, settleQueued, voidDrafts } from './drafts'
 import { executeJob, isEngaged, skipReason, type Current, type JobInput, type RunEnd } from './runner'
 import { getAiSettings, stageAllowed, tierFor } from './settings'
-import { pruneRuns, refUsed, runForRef } from './store'
-import { imagesAwaitingVision, listMessages, pruneMedia, type StoredMessage } from '../messages'
+import { refAfter, replyRef } from './triggers'
+import { getRun, pruneRuns, refUsed, releaseRefs, runForRef } from './store'
+import { imagesAwaitingVision, listMessages, pruneMedia } from '../messages'
 import { unansweredIncoming } from './bar'
-import { createVisionService, VISION_WAIT_MS, type VisionDeps } from './vision'
+import { createVisionService, VISION_WAIT_MS } from './vision'
 import { instruct, regenerate } from './instruct'
-import type { InstructInput, InstructResult } from './model'
+import type { InstructResult } from './model'
+import type { AiService, AiServiceOptions } from './service-types'
 
 /** 实时消息之外，补抓到的消息只有这么新才触发回复 */
 export const CATCHUP_REPLY_WINDOW_MS = 6 * 3_600_000
@@ -34,41 +36,7 @@ interface Job extends JobInput {
   cancel: string | null
 }
 
-export interface AiService {
-  hooks: AiHooks
-  /** messages 入库后、flow 处理完之后调用 */
-  onIncoming(msg: IncomingMessage, capturedBy: 'live' | 'catchup' | 'send'): void
-  /** 对方编辑了一条消息：当作一次新动作（旧草稿作废、按编辑后的内容重新生成） */
-  onEdited(msg: StoredMessage, capturedBy: 'live' | 'catchup' | 'send'): void
-  /** 到点的调用；返回本次跑完的结果（测试用） */
-  tick(): Promise<RunEnd[]>
-  /** 有没有在等的调用（测试 / 界面用） */
-  pending(creatorId: number): { dueAt: number; running: boolean } | null
-  /** 「重新生成」（草稿已过时或没有草稿时）：对方还没回复的消息里没处理过的，马上排一次调用 */
-  refresh(creatorId: number): number
-  /** 删除达人前清掉内存里的待调用 */
-  forget(creatorId: number): void
-  /** 发件箱发出任务后：应用草稿里勾选的建议 */
-  onSent(task: OutboxTask): void
-  /** 发件箱发送前：AI 的自动任务在总开关关了、暂停 AI、人工参与时不发（返回取消原因） */
-  checkBeforeSend(task: OutboxTask): string | null
-  /** 一张图片下载完成：识别一次（测试可以 await） */
-  onMediaReady(msg: StoredMessage): Promise<void>
-  /** 当前设置下有没有能看图的适配器 */
-  visionAvailable(): Promise<boolean>
-  /** 「让 AI 写」：我的临时指令 */
-  instruct(input: InstructInput): Promise<InstructResult>
-  /** 重新生成一条草稿 */
-  regenerate(runId: number): Promise<InstructResult>
-}
-
-export interface AiServiceOptions {
-  ctx: FlowContext
-  router: AdapterRouter
-  random?: () => number
-  /** 看图：适配器、缩图工具、图片目录。不传就不识别图片（全部按「暂时看不到」） */
-  vision?: Omit<VisionDeps, 'ctx'>
-}
+export type { AiService, AiServiceOptions }
 
 export function createAiService(o: AiServiceOptions): AiService {
   const { ctx } = o
@@ -88,6 +56,22 @@ export function createAiService(o: AiServiceOptions): AiService {
     return j
   }
 
+  /** 正在「让 AI 写」或「重新生成」的达人（不经过 jobs，也要显示「正在生成」） */
+  const writing = new Map<number, number>()
+  const state = (creatorId: number): void => o.onState?.(creatorId)
+  const whileWriting = async <T>(creatorId: number, run: () => Promise<T>): Promise<T> => {
+    writing.set(creatorId, (writing.get(creatorId) ?? 0) + 1)
+    state(creatorId)
+    try {
+      return await run()
+    } finally {
+      const n = (writing.get(creatorId) ?? 1) - 1
+      if (n > 0) writing.set(creatorId, n)
+      else writing.delete(creatorId)
+      state(creatorId)
+    }
+  }
+
   const enabled = (): boolean => getAiSettings(db).enabled
 
   /** 新消息里有图片还在下载或识别：入库后 VISION_WAIT_MS 内先不调用 */
@@ -99,7 +83,9 @@ export function createAiService(o: AiServiceOptions): AiService {
   /** 影子档：只记录 AI 会怎么写，流程照 M3 走 */
   const shadowRun = (c: Creator, input: Omit<JobInput, 'creatorId' | 'forceShadow'>): void => {
     const job: JobInput = { creatorId: c.id, forceShadow: true, ...input }
-    void executeJob({ ctx, router: o.router, nonce }, job, () => ({ ok: true })).catch((e: unknown) => console.warn('[ai] 影子调用出错：', e instanceof Error ? e.message : String(e)))
+    void executeJob({ ctx, router: o.router, nonce }, job, () => ({ ok: true }))
+      .catch((e: unknown) => console.warn('[ai] 影子调用出错：', e instanceof Error ? e.message : String(e)))
+      .finally(() => state(c.id))
   }
 
   const hooks: AiHooks = {
@@ -148,15 +134,20 @@ export function createAiService(o: AiServiceOptions): AiService {
       if (r.outcome === 'queued') return null
       return { state: 'closed', at: r.decidedAt ?? r.updatedAt }
     },
-    onManualSend(creatorId) {
-      // 我手动回复了：旧草稿作废（建议一起作废），在途的调用结果不用、也不重来
-      const voided = voidDrafts(ctx, creatorId, '我手动回复了，草稿作废')
+    onManualSend(creatorId, sent) {
+      // 我手动回复了：针对这之前的草稿作废（建议一起作废），在途的调用结果不用、也不重来。
+      // 判断人工参与要等 20 秒，这期间对方可能又来了消息：针对这些新消息的草稿、等待和在途的调用都留着
+      const voided = voidDrafts(ctx, creatorId, '我手动回复了，草稿作废', sent)
       const j = jobs.get(creatorId)
-      if (j?.running) {
+      const fresh = j ? j.replyRefs.filter((r) => refAfter(db, r, sent)) : []
+      if (j && fresh.length) {
+        if (!j.running) j.replyRefs = fresh
+      } else if (j?.running) {
         j.cancel = '我手动回复了'
         j.version++
       } else if (j) jobs.delete(creatorId)
       if (voided.length) ctx.onChange?.()
+      state(creatorId)
     }
   }
 
@@ -176,26 +167,35 @@ export function createAiService(o: AiServiceOptions): AiService {
     // 对方回复了：这一轮跟进不再需要
     j.followup = null
     j.version++
+    j.maxDraft = false
     j.dueAt = clock.now() + getAiSettings(db).mergeWaitSec * 1000
+    state(c.id)
+  }
+
+  /** AI 总开关关着：不生成，但上一轮的草稿已经过时，照样作废 */
+  const voidStale = (c: Creator, why: string): void => {
+    if (voidDrafts(ctx, c.id, why).length) ctx.onChange?.()
+    state(c.id)
   }
 
   return {
     hooks,
     onIncoming(msg, capturedBy) {
-      if (msg.direction !== 'in' || !enabled()) return
-      if (capturedBy === 'send') return
+      if (msg.direction !== 'in' || capturedBy === 'send') return
       if (capturedBy === 'catchup' && clock.now() - msg.at > CATCHUP_REPLY_WINDOW_MS) return
       const key = creatorKey(msg)
       const c = key === null ? null : getCreatorByPhone(db, key)
       if (!c) return
+      if (!enabled()) return voidStale(c, '对方发来新消息，草稿作废')
       queueReply(c, `msg:${msg.id}`, msg.at, '对方发来新消息，草稿作废并重新生成')
     },
     onEdited(m, capturedBy) {
-      if (m.direction !== 'in' || !enabled() || capturedBy === 'send') return
+      if (m.direction !== 'in' || capturedBy === 'send') return
       if (capturedBy === 'catchup' && clock.now() - (m.editedAt ?? m.sentAt) > CATCHUP_REPLY_WINDOW_MS) return
       const key = creatorKey(m)
       const c = key === null ? null : getCreatorByPhone(db, key)
       if (!c) return
+      if (!enabled()) return voidStale(c, '对方编辑了消息，草稿作废')
       queueReply(c, `edit:${m.waId}:${m.editedAt ?? clock.now()}`, m.editedAt ?? clock.now(), '对方编辑了消息，草稿作废并按编辑后的内容重新生成')
     },
     async tick() {
@@ -223,7 +223,8 @@ export function createAiService(o: AiServiceOptions): AiService {
           }
           j.running = true
           const version = j.version
-          const input: JobInput = { creatorId: j.creatorId, replyRefs: [...j.replyRefs], replyAt: j.replyAt, followup: j.followup, notices: [...j.notices] }
+          const input: JobInput = { creatorId: j.creatorId, replyRefs: [...j.replyRefs], replyAt: j.replyAt, followup: j.followup, notices: [...j.notices], maxDraft: j.maxDraft }
+          state(j.creatorId)
           const current = (): Current => {
             if (j.cancel) return { ok: false, retry: false, reason: j.cancel }
             if (getCreator(db, j.creatorId) === null) return { ok: false, retry: false, reason: '达人已删除' }
@@ -248,30 +249,38 @@ export function createAiService(o: AiServiceOptions): AiService {
             return { kind: 'done', run: null } as RunEnd
           } finally {
             j.running = false
+            state(j.creatorId)
           }
         })
       )
     },
     pending(creatorId) {
+      if (writing.has(creatorId)) return { dueAt: clock.now(), running: true }
       const j = jobs.get(creatorId)
-      return j ? { dueAt: j.dueAt, running: j.running } : null
+      return j && !j.cancel ? { dueAt: j.dueAt, running: j.running } : null
     },
     refresh(creatorId) {
       if (!enabled()) throw new Error('AI 总开关关着')
       const c = getCreator(db, creatorId)
       if (!c) throw new Error('达人不存在')
-      const fresh = unansweredIncoming(listMessages(db, c.phone, 50))
-      let n = 0
-      for (const m of fresh) {
-        const ref = m.editedAt ? `edit:${m.waId}:${m.editedAt}` : `msg:${m.waId}`
-        if (refUsed(db, ref)) continue
-        queueReply(c, ref, m.editedAt ?? m.sentAt, '我点了重新生成，草稿作废')
-        n++
-      }
-      if (n === 0) throw new Error('最新的消息已经处理过了；要换个说法可以用「让 AI 写」')
-      jobFor(c.id).dueAt = clock.now()
+      const skip = skipReason(getAiSettings(db), c, 'reply', clock.now())
+      if (skip) throw new Error(`现在不能生成：${skip}`)
+      if (jobs.get(c.id)?.running && !jobs.get(c.id)?.cancel) throw new Error('正在生成，请稍等')
+      const messages = listMessages(db, c.phone, 50)
+      if (messages.length === 0) throw new Error('还没有聊天记录，可以用「让 AI 写」')
+      const fresh = unansweredIncoming(messages)
+      const now = clock.now()
+      const refs = fresh.length ? fresh.map(replyRef) : [`gen:${now}`]
+      // 处理过的消息：放回触发编号，重新处理一次
+      releaseRefs(db, refs)
+      const waiting = jobs.get(c.id)
+      if (waiting && !waiting.cancel) waiting.replyRefs = []
+      for (const [i, ref] of refs.entries()) queueReply(c, ref, fresh[i] ? (fresh[i].editedAt ?? fresh[i].sentAt) : now, '我点了重新生成，草稿作废')
+      const j = jobFor(c.id)
+      j.maxDraft = true
+      j.dueAt = now
       ctx.onChange?.()
-      return n
+      state(c.id)
     },
     forget(creatorId) {
       jobs.delete(creatorId)
@@ -284,6 +293,7 @@ export function createAiService(o: AiServiceOptions): AiService {
       if (!getAiSettings(db).enabled) return 'AI 总开关已关闭，在途的 AI 任务取消'
       const c = task.creatorId === null ? null : getCreator(db, task.creatorId)
       if (c?.aiPaused) return 'AI 已暂停，在途的 AI 任务取消'
+      if (c && stageIs(c.stage, 'aiDraftOnly')) return `「${c.stage}」只写草稿，在途的 AI 任务取消`
       if (c && isEngaged(c, clock.now())) return '人工参与中：AI 不自动发，在途的 AI 任务取消'
       return null
     },
@@ -294,10 +304,12 @@ export function createAiService(o: AiServiceOptions): AiService {
       return vision ? vision.available() : false
     },
     instruct(input) {
-      return instruct({ ctx, router: o.router, nonce }, input)
+      return whileWriting(input.creatorId, () => instruct({ ctx, router: o.router, nonce }, input))
     },
     regenerate(runId) {
-      return regenerate({ ctx, router: o.router, nonce }, runId)
+      const run = getRun(db, runId)
+      const again = (): Promise<InstructResult> => regenerate({ ctx, router: o.router, nonce }, runId)
+      return run ? whileWriting(run.creatorId, again) : again()
     }
   }
 }

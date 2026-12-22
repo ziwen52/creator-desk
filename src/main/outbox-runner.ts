@@ -9,7 +9,6 @@ import { emergencyStop, isStopped, resume } from '../core/safety'
 import type { OutboxStatusView } from '../core/outbox'
 import { contract } from '../contract'
 import type { Push } from './ipc/handle'
-import { presentInWhatsApp } from './whatsapp/manual'
 import type { RealConnection } from './whatsapp/real-connection'
 
 const TICK_MS = 5_000
@@ -17,6 +16,8 @@ const TICK_MS = 5_000
 export interface OutboxRunner {
   outbox: Outbox
   lastTick(): OutboxStatusView['lastTick']
+  /** 马上检查一次（我点了确认发送），不等下一个 5 秒 */
+  kick(): void
   stop(reason: string): void
   resume(): void
   isStopped(): boolean
@@ -62,16 +63,12 @@ export function startOutboxRunner(opts: {
     onChange: changed,
     onSent: opts.onSent,
     preSendCheck: opts.preSendCheck,
-    presentManual: async (task) => {
-      await presentInWhatsApp(task, () => push(contract.onNavigate, 'whatsapp'))
+    onNeedConfirm: (task) =>
       notify({
         level: 'info',
-        title: '请确认发送',
-        body: task.images.length
-          ? `已打开对话并填好文字（也已复制到剪贴板），这条还有 ${task.images.length} 张图片需要手动添加。按发送后自动记为已发。`
-          : '已打开对话并填好内容（也已复制到剪贴板），按发送后自动记为已发。'
+        title: '有一条消息等你确认发送',
+        body: `${task.images.length ? `文字和 ${task.images.length} 张图片` : '内容'}已经准备好，在 WhatsApp 页的助手栏或「发件箱」点「确认发送」，由软件发出。`
       })
-    }
   })
   outbox.start()
 
@@ -81,16 +78,18 @@ export function startOutboxRunner(opts: {
     last = { outcome: r.outcome, reason: r.reason ?? null, at: clock.now() }
     if (changedOutcome) push(contract.outbox.onChanged, undefined)
   }
-  const timer = setInterval(() => {
+  const tick = (): void => {
     outbox
       .tick()
       .then(record)
       .catch((error: unknown) => console.warn('[outbox] tick 出错：', error instanceof Error ? error.message : String(error)))
-  }, TICK_MS)
+  }
+  const timer = setInterval(tick, TICK_MS)
 
   return {
     outbox,
     lastTick: () => last,
+    kick: tick,
     stop(reason) {
       emergencyStop(db, clock, reason)
       opts.onStopChange()

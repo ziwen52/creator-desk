@@ -84,7 +84,7 @@ export function unignorePhone(ctx: FlowContext, phone: string): boolean {
  * - 我手动发（选素材、发产品图、草稿带的产品图）：可以反复发，编号带时刻，不会因为素材相同撞编号；
  * - source = 'AI'（自动任务）：同一条素材不重复发给同一位达人（编号不是「我明确点了发送」，人工参与、历史数据照常拦住）。
  */
-export function sendProductImages(ctx: FlowContext, id: number, templateId: number, source: '手动' | 'AI' = '手动'): { queued: boolean } {
+export function sendProductImages(ctx: FlowContext, id: number, templateId: number, source: '手动' | '草稿' | 'AI' = '手动'): { queued: boolean } {
   const c = mustGetCreator(ctx, id)
   if (c.blacklisted) throw new FlowError('达人在黑名单里，不能发送')
   // 我手动发不限阶段；AI 自动建议发产品图仍然只在产品讲解之前
@@ -102,7 +102,8 @@ export function sendProductImages(ctx: FlowContext, id: number, templateId: numb
     images: t.images,
     templateId: t.id,
     source: source === 'AI' ? 'AI' : '产品图片',
-    mode: getOutboxSettings(ctx.db).defaultMode
+    // 「人工确认」只管我直接点的发送：草稿里的图片我已经确认过；AI 自动档按档位直接发（和它的文字一致）
+    mode: source === '手动' ? getOutboxSettings(ctx.db).defaultMode : 'auto'
   })
   changed(ctx)
   return { queued: task !== null }

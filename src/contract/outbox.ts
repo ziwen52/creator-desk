@@ -10,10 +10,8 @@ export const outboxContract = {
     status: call(z.tuple([]), returns<OutboxStatusView>()),
     cancel: call(z.tuple([positiveId]), returns<boolean>()),
     retry: call(z.tuple([positiveId]), returns<boolean>()),
-    /** 人工确认：我已经在 WhatsApp 里发出了 */
-    manualDone: call(z.tuple([]), returns<boolean>()),
-    /** 人工确认：这条不发了 */
-    manualAbandon: call(z.tuple([]), returns<boolean>()),
+    /** 人工确认：我看过内容和图片，点了「确认发送」，由软件发出（不发了用 cancel） */
+    confirm: call(z.tuple([positiveId]), returns<boolean>()),
     onChanged: event<void>()
   }
 }

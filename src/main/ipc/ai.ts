@@ -153,7 +153,10 @@ export function registerAiIpc(deps: AiIpcDeps): void {
   handle(contract.ai.applyDraft, (id, selected) => applyDraftOnly(ctx, id, selected))
   handle(contract.ai.discardDraft, (id) => discardDraft(ctx, id))
   handle(contract.ai.barState, (id) => barState(ctx, id, ai.service.pending(id)))
-  handle(contract.ai.refresh, (id) => ai.service.refresh(id))
+  handle(contract.ai.refresh, (id) => {
+    ai.service.refresh(id)
+    return true
+  })
   handle(contract.ai.decideShadow, (id, sid, apply) => decideShadowSuggestion(ctx, id, sid, apply))
   handle(contract.ai.instruct, (input) => ai.service.instruct(input))
   handle(contract.ai.regenerate, (id) => ai.service.regenerate(id))

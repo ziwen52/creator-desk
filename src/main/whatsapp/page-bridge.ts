@@ -137,14 +137,30 @@ export function installPageBridge(w: BridgeHost, tag: string, req: BridgeRequire
     }
   }
 
-  /** 发送后的结果：WhatsApp 的发送结果、再读一次消息的 ack 和图片上传阶段 */
-  async function sendOutcome(r: { id?: unknown; ack?: unknown; sendMsgResult?: unknown } | null): Promise<Record<string, unknown>> {
+  const sleep = (ms: number): Promise<void> =>
+    new Promise((resolve) => {
+      const t = w.setInterval(() => {
+        w.clearInterval(t)
+        resolve()
+      }, ms)
+    })
+
+  /**
+   * 发送后的结果：WhatsApp 的发送结果、再读消息的 ack 和图片上传阶段。
+   * sendFileMessage 返回时图片可能还在上传（ack 0），所以最多再等 waitMs，直到 ack ≥ 1（已发出）或者明确失败。
+   * trace：ack 和上传阶段的变化过程（写日志排查用，不含号码和内容）
+   */
+  async function sendOutcome(r: { id?: unknown; ack?: unknown; sendMsgResult?: unknown } | null, waitMs: number): Promise<Record<string, unknown>> {
     const id = idString(r?.id)
     const res = r?.sendMsgResult as { messageSendResult?: unknown } | string | null | undefined
     const result = typeof res === 'string' ? res : res?.messageSendResult !== undefined ? String(res.messageSendResult) : null
     let ack = Number(r?.ack ?? 0)
     let mediaStage: string | null = null
-    if (id) {
+    const trace: string[] = [`返回 ack=${String(r?.ack ?? '无')} result=${result ?? '无'}`]
+    const failed = (): boolean => ack < 0 || /ERROR|FAIL/i.test(result ?? '') || /ERROR|FAIL/i.test(mediaStage ?? '')
+    const startedAt = Date.now()
+    while (id) {
+      const before = `${ack}/${mediaStage}`
       try {
         const m = await call<RawMsg | null>('WPP.chat.getMessageById', id)
         if (m && typeof m.ack === 'number') ack = m.ack
@@ -152,8 +168,12 @@ export function installPageBridge(w: BridgeHost, tag: string, req: BridgeRequire
       } catch {
         // 读不到：按返回值判断
       }
+      const waited = Date.now() - startedAt
+      if (`${ack}/${mediaStage}` !== before && trace.length < 20) trace.push(`${Math.round(waited / 100) / 10}s ack=${ack} 上传=${mediaStage ?? '无'}`)
+      if (ack >= 1 || failed() || waited >= waitMs) break
+      await sleep(1000)
     }
-    return { id, ack, result, mediaStage }
+    return { id, ack, result, mediaStage, trace }
   }
 
   function streamData(): { mode: string | null; info: string | null } {
@@ -267,7 +287,7 @@ export function installPageBridge(w: BridgeHost, tag: string, req: BridgeRequire
         markIsRead: false,
         waitForAck: true
       })
-      return sendOutcome(r)
+      return sendOutcome(r, 15_000)
     },
     async sendImage(p) {
       const t = await target(String(p['phone']))
@@ -286,9 +306,9 @@ export function installPageBridge(w: BridgeHost, tag: string, req: BridgeRequire
         markIsRead: false,
         waitForAck: true
       })
-      return sendOutcome(r)
+      return sendOutcome(r, 60_000)
     },
-    /** 人工确认发送：在 WhatsApp 里打开这个对话（不发送）。WPP.chat.openChatBottom 不在必需列表里，缺少时报错。 */
+    /** 在 WhatsApp 里打开这个对话（不发送）。WPP.chat.openChatBottom 不在必需列表里，缺少时报错。 */
     async openChat(p) {
       // 号码待解析的达人：phone 就是 LID 对话标识，直接打开
       const raw = String(p['phone'])

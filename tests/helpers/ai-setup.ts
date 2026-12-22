@@ -2,7 +2,7 @@
  * AI 测试的装配：在流程测试装配上接 AI 服务，模型一律用 FakeAdapter（不调用真实模型）。
  * 输出、聊天内容都是虚构的测试文字。
  */
-import { createAiService, createFakeAdapter, createRouter, listRuns, openDrafts, saveAiSettings, type AiOutput, type AiService, type AiSettings, type ImageTools } from '../../src/core/ai'
+import { barState, createAiService, createFakeAdapter, createRouter, listRuns, openDrafts, saveAiSettings, type AiOutput, type AiService, type AiSettings, type ImageTools } from '../../src/core/ai'
 import { listOpenAlerts } from '../../src/core/flow'
 import { listTasks } from '../../src/core/outbox'
 import { MIN, setupFlow } from './flow-setup'
@@ -60,7 +60,10 @@ export function setupAi(options: { settings?: Partial<AiSettings>; templates?: b
     }
   }
   const adapters = () => ({ primary, backup: options.backup ? backup : null })
-  service = createAiService({ ctx: s.flowCtx, router, random: () => 0.5, vision: v ? { adapters, image, mediaDir: v.mediaDir } : undefined })
+  /** AI 服务推给界面的状态变化（助手栏那一行原因） */
+  const states: { creatorId: number; reason: string | null }[] = []
+  const onState = (creatorId: number): void => void states.push({ creatorId, reason: barState(s.flowCtx, creatorId, service!.pending(creatorId)).reason })
+  service = createAiService({ ctx: s.flowCtx, onState, router, random: () => 0.5, vision: v ? { adapters, image, mediaDir: v.mediaDir } : undefined })
   const ai = service
   s.flowCtx.ai = ai.hooks
   saveAiSettings(s.db, s.clock, { enabled: true, ...(options.settings ?? {}) })
@@ -102,5 +105,5 @@ export function setupAi(options: { settings?: Partial<AiSettings>; templates?: b
     }
   }
 
-  return { ...s, sendDue, ai, primary, backup, router, switches, advanceAi, runs, called, drafts, aiTasks, alerts, save, settle, resized }
+  return { ...s, sendDue, ai, primary, backup, router, switches, states, advanceAi, runs, called, drafts, aiTasks, alerts, save, settle, resized }
 }

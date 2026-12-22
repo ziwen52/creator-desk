@@ -243,6 +243,12 @@ export function openDrafts(db: Db, creatorId?: number): AiRun[] {
   return (rows as RunRow[]).map(toRun)
 }
 
+/** 还在显示的影子内容（「AI 会怎么写」） */
+export function openShadows(db: Db, creatorId: number): AiRun[] {
+  const rows = db.prepare(`SELECT * FROM ai_runs WHERE creator_id = ? AND tier = 'shadow' AND trigger != 'vision' AND outcome IN ('logged', 'failed')`).all(creatorId) as RunRow[]
+  return rows.map(toRun)
+}
+
 /** 这位达人还有「等消息发出后应用」的建议的调用 */
 export function runsWithQueued(db: Db, creatorId?: number): AiRun[] {
   const q = `SELECT * FROM ai_runs WHERE ${creatorId === undefined ? '' : 'creator_id = ? AND '}suggestions LIKE '%"status":"queued"%' ORDER BY id`

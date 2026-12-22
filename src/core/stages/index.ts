@@ -35,7 +35,7 @@ export type Stage = (typeof STAGE)[StageKey]
 export interface StageProps {
   /** 合作准备中：一个阶段 + 一张清单 */
   checklist?: boolean
-  /** 人工阶段：程序不生成任何给达人的自动任务，只在停留太久时提醒我；任何设置都不能让 AI 处理 */
+  /** 人工阶段：程序不生成任何给达人的自动任务，只在停留太久时提醒我 */
   manual?: boolean
   /** 结束状态（暂不感兴趣不算：到了再联系日期还会再联系） */
   end?: boolean
@@ -47,6 +47,8 @@ export interface StageProps {
   canSendImages?: boolean
   /** AI 设置里可以勾选（默认全部勾选） */
   aiChoice?: boolean
+  /** AI 只在对方来消息时写草稿：永远不自动发、不带建议、不推进阶段，也不做跟进和阶段通知（0.7.2） */
+  aiDraftOnly?: boolean
   /** AI 只做跟进（不回复、不发阶段通知） */
   aiFollowupOnly?: boolean
   /** 推进中：AI 可以建议转为暂不感兴趣 / 明确拒绝 */
@@ -59,13 +61,13 @@ const CONFIG: Record<Stage, StageProps> = {
   [STAGE.connected]: { canSendImages: true, aiChoice: true, aiFollowupOnly: true, aiActive: true },
   [STAGE.talking]: { canSendImages: true, aiChoice: true, aiActive: true },
   [STAGE.prep]: { checklist: true, canSendImages: true, aiChoice: true, aiActive: true },
-  [STAGE.explain]: { manual: true },
-  [STAGE.toOrder]: { manual: true },
+  [STAGE.explain]: { manual: true, aiChoice: true, aiDraftOnly: true },
+  [STAGE.toOrder]: { manual: true, aiChoice: true, aiDraftOnly: true },
   [STAGE.shipped]: { aiChoice: true, aiActive: true },
   [STAGE.received]: { aiChoice: true, aiActive: true },
   [STAGE.videoPosted]: { aiChoice: true, aiActive: true },
   [STAGE.feedback]: { aiChoice: true, aiActive: true },
-  [STAGE.done]: { end: true },
+  [STAGE.done]: { end: true, aiChoice: true, aiDraftOnly: true },
   [STAGE.notNow]: { refusal: true, aiChoice: true },
   [STAGE.refused]: { end: true, neverSend: true, refusal: true },
   [STAGE.unqualified]: { end: true, neverSend: true }
@@ -95,10 +97,10 @@ export const GATE_ADVANCE: Readonly<Partial<Record<Stage, Stage>>> = {
 
 /**
  * AI 可以建议的阶段变化（除此之外，推进中的阶段都可以建议转为暂不感兴趣 / 明确拒绝，见 `AI_EXIT_STAGES`）。
+ * 沟通中 → 合作准备中不在这里：只有清单项真的被应用时才进入（0.7.2，见 flow/ai-actions.ts）。
  * `coop`：只对这种合作类型成立（tk = TK 视频，private = 私下反馈）。
  */
 export const AI_TRANSITIONS: Readonly<Partial<Record<Stage, readonly { to: Stage; coop?: 'tk' | 'private'; hint: string }[]>>> = {
-  [STAGE.talking]: [{ to: STAGE.prep, hint: '对方同意按流程提供资料、开始合作' }],
   [STAGE.notNow]: [{ to: STAGE.talking, hint: '对方回心转意' }],
   [STAGE.shipped]: [{ to: STAGE.received, hint: '对方用任何说法表示收到了货' }],
   [STAGE.received]: [

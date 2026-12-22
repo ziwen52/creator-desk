@@ -102,7 +102,7 @@ describe('让 AI 写', () => {
     const s = setup()
     const c = s.creator('15558008', { stage: STAGE.prep })
     const before = { stage: s.get(c.id).stage, list: checklistOf(s.get(c.id)).map((x) => x.status) }
-    s.primary.push({ text: out({ reply: 'Got it, thanks! (test)', intent_note: null, suggested_stage: '清单:验证视频' }) })
+    s.primary.push({ text: out({ reply: 'Got it, thanks! (test)', intent_note: null, suggested_stage: '清单:报名填表' }) })
     const r = await s.instruct(c.id, { instruction: '把他标为通过（测试）', sendNow: true })
     expect(r.kind).toBe('draft')
     expect((r as { reasons: string[] }).reasons.join()).toContain('勾选')

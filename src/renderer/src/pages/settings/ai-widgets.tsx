@@ -59,13 +59,13 @@ export function StagesWidget(): React.JSX.Element {
   return (
     <fieldset className="setting-block">
       <legend>AI 可处理的阶段</legend>
-      <p className="setting-desc">产品讲解、待下单永远不交给 AI；明确拒绝 / 不符合要求只通知你。</p>
+      <p className="setting-desc">标「只写草稿」的阶段勾了也只写草稿：不自动发、不改资料、不推进阶段。明确拒绝 / 不符合要求不调用 AI。</p>
       <div className="chips">
         {view.stageChoices.map((s) => (
           <label key={s} className="chip">
             <input type="checkbox" checked={allowed.includes(s)} onChange={(e) => set('allowedStages', e.target.checked ? [...allowed, s] : allowed.filter((x) => x !== s))} />
             {s}
-            {stageIs(s, 'aiFollowupOnly') ? '（只跟进）' : ''}
+            {stageIs(s, 'aiFollowupOnly') ? '（只跟进）' : stageIs(s, 'aiDraftOnly') ? '（只写草稿）' : ''}
           </label>
         ))}
       </div>

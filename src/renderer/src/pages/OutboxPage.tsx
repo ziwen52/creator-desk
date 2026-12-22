@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { OutboxStatusView, OutboxTaskView, TaskStatusName } from '../../../preload/api'
 import { errorText, fmtTime } from '../ui'
+import { ConfirmSendCard } from '../confirm-send'
 import { SafetyPanel } from './outbox/SafetyPanel'
 
 const STATUS_LABELS: Record<TaskStatusName, string> = { pending: '待发', sending: '发送中', sent: '已发', failed: '失败', cancelled: '已取消' }
@@ -16,8 +17,6 @@ const OUTCOME_LABELS: Record<string, string> = {
   stopped: '已急停',
   not_connected: 'WhatsApp 未连接，暂停发送',
   recovered: '已核对发送中的任务',
-  awaiting_manual: '等我在 WhatsApp 里按发送',
-  presented: '已打开对话，等我按发送',
   sent: '刚发出一条',
   cancelled: '刚取消一条',
   failed: '刚有一条失败',
@@ -72,18 +71,18 @@ export function OutboxPage(): React.JSX.Element {
     p.then((done) => setMessage(done ? ok : '没有可操作的任务')).catch((e: unknown) => setMessage(errorText(e))).finally(reload)
   }
 
-  const awaiting = tasks.find((t) => t.id === status?.awaitingManual) ?? null
+  const awaiting = status?.awaitingConfirm ?? []
+  const waiting = new Set(awaiting.map((t) => t.id))
   const last = status?.lastTick
 
   return (
     <div className="page-fill">
       <SafetyPanel />
-      {status?.awaitingManual !== null && status?.awaitingManual !== undefined && (
-        <div className="banner" role="alert">
-          人工确认：已在 WhatsApp 里打开{awaiting ? ` +${awaiting.phone} 的` : ''}对话并填好内容，按发送后会自动记为已发。
-          <button type="button" className="button secondary" onClick={() => act(window.api.outbox.manualDone(), '已记为已发')}>我已发送</button>
-          <button type="button" className="button secondary" onClick={() => act(window.api.outbox.manualAbandon(), '已取消这条')}>不发了</button>
-        </div>
+      {awaiting.length > 0 && (
+        <section className="confirm-list" aria-label="等你确认发送">
+          <b>等你确认发送（{awaiting.length}）</b>
+          {awaiting.map((t) => <ConfirmSendCard key={t.id} t={t} showPhone onDone={reload} />)}
+        </section>
       )}
       <div className="toolbar wrap">
         {FILTERS.map((f, i) => (
@@ -116,7 +115,7 @@ export function OutboxPage(): React.JSX.Element {
                 <td>{t.source}</td>
                 <td>{t.mode === 'manual' ? '人工确认' : '全自动'}</td>
                 <td>{fmtTime(t.scheduledAt)}{t.nextTryAt ? ` → ${fmtTime(t.nextTryAt)}` : ''}</td>
-                <td><span className={`tag status-${t.status}`}>{t.status === 'failed' && partial(t) ? '部分失败' : STATUS_LABELS[t.status]}</span></td>
+                <td><span className={`tag status-${t.status}`}>{t.status === 'failed' && partial(t) ? '部分失败' : waiting.has(t.id) ? '等你确认' : STATUS_LABELS[t.status]}</span></td>
                 <td>{t.attempts}</td>
                 <td className="note-cell" title={t.body}>{t.body}{t.images.length ? ` [图片 ${t.images.length}]` : ''}<PartsLine t={t} /></td>
                 <td className="note-cell" title={t.reason ?? undefined}>{t.reason}</td>

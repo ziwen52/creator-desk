@@ -104,7 +104,7 @@ describe('合作清单：顺序不限，只由我通过', () => {
     expect(profileFilled(s.ctx, c.id, '手动')).toBeNull()
     expect(s.get(c.id).profileStatus).toBe('通过')
     const d = s.creator('15550524', { stage: STAGE.talking })
-    fillAiFields(s.ctx, d.id, { amazonUrl: 'https://www.amazon.com/shop/demo2' })
+    fillAiFields(s.ctx, d.id, { amazonUrl: 'https://www.amazon.com/shop/demo2' }, { link: true, video: false })
     expect(s.get(d.id).profileStatus).toBe('待审核')
   })
 

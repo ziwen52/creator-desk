@@ -11,9 +11,9 @@ const TIER_NAMES: Record<Tier, string> = { shadow: '影子', draft: '草稿', au
 
 export const VISION_ADAPTER_LABELS: Record<VisionAdapterChoice, string> = { auto: '自动（主用支持就用主用，否则用备用）', primary: '主用', backup: '备用' }
 
-/** 产品讲解、待下单由我人工处理，任何设置都不能让 AI 处理 */
-export const NEVER_AI_STAGES: readonly string[] = stagesWhere('manual')
-/** 可以勾选的阶段（默认全部勾选）；明确拒绝、不符合要求、已完成、未联系不再产生自动消息，不在其中 */
+/** 明确拒绝、不符合要求：任何设置都不能让 AI 处理 */
+export const NEVER_AI_STAGES: readonly string[] = stagesWhere('neverSend')
+/** 可以勾选的阶段（默认全部勾选）；产品讲解、待下单、已完成勾了也只写草稿；明确拒绝、不符合要求、未联系不在其中 */
 export const AI_STAGE_CHOICES: readonly string[] = stagesWhere('aiChoice')
 
 /** 内容底线的默认文字（设置里可以查看、关闭或删除） */
@@ -93,7 +93,7 @@ function readAiSettings(raw: unknown): AiSettings {
 export function aiSettingsProblems(s: AiSettings): string[] {
   const p: string[] = []
   const bad = s.allowedStages.filter((x) => NEVER_AI_STAGES.includes(x))
-  if (bad.length > 0) p.push(`「${bad.join('、')}」由我人工处理，不能交给 AI`)
+  if (bad.length > 0) p.push(`「${bad.join('、')}」不再发消息，不能交给 AI`)
   const unknown = s.allowedStages.filter((x) => !AI_STAGE_CHOICES.includes(x) && !NEVER_AI_STAGES.includes(x))
   if (unknown.length > 0) p.push(`这些阶段不能勾选：${unknown.join('、')}`)
   for (const slot of ['primary', 'backup'] as const) {
@@ -140,7 +140,7 @@ export const AI_SETTINGS = defineSettings<AiSettings>({
       format: (v) => VISION_ADAPTER_LABELS[v as VisionAdapterChoice] ?? String(v)
     },
     visionDailyLimit: { label: '每天最多看图', section: 'vision', unit: '次', min: 1, max: 10_000, description: '超过后当天的图片只记「暂时看不到内容」' },
-    allowedStages: { label: 'AI 可处理的阶段', advanced: true, input: 'custom', widget: 'stages', description: '产品讲解、待下单永远不交给 AI；明确拒绝 / 不符合要求只通知你' },
+    allowedStages: { label: 'AI 可处理的阶段', advanced: true, input: 'custom', widget: 'stages', description: '产品讲解、待下单、已完成勾了也只写草稿：不自动发、不改资料、不推进阶段；明确拒绝 / 不符合要求不调用 AI' },
     tierOverrides: { label: '按触发类型和阶段的档位', advanced: true, input: 'custom', widget: 'tierOverrides', description: '优先级：触发 + 阶段 > 触发 > 阶段 > 全局' },
     confidenceThreshold: { label: '置信度阈值', advanced: true, input: 'percent', min: 0, max: 100, step: 5, description: 'AI 的把握低于这个值时，自动档也变成草稿等你看', format: (v) => (typeof v === 'number' ? `${Math.round(v * 100)}%` : String(v)) },
     mergeWaitSec: { label: '合并等待时间', unit: '秒', min: 0, max: 120, advanced: true, description: '对方最后一条消息后等多久再调用（连发几条只调用一次）' },
@@ -173,11 +173,12 @@ export function tierFor(s: AiSettings, trigger: AiTrigger, stage: string): Tier 
 /** 合并调用时取更保守的档位（影子 < 草稿 < 自动，取小的） */
 export const stricterTier = (a: Tier, b: Tier): Tier => (TIERS.indexOf(a) <= TIERS.indexOf(b) ? a : b)
 
-/** 这个阶段 AI 能不能处理（已建联只做跟进） */
+/** 这个阶段 AI 能不能处理（已建联只做跟进；产品讲解、待下单、已完成只在对方来消息时写草稿） */
 export function stageAllowed(s: AiSettings, stage: string, trigger: AiTrigger): boolean {
   if (NEVER_AI_STAGES.includes(stage)) return false
   if (!s.allowedStages.includes(stage)) return false
   if (stageIs(stage, 'aiFollowupOnly')) return trigger === 'followup'
+  if (stageIs(stage, 'aiDraftOnly')) return trigger === 'reply'
   return true
 }
 

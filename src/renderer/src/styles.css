@@ -188,7 +188,7 @@ ul.compact { margin: 0; padding-left: 20px; font-size: 13px; max-height: 240px; 
 .content-flush .banner { margin: 8px 12px; }
 .wa-page { flex: 1; min-height: 0; display: flex; }
 /* 助手栏配色跟随 WhatsApp：浅色接近 WhatsApp 浅色面板，深色用深灰底、浅色字（不是纯黑白）；红色只用于「需要你处理」 */
-.wa-page { --as-bg: #ffffff; --as-bg2: #f7f8fa; --as-fg: #111b21; --as-fg2: #3b4a54; --as-muted: #667781; --as-line: #e9edef; --as-line-strong: #d1d7db; --as-chip: #e9edef; --as-input: #ffffff; --as-hover: #f0f2f5; --as-link: #027eb5; --as-accent: #00a884; --as-accent-fg: #008069; --as-red: #d93025; }
+.wa-page, .confirm-list { --as-bg: #ffffff; --as-bg2: #f7f8fa; --as-fg: #111b21; --as-fg2: #3b4a54; --as-muted: #667781; --as-line: #e9edef; --as-line-strong: #d1d7db; --as-chip: #e9edef; --as-input: #ffffff; --as-hover: #f0f2f5; --as-link: #027eb5; --as-accent: #00a884; --as-accent-fg: #008069; --as-red: #d93025; }
 .wa-page[data-theme='dark'] { --as-bg: #1f2c34; --as-bg2: #19242b; --as-fg: #e9edef; --as-fg2: #c5ced3; --as-muted: #8696a0; --as-line: #2c3b44; --as-line-strong: #3b4c56; --as-chip: #2c3b44; --as-input: #2a3942; --as-hover: #2c3b44; --as-link: #53bdeb; --as-accent: #00a884; --as-accent-fg: #21c063; --as-red: #f15c6d; }
 .wa-page .muted { color: var(--as-muted); }
 .wa-page .assistant .error { color: var(--as-red); }
@@ -346,3 +346,7 @@ tr.changed td { background: #fff8e5; }
 .settings-section p { font-size: 13px; margin: 4px 0; }
 .settings-section .info { font-size: 13px; }
 .settings-body > .changes summary { font-size: 13px; cursor: pointer; color: #50575e; }
+.confirm-list { display: flex; flex-direction: column; gap: 8px; max-height: 40vh; overflow: auto; }
+.confirm-send .as-readonly { max-height: 160px; overflow: auto; }
+.confirm-send .thumb img { width: 64px; height: 64px; object-fit: cover; border-radius: 4px; }
+.ask-text { display: flex; flex-direction: column; gap: 12px; }

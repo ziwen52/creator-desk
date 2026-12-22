@@ -1,6 +1,8 @@
 /**
  * AI 判断之后、由软件执行的操作（M4）。关口在这里再拦一次，不靠 AI 自觉：
- * - 阶段建议只执行白名单里的几种（沟通中 → 合作准备中；暂不感兴趣 → 沟通中；推进中的任意阶段（产品讲解、待下单除外）
+ * - 0.7.2 硬性保护：「清单:亚马逊主页」要这次触发的对方新消息里确实有链接，「清单:验证视频」要确实有视频消息，否则只记录；
+ *   只看消息类型，不判断内容。沟通中 → 合作准备中只在清单项真的被应用时发生，AI 不能直接建议；
+ * - 阶段建议只执行白名单里的几种（暂不感兴趣 → 沟通中；推进中的任意阶段（产品讲解、待下单除外）
  *   → 暂不感兴趣 / 明确拒绝；合作准备中的清单项「到了」；已寄样 → 已收货；已收货 → 视频已发布 / 已收到反馈），其余一律只记录；
  * - 暂不感兴趣：带上 AI 给的再联系日期（没给默认 N 天后），取消待发任务；明确拒绝：取消全部待发任务、通知我，不进黑名单；
  * - 清单项的通过 / 打回 / 跳过、进入产品讲解、产品讲解 / 待下单阶段、标记骗子、合作政策都不在这里，AI 永远碰不到；
@@ -10,6 +12,7 @@
 import type { Creator } from '../creators'
 import { AI_EXIT_STAGES, AI_TRANSITIONS, STAGE, stageIs, type Stage } from '../stages'
 import { alert, changed, mustGetCreator, who, type FlowContext } from './context'
+import { firstLink, VIDEO_TYPES } from './media-kind'
 import { ITEM_LABELS, itemState, markArrived, profileFilled, type ReceivedItem } from './checklist'
 import { getFlowSettings } from './settings'
 import { addLocalDays } from '../clock'
@@ -19,7 +22,6 @@ import { changeStage, patchWithLog } from './transitions'
 
 /** AI 可以建议的阶段变化（发给 AI 的说明和程序执行共用） */
 export const AI_SUGGESTIONS = [
-  STAGE.prep,
   STAGE.talking,
   STAGE.notNow,
   STAGE.refused,
@@ -42,6 +44,26 @@ export function aiTransitionsFor(stage: string, coopType: string | null): readon
 
 const ITEM_OF: Record<string, ReceivedItem> = { '清单:亚马逊主页': 'profile', '清单:验证视频': 'video', '清单:报名填表': 'form' }
 
+/** 这次触发的对方新消息里有什么（只看类型）：没有触发消息（跟进、阶段通知、我的指令）时两项都是 false */
+export interface AiEvidence {
+  link: boolean
+  video: boolean
+}
+export const NO_EVIDENCE: AiEvidence = { link: false, video: false }
+
+/** 对方的这几条消息里有没有链接、有没有视频消息 */
+export function evidenceFrom(list: readonly { direction: 'in' | 'out'; type: string; text: string }[]): AiEvidence {
+  const incoming = list.filter((m) => m.direction === 'in')
+  return { link: incoming.some((m) => firstLink(m.text) !== null), video: incoming.some((m) => VIDEO_TYPES.includes(m.type)) }
+}
+
+/** 清单建议缺少对应类型的消息时的原因；不需要或已经有时返回 null */
+function evidenceProblem(item: ReceivedItem, e: AiEvidence): string | null {
+  if (item === 'profile' && !e.link) return '这次对方的新消息里没有链接'
+  if (item === 'video' && !e.video) return '这次对方的新消息里没有视频'
+  return null
+}
+
 /** 当前阶段 → 允许 AI 推进到的阶段 */
 function allowedTarget(c: Creator, to: string): boolean {
   if ((AI_EXIT_STAGES as readonly string[]).includes(to) && isActiveForAi(c.stage)) return true
@@ -52,10 +74,12 @@ function allowedTarget(c: Creator, to: string): boolean {
  * 这条建议现在能不能执行：能执行返回 null，否则返回原因。生成建议时查一次（明显不行的不给我勾选），
  * 我确认后应用前再查一次（阶段可能已经变了）。
  */
-export function aiSuggestionProblem(c: Creator, suggestion: string): string | null {
+export function aiSuggestionProblem(c: Creator, suggestion: string, evidence: AiEvidence = NO_EVIDENCE): string | null {
   if (!(AI_SUGGESTIONS as readonly string[]).includes(suggestion)) return `「${suggestion.slice(0, 40)}」不在 AI 可以建议的范围`
   const item = ITEM_OF[suggestion]
   if (item) {
+    const missing = evidenceProblem(item, evidence)
+    if (missing) return missing
     // 规则和我手动操作一致：沟通中也可以（应用后进入合作准备中）
     if (c.stage !== PREP_STAGE && c.stage !== STAGE.talking) return `当前阶段是「${c.stage}」，清单项只在「${STAGE.talking}」和「${PREP_STAGE}」`
     const st = itemState(c, item).status
@@ -68,29 +92,32 @@ export function aiSuggestionProblem(c: Creator, suggestion: string): string | nu
   return null
 }
 
+/** 沟通中有一项清单真的因为 AI 的建议变成待审核：进入合作准备中（和我手动通过一项一样）。返回补充说明 */
+function enterPrep(ctx: FlowContext, id: number, item: ReceivedItem): string {
+  const c = mustGetCreator(ctx, id)
+  if (c.stage !== STAGE.talking) return ''
+  changeStage(ctx, c, PREP_STAGE, { reason: `AI 判断${ITEM_LABELS[item]}到了，进入合作准备中`, auto: true, undoable: true })
+  return `；阶段 ${STAGE.talking} → ${PREP_STAGE}`
+}
+
 export interface AiStageResult {
   applied: boolean
   note: string
 }
 
 /** 执行一条 AI 的阶段建议；不在白名单里的只返回说明（由 ai 记进 ai_runs）。recontactOn：暂不感兴趣时 AI 给的再联系日期 */
-export function applyAiSuggestion(ctx: FlowContext, id: number, suggestion: string, reason: string, opts: { recontactOn?: string | null } = {}): AiStageResult {
+export function applyAiSuggestion(ctx: FlowContext, id: number, suggestion: string, reason: string, opts: { recontactOn?: string | null; evidence?: AiEvidence } = {}): AiStageResult {
   const c = mustGetCreator(ctx, id)
-  const problem = aiSuggestionProblem(c, suggestion)
+  const problem = aiSuggestionProblem(c, suggestion, opts.evidence)
   if (problem) return { applied: false, note: `建议「${suggestion.slice(0, 40)}」没有执行：${problem}` }
   const item = ITEM_OF[suggestion]
   if (item) {
     try {
       const st = itemState(c, item).status
-      let note = st === '待审核' || st === '待核对' ? `${ITEM_LABELS[item]}已经是「${st}」` : `${ITEM_LABELS[item]} → 待审核（AI 判断到了，可撤销）`
-      if (st !== '待审核' && st !== '待核对') markArrived(ctx, c.id, item, 'AI')
-      // 沟通中应用第一项清单建议：进入合作准备中（和我手动通过一项一样）
-      const now = mustGetCreator(ctx, c.id)
-      if (now.stage === STAGE.talking) {
-        changeStage(ctx, now, PREP_STAGE, { reason: `AI 判断${ITEM_LABELS[item]}到了，进入合作准备中`, auto: true, undoable: true })
-        note += `；阶段 ${STAGE.talking} → ${PREP_STAGE}`
-      }
-      return { applied: true, note }
+      // 已经是待审核：没有改动，也不推进阶段
+      if (st === '待审核' || st === '待核对') return { applied: true, note: `${ITEM_LABELS[item]}已经是「${st}」` }
+      markArrived(ctx, c.id, item, 'AI')
+      return { applied: true, note: `${ITEM_LABELS[item]} → 待审核（AI 判断到了，可撤销）${enterPrep(ctx, c.id, item)}` }
     } catch (error) {
       return { applied: false, note: `建议「${suggestion}」没有执行：${error instanceof Error ? error.message : String(error)}` }
     }
@@ -121,8 +148,11 @@ export interface ExtractedFields {
   amazonUrl?: string | null
 }
 
-/** 写入 AI 提取的资料（格式已由 ai 校验）。返回写入了哪些、哪些因为已有值没写。 */
-export function fillAiFields(ctx: FlowContext, id: number, fields: ExtractedFields): { written: string[]; kept: string[] } {
+/**
+ * 写入 AI 提取的资料（格式已由 ai 校验）。返回写入了哪些、哪些因为已有值没写。
+ * 对方新消息里没有链接时：不写亚马逊主页；TK 账号可以写（对方可能只打了账号名），但清单和阶段都不动。
+ */
+export function fillAiFields(ctx: FlowContext, id: number, fields: ExtractedFields, evidence: AiEvidence = NO_EVIDENCE): { written: string[]; kept: string[] } {
   let c = mustGetCreator(ctx, id)
   const written: string[] = []
   const kept: string[] = []
@@ -136,9 +166,10 @@ export function fillAiFields(ctx: FlowContext, id: number, fields: ExtractedFiel
     written.push(`${label}：${value}（AI 提取，待确认）`)
   }
   one('TK 账号', fields.tkAccount, c.tkAccount, () => ({ tkAccount: fields.tkAccount!, tkAccountAi: true }))
-  one('亚马逊主页', fields.amazonUrl, c.amazonUrl, () => ({ amazonUrl: fields.amazonUrl!, amazonUrlAi: true }))
-  if (written.length > 0) profileFilled(ctx, c.id, 'AI')
-  if (kept.length > 0) {
+  if (fields.amazonUrl && !evidence.link) kept.push(`亚马逊主页：${evidenceProblem('profile', evidence)}，没有写入`)
+  else one('亚马逊主页', fields.amazonUrl, c.amazonUrl, () => ({ amazonUrl: fields.amazonUrl!, amazonUrlAi: true }))
+  if (written.length > 0 && evidence.link && profileFilled(ctx, c.id, 'AI')) enterPrep(ctx, c.id, 'profile')
+  if (kept.length > 0 && (!fields.amazonUrl || evidence.link)) {
     alert(ctx, { key: `aifield:${c.id}:${ctx.clock.now().toString(36)}`, creatorId: c.id, kind: 'ai', title: `${who(c)}：AI 提取的资料和现有的不同`, body: kept.join('\n') })
   }
   changed(ctx)

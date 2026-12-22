@@ -5,7 +5,7 @@ import { getCreator, updateCreators, upsertCreator } from '../../src/core/creato
 import { openDatabase } from '../../src/core/db'
 import { getMessageByWaId, listMessages } from '../../src/core/messages'
 import { enqueueOpeners } from '../../src/core/flow'
-import { createOutbox, enqueue, getTask, listTasks, NOT_REGISTERED_REASON, requeueTask, type Notice, type OutboxTask, type TickOutcome } from '../../src/core/outbox'
+import { awaitingConfirm, cancelTask, confirmTask, createOutbox, enqueue, getTask, listTasks, NOT_REGISTERED_REASON, requeueTask, type Notice, type OutboxTask, type TickOutcome } from '../../src/core/outbox'
 import { emergencyStop, getSafetyState, resume, saveSafetyConfig } from '../../src/core/safety'
 import { saveTemplate } from '../../src/core/templates'
 import { STAGE } from '../../src/core/stages'
@@ -15,14 +15,14 @@ const at = (h: number, m = 0, day = 9) => new Date(2026, 11, day, h, m).getTime(
 const IMG_A = 'a'.repeat(32) + '.png'
 const IMG_B = 'b'.repeat(32) + '.png'
 
-function setup(options: { start?: number; presentManual?: (t: OutboxTask) => Promise<void> } = {}) {
+function setup(options: { start?: number; onNeedConfirm?: (t: OutboxTask) => void } = {}) {
   const clock = createManualClock(options.start ?? at(10))
   const { db } = openDatabase({ file: ':memory:', clock })
   const conn = createFakeConnection(clock)
   const notices: Notice[] = []
   saveSafetyConfig(db, clock, { minIntervalSec: 60, maxIntervalSec: 60, dailyLimit: 50, perCreatorDailyAuto: 5 })
   const make = () => {
-    const ob = createOutbox({ db, clock, connection: conn, imagesDir: 'images', random: () => 0, notify: (n) => notices.push(n), presentManual: options.presentManual })
+    const ob = createOutbox({ db, clock, connection: conn, imagesDir: 'images', random: () => 0, notify: (n) => notices.push(n), onNeedConfirm: options.onNeedConfirm })
     ob.start()
     return ob
   }
@@ -295,27 +295,33 @@ describe('开场白', () => {
     expect(listTasks(db)[0]).toMatchObject({ status: 'failed', reason: NOT_REGISTERED_REASON })
   })
 
-  it('人工确认模式：打开对话填好内容，我按发送后才算完成', async () => {
-    const presented: string[] = []
-    const { db, clock, conn, creator, outbox } = setup({ presentManual: async (t) => void presented.push(t.body) })
-    saveTemplate(db, clock, null, { name: '开场', purpose: 'opener', body: 'Hi {客户名}' })
-    const a = creator('15550001')
-    const b = creator('15550002')
-    enqueueOpeners(db, clock, [a.id, b.id], 'manual')
-    await outbox.tick()
-    expect((await outbox.tick()).outcome).toBe('presented')
-    expect(presented).toEqual(['Hi 达人01'])
+  it('0.7.2 人工确认：提醒我一次，我点「确认发送」后由软件发出文字和图片；不占住别的任务；「不发了」取消', async () => {
+    const asked: string[] = []
+    const { db, clock, conn, creator, add, outbox, run } = setup({ onNeedConfirm: (t) => asked.push(t.phone) })
+    creator('15550001')
+    creator('15550002')
+    creator('15550003')
+    const a = add('15550001', 'manual:1', { mode: 'manual', images: [IMG_A] })!
+    const b = add('15550002', 'manual:2', { mode: 'manual' })!
+    add('15550003')
+    // 等确认的不发，全自动的照常发
+    expect(await run(4)).toEqual(['recovered', 'sent', 'idle', 'idle'])
+    expect(asked).toEqual(['15550001', '15550002'])
+    expect(awaitingConfirm(db, clock.now()).map((t) => t.id)).toEqual([a.id, b.id])
+    // 我在 WhatsApp 里手动发了别的：不能把任务（尤其是图片）当成已发
+    conn.simulateManualSend('15550001', 'something else (test)')
+    expect(getTask(db, a.id)!.status).toBe('pending')
+
+    expect(confirmTask(db, clock, a.id)).toBe(true)
+    expect(confirmTask(db, clock, a.id)).toBe(false)
+    expect((await outbox.tick()).outcome).toBe('sent')
+    expect(conn.sent.filter((m) => m.phone === '15550001').map((m) => [m.type, m.mediaFileName])).toEqual([['chat', null], ['image', IMG_A]])
+    expect(getTask(db, a.id)).toMatchObject({ status: 'sent', parts: [{ status: 'sent' }, { status: 'sent' }] })
+
+    cancelTask(db, clock, b.id, '我取消了')
     clock.advance(120_000)
-    expect((await outbox.tick()).outcome).toBe('awaiting_manual')
-    expect(conn.sent).toHaveLength(0)
-    const msg = conn.simulateManualSend('15550001', 'Hi 达人01 :)')
-    expect(listTasks(db, { statuses: ['sent'] })).toHaveLength(1)
-    expect(getMessageByWaId(db, msg.id)).toMatchObject({ source: 'app' })
-    expect(getCreator(db, a.id)!.stage).toBe(STAGE.connected)
-    expect((await outbox.tick()).outcome).toBe('waiting') // 随机间隔
-    clock.advance(61_000)
-    expect((await outbox.tick()).outcome).toBe('presented')
-    expect(outbox.abandonManual()).toBe(true)
-    expect(listTasks(db, { statuses: ['cancelled'] })).toHaveLength(1)
+    await run(2)
+    expect(getTask(db, b.id)!.status).toBe('cancelled')
+    expect(conn.sent.filter((m) => m.phone === '15550002')).toHaveLength(0)
   })
 })

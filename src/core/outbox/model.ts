@@ -88,7 +88,8 @@ export interface OpenerResult {
 /** 发件箱页顶部的状态 */
 export interface OutboxStatusView {
   counts: Record<TaskStatus, number>
-  awaitingManual: number | null
+  /** 等我点「确认发送」的任务（人工确认模式） */
+  awaitingConfirm: OutboxTask[]
   /** 最近一次 tick 的结果说明（如「随机间隔，10:32 后再发」） */
   lastTick: { outcome: string; reason: string | null; at: number } | null
 }

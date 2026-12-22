@@ -33,8 +33,6 @@ export const appContract = {
     install: call(z.tuple([]), returns<void>()),
     setEnabled: call(z.tuple([z.boolean()]), returns<UpdateStateView>())
   },
-  /** 让界面切到某一页（人工确认发送时切到 WhatsApp 页） */
-  onNavigate: event<string>(),
   /** 点桌面通知时：界面切到 WhatsApp 页并在左边打开这个号码的对话 */
   onOpenConversation: event<string>(),
   onUpdateState: event<UpdateStateView>()

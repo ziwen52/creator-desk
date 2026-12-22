@@ -85,7 +85,7 @@ describe('AI 的判断', () => {
       { text: out({ extracted: { tk_account: '@other_name' } }) }
     )
     const a = s.creator('15554012', { stage: STAGE.talking })
-    s.conn.simulateReply(a.phone, 'my tiktok is @test.creator_01')
+    s.conn.simulateReply(a.phone, 'my tiktok is @test.creator_01, https://www.amazon.com/shop/testcreator')
     await s.advanceAi(2 * MIN)
     expect(s.get(a.id)).toMatchObject({ tkAccount: '@test.creator_01', tkAccountAi: true, amazonUrl: 'https://www.amazon.com/shop/testcreator', amazonUrlAi: true })
 

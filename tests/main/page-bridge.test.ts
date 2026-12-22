@@ -11,7 +11,7 @@ type Listener = (...args: unknown[]) => void
 /** 按注入页面时的方式（源码字符串）重建函数，确认它不依赖外部变量 */
 const injected = new Function(`return (${installPageBridge.toString()})`)() as typeof installPageBridge
 
-function makeHost(overrides: { lidPhone?: string | null; omit?: string[] } = {}) {
+function makeHost(overrides: { lidPhone?: string | null; omit?: string[]; realTimers?: boolean; chat?: Record<string, (...a: unknown[]) => unknown> } = {}) {
   const posted: Record<string, unknown>[] = []
   const listeners = new Map<string, Listener[]>()
   let onMessage: ((e: { source: unknown; data: unknown }) => void) | null = null
@@ -34,7 +34,8 @@ function makeHost(overrides: { lidPhone?: string | null; omit?: string[] } = {})
       ]),
       // 图片：small 3 字节；big 声明 11MB（不该下载）
       getMessageById: rec('getMessageById', async (id: unknown) => ({ size: id === 'big' ? 11 * 1024 * 1024 : 3 })),
-      downloadMedia: rec('downloadMedia', async () => ({ size: 3, type: 'image/png', arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer }))
+      downloadMedia: rec('downloadMedia', async () => ({ size: 3, type: 'image/png', arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer })),
+      ...Object.fromEntries(Object.entries(overrides.chat ?? {}).map(([k, f]) => [k, rec(k, f)]))
     },
     contact: {
       queryExists: rec('queryExists', async (id: unknown) => (String(id).startsWith(PHONE) ? { wid: { _serialized: `${PHONE}@c.us` } } : null)),
@@ -57,7 +58,11 @@ function makeHost(overrides: { lidPhone?: string | null; omit?: string[] } = {})
     location: { origin: 'https://web.whatsapp.com' },
     postMessage: (m) => posted.push(m as Record<string, unknown>),
     addEventListener: (_t, cb) => (onMessage = cb),
-    setInterval: (cb) => ((tick = cb), 1),
+    setInterval: (cb) => {
+      // 第一个定时器是等 WPP 就绪；之后的（等 ack）马上到点
+      if (tick && overrides.realTimers) return setTimeout(cb, 0)
+      return (tick = cb), 1
+    },
     clearInterval: () => {},
     atob: (s) => Buffer.from(s, 'base64').toString('binary'),
     btoa: (s) => Buffer.from(s, 'binary').toString('base64'),
@@ -157,7 +162,7 @@ describe('页面桥', () => {
 
   it('发文字时关闭链接预览和自动已读，未注册的号码返回 NOT_REGISTERED', async () => {
     const h = makeHost()
-    expect((await h.request('sendText', { phone: PHONE, text: '你好' }))['result']).toEqual({ id: 'true_x_1', ack: 1, result: null, mediaStage: null })
+    expect((await h.request('sendText', { phone: PHONE, text: '你好' }))['result']).toMatchObject({ id: 'true_x_1', ack: 1, result: null, mediaStage: null })
     expect(h.calls.find((c) => c.fn === 'sendTextMessage')?.args).toEqual([
       `${PHONE}@c.us`,
       '你好',
@@ -165,6 +170,34 @@ describe('页面桥', () => {
     ])
     expect((await h.request('sendText', { phone: '15559999', text: 'x' }))['result']).toEqual({ error: 'NOT_REGISTERED' })
     expect((await h.request('checkNumber', { phone: '15559999' }))['result']).toBe('not_registered')
+  })
+
+  it('发图片：返回时还在上传（ack 0）就继续等，直到 WhatsApp 确认已发出；过程写进 trace', async () => {
+    const seen = [{ ack: 0, stage: 'UPLOADING' }, { ack: 0, stage: 'UPLOADING' }, { ack: 1, stage: 'RESOLVED' }]
+    let i = 0
+    const h = makeHost({
+      realTimers: true,
+      chat: {
+        sendFileMessage: async () => ({ id: { _serialized: 'true_x_2' }, ack: 0 }),
+        getMessageById: async () => {
+          const s = seen[Math.min(i++, seen.length - 1)]!
+          return { ack: s.ack, mediaData: { mediaStage: s.stage } }
+        }
+      }
+    })
+    const r = (await h.request('sendImage', { phone: PHONE, base64: 'AQID', mimetype: 'image/png', filename: 'a.png', caption: '' }))['result'] as Record<string, unknown>
+    expect(r).toMatchObject({ id: 'true_x_2', ack: 1, mediaStage: 'RESOLVED' })
+    expect(i).toBe(3)
+    expect((r['trace'] as string[]).join()).toContain('UPLOADING')
+  })
+
+  it('发图片：上传失败马上返回失败，不等到超时', async () => {
+    const h = makeHost({
+      realTimers: true,
+      chat: { sendFileMessage: async () => ({ id: { _serialized: 'true_x_2' }, ack: 0 }), getMessageById: async () => ({ ack: 0, mediaData: { mediaStage: 'ERROR_UNKNOWN' } }) }
+    })
+    const r = (await h.request('sendImage', { phone: PHONE, base64: 'AQID', mimetype: 'image/png', filename: 'a.png', caption: '' }))['result']
+    expect(r).toMatchObject({ ack: 0, mediaStage: 'ERROR_UNKNOWN' })
   })
 
   it('读消息：按号码拉取的消息直接带上手机号，图片只取说明文字', async () => {

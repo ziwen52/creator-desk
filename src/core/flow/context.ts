@@ -45,8 +45,11 @@ export interface AiHooks {
   stageNotice(c: Creator, notice: StageNotice): boolean
   /** 某个任务编号 AI 处理到哪了：pending 等 AI / 等我处理草稿；closed 这一轮作废（跳过）；null 不归 AI 管 */
   stepState(key: string): { state: 'pending' } | { state: 'closed'; at: number } | null
-  /** 我手动给这位达人发了消息（进入人工参与）：作废这位达人未发送的 AI 草稿和在途的 AI 任务 */
-  onManualSend?(creatorId: number): void
+  /**
+   * 我手动给这位达人发了消息（进入人工参与）。sent 是那条消息的时间和入库编号：只作废在它之前的草稿和在途调用；
+   * 对方在它之后发来的消息照常生成草稿（判断是不是手动发的要等 20 秒，这期间对方可能已经又回了，0.7.2）
+   */
+  onManualSend?(creatorId: number, sent: { at: number; id: number }): void
 }
 
 export interface FlowContext {

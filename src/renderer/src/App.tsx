@@ -34,8 +34,6 @@ export function App(): React.JSX.Element {
       localStorage.setItem('navNarrow', v ? '0' : '1')
       return !v
     })
-  // 人工确认发送时主进程让界面切到 WhatsApp 页
-  useEffect(() => window.api.onNavigate((id) => PAGES.some((p) => p.id === id) && setCurrent(id as PageId)), [setCurrent])
   // 界面里的跳转（在 WhatsApp 中打开、看详情）
   useEffect(() => onGoTo(setCurrent), [setCurrent])
   const page = PAGES.find((p) => p.id === current) ?? PAGES[0]!

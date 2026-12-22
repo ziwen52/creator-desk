@@ -10,7 +10,7 @@
 import { getCreatorByPhone, insertCreator, insertPendingCreator, updateCreators, type Creator } from '../creators'
 import { cancelPendingFor, ownTaskForMessage } from '../outbox'
 import { clearAttention } from './attention'
-import { claimForApp, getMessageByWaId } from '../messages'
+import { claimForApp, getMessageByWaId, lastIncomingAt } from '../messages'
 import { alert, changed, who, type FlowContext } from './context'
 import { getFlowSettings } from './settings'
 import { addLog, isIgnored } from './store'
@@ -120,8 +120,9 @@ export function checkTakeover(ctx: FlowContext, waId: string): boolean {
   const active = c.takeoverUntil !== null && c.takeoverUntil > now
   cancelFlowTasks(ctx, c.id, '我手动回复了（人工参与）')
   cancelPendingFor(ctx.db, ctx.clock, c.id, '我手动回复了（人工参与），在途的 AI 任务作废', AI_TASK_PREFIXES)
-  ctx.ai?.onManualSend?.(c.id)
-  clearAttention(ctx, c.id)
+  ctx.ai?.onManualSend?.(c.id, { at: m.sentAt, id: m.id })
+  // 对方在我发出之后又来了消息：这时的「需要你处理」是针对新消息的，留着
+  if ((lastIncomingAt(ctx.db, c.phone) ?? 0) <= m.sentAt) clearAttention(ctx, c.id)
   const engagedAt = Math.max(c.engagedAt ?? 0, m.sentAt)
   if (active && (c.takeoverUntil ?? 0) >= until) {
     updateCreators(ctx.db, ctx.clock, [c.id], { engagedAt })
