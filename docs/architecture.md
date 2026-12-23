@@ -158,7 +158,7 @@ better-sqlite3 13 自带 N-API 预编译二进制（ABI 稳定），Node 和 Ele
 ```
 
 - **表的归属**：`creators` 归 creators；`templates`、`brands` 归 templates；`outbox` 归 outbox；`safety_log` 归 safety；安全阀设置和状态存在 settings 表（`safety.config`、`safety.state`），通过 db 的 `getSetting` / `setSetting` 读写。
-- **不重复发**：任务编号唯一；编号撞上时 `enqueueOrSkip` 只把同一次 AI 调用当成同一条任务，其他情况留一条「被跳过」的记录（已取消，`meta.skippedBy`），不能悄悄忽略；编号里用到的 ID 不重用（`db/ids.ts` 的 `nextId`，迁移 `018` 的 `id_floor` 和删除触发器）；发之前先把状态写成「发送中」；任何「可能已经发出」（崩溃、`POSSIBLY_SENT`）都先用 `getMessages` 读聊天记录核对（`matchSentParts` 按顺序对文字 / 图片），对上了才算已发，没对上才重新排队。`parts_sent` 记录多部分任务发到哪一部分。
+- **不重复发**：任务编号唯一；编号撞上时 `enqueueOrSkip` 只把同一次 AI 调用当成同一条任务，其他情况留一条「被跳过」的记录（已取消，`meta.skippedBy`），不能悄悄忽略；编号里用到的 ID 不重用（`db/ids.ts` 的 `nextId`，迁移 `018` 的 `id_floor` 和删除触发器）；删除达人时由迁移 `019` 的触发器 `creators_cleanup` 清掉引用它的数据（发件箱只标记 `meta.deletedCreatorId`），新表引用达人 ID 时要加进触发器和 `db/creator-audit.ts`；发之前先把状态写成「发送中」；任何「可能已经发出」（崩溃、`POSSIBLY_SENT`）都先用 `getMessages` 读聊天记录核对（`matchSentParts` 按顺序对文字 / 图片），对上了才算已发，没对上才重新排队。`parts_sent` 记录多部分任务发到哪一部分。
 - **人工确认模式**（0.7.2 改）：任务留在「待发」，助手栏和发件箱显示文字和图片（`awaitingConfirm`）；我点「确认发送」（`confirmTask` 写 `meta.confirmedAt`）后由发送器照常发出，点「不发了」取消。没确认的不挡住别的任务，也不会因为我手动发了别的消息而记成已发。
 - **连接不正常**：发送器暂停，任务保持待发；被封禁时自动急停（托盘菜单和「发件箱」页可恢复）。
 - **「每天」**：按本地时间的自然日计算（`startOfLocalDay`）。

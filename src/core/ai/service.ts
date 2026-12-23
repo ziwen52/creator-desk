@@ -16,7 +16,7 @@ import { expireDrafts, onTaskSent, reclaimNotices, settleQueued, voidDrafts } fr
 import { executeJob, isEngaged, skipReason, type Current, type JobInput, type RunEnd } from './runner'
 import { getAiSettings, stageAllowed, tierFor } from './settings'
 import { refAfter, replyRef } from './triggers'
-import { getRun, pruneRuns, refUsed, releaseRefs, runForRef } from './store'
+import { moveRuns, getRun, pruneRuns, refUsed, releaseRefs, runForRef } from './store'
 import { imagesAwaitingVision, listMessages, pruneMedia } from '../messages'
 import { unansweredIncoming } from './bar'
 import { createVisionService, VISION_WAIT_MS } from './vision'
@@ -89,6 +89,9 @@ export function createAiService(o: AiServiceOptions): AiService {
   }
 
   const hooks: AiHooks = {
+    onMerge(fromId, toId) {
+      moveRuns(db, fromId, toId)
+    },
     scheduled(c, step: ScheduledStep) {
       const s = getAiSettings(db)
       if (!s.enabled || c.aiPaused || !stageAllowed(s, c.stage, step.kind)) return false

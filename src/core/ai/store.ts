@@ -310,6 +310,11 @@ export function pruneRuns(db: Db, before: number): number {
   })()
 }
 
+/** 合并达人：AI 记录移到目标达人 */
+export function moveRuns(db: Db, fromId: number, toId: number): void {
+  db.prepare('UPDATE ai_runs SET creator_id = ? WHERE creator_id = ?').run(toId, fromId)
+}
+
 /** 删除达人时一起删掉 */
 export function deleteRunsFor(db: Db, creatorId: number): void {
   db.prepare('DELETE FROM ai_triggers WHERE run_id IN (SELECT id FROM ai_runs WHERE creator_id = ?)').run(creatorId)

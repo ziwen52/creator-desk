@@ -123,7 +123,7 @@ export function OutboxPage(): React.JSX.Element {
                   {(t.status === 'pending' || t.status === 'sending') && (
                     <button type="button" className="link-button danger" onClick={() => act(window.api.outbox.cancel(t.id), '已取消')}>取消</button>
                   )}
-                  {(t.status === 'failed' || t.status === 'cancelled') && (
+                  {t.meta?.deletedCreatorId !== undefined ? <span className="muted">达人已删除</span> : (t.status === 'failed' || t.status === 'cancelled') && (
                     <button type="button" className="link-button" onClick={() => act(window.api.outbox.retry(t.id), partial(t) ? '已重新排队：只补发没发出的部分' : '已重新排队')}>{partial(t) ? '补发失败的部分' : '重新发送'}</button>
                   )}
                 </td>

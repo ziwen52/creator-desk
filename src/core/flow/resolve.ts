@@ -41,12 +41,13 @@ function fillPatch(target: Creator, from: Creator): CreatorPatch {
 }
 
 /**
- * 把 from 这条记录合并进 target（号码 phone）：变化记录、通知、发件箱任务（含已发记录）移过去，
+ * 把 from 这条记录合并进 target（号码 phone）：变化记录、通知、发件箱任务（含已发记录）、AI 记录移过去，
  * target 为空的资料字段从 from 补上，删掉 from。调用方负责事务和消息归属。
  */
 export function mergeCreatorInto(ctx: FlowContext, from: Creator, target: Creator, phone: string, reason: string): Creator {
   moveFlowData(ctx.db, from.id, target.id)
   moveTasks(ctx.db, from.id, target.id, phone)
+  ctx.ai?.onMerge?.(from.id, target.id)
   const patch = fillPatch(target, from)
   deleteCreators(ctx.db, [from.id])
   if (Object.keys(patch).length > 0) updateCreators(ctx.db, ctx.clock, [target.id], patch)

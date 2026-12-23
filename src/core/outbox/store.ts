@@ -302,7 +302,8 @@ export function cancelTask(db: Db, clock: Clock, id: number, reason: string): bo
 export function requeueTask(db: Db, clock: Clock, id: number): boolean {
   const now = clock.now()
   const task = getTask(db, id)
-  if (!task) return false
+  // 达人已删除的任务只留作记录，不能再发
+  if (!task || task.meta?.deletedCreatorId !== undefined) return false
   const parts = task.parts.map((p) => (p.status === 'failed' ? { ...p, status: 'pending' as const, reason: null } : p))
   const res = db
     .prepare(

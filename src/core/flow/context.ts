@@ -50,6 +50,8 @@ export interface AiHooks {
    * 对方在它之后发来的消息照常生成草稿（判断是不是手动发的要等 20 秒，这期间对方可能已经又回了，0.7.2）
    */
   onManualSend?(creatorId: number, sent: { at: number; id: number }): void
+  /** 合并达人：AI 记录（含草稿、建议）移到目标达人；删除来源达人时留在原 ID 上的会被一起删掉 */
+  onMerge?(fromId: number, toId: number): void
 }
 
 export interface FlowContext {
