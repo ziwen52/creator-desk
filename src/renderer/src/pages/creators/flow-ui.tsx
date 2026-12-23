@@ -34,14 +34,3 @@ export function useFlowAction(onDone?: (c: CreatorView | null) => void): {
   }
   return { run, busy, error }
 }
-
-/** 填一段文字再执行（打回原因、不符合要求的说明、骗子原因等） */
-export function promptText(message: string, required = true): string | null {
-  const v = window.prompt(message)
-  if (v === null) return null
-  if (required && !v.trim()) {
-    window.alert('需要填写内容')
-    return null
-  }
-  return v.trim()
-}

@@ -75,19 +75,19 @@ export function health(db: Db, isRefused: IsRefused, cfg: SafetyConfig = getSafe
   return { samples, failureRate, refusalRate, abnormal }
 }
 
-/** 上限减半的原因（给人看）；没有减半返回 null */
+/** 新建联异常（上限减半）的原因（给人看）；没有减半返回 null */
 export function throttleReason(h: Health, cfg: SafetyConfig): string | null {
   if (!h.abnormal) return null
   const parts: string[] = []
   const pct = (x: number): string => `${Math.round(x * 100)}%`
   if (h.failureRate > cfg.maxFailureRate) parts.push(`失败率 ${pct(h.failureRate)}（超过 ${pct(cfg.maxFailureRate)}）`)
   if (h.refusalRate > cfg.maxRefusalRate) parts.push(`拒绝率 ${pct(h.refusalRate)}（超过 ${pct(cfg.maxRefusalRate)}）`)
-  return `近 ${h.samples} 条新建联${parts.join('、')}，每日上限减半`
+  return `近 ${h.samples} 条新建联${parts.join('、')}，${cfg.dailyUnlimited ? '建议先停一下检查（每日不限，没有自动减半）' : '每日上限减半'}`
 }
 
 export interface DailyLimit {
-  /** 今天实际生效的上限 */
-  limit: number
+  /** 今天实际生效的上限；null = 不限 */
+  limit: number | null
   /** 设置的上限 */
   base: number
   /** 预热第几天（1 起），没在预热时为 null */
@@ -99,6 +99,8 @@ export interface DailyLimit {
 export function dailyLimit(db: Db, clock: Clock, isRefused: IsRefused): DailyLimit {
   const cfg = getSafetyConfig(db)
   const now = clock.now()
+  const usedToday = countToday(db, now)
+  if (cfg.dailyUnlimited) return { limit: null, base: cfg.dailyLimit, warmupDay: null, throttled: health(db, isRefused, cfg).abnormal, usedToday }
   let limit = cfg.dailyLimit
   const day = warmupDay(cfg, now)
   const inWarmup = day !== null && day < WARMUP_DAYS
@@ -108,7 +110,7 @@ export function dailyLimit(db: Db, clock: Clock, isRefused: IsRefused): DailyLim
   }
   const throttled = health(db, isRefused, cfg).abnormal
   if (throttled) limit = Math.max(1, Math.floor(limit / 2))
-  return { limit, base: cfg.dailyLimit, warmupDay: inWarmup ? day + 1 : null, throttled, usedToday: countToday(db, now) }
+  return { limit, base: cfg.dailyLimit, warmupDay: inWarmup ? day + 1 : null, throttled, usedToday }
 }
 
 function countToday(db: Db, now: number, phone?: string, autoOnly = false): number {
@@ -139,10 +141,10 @@ export function checkSend(db: Db, clock: Clock, input: { phone: string; auto: bo
     return { ok: false, gate: 'interval', reason: `${input.reply ? '回复间隔' : '随机间隔'}，${fmtTime(next)} 后再发`, retryAt: next }
   }
   const limit = dailyLimit(db, clock, input.isRefused)
-  if (limit.usedToday >= limit.limit) {
+  if (limit.limit !== null && limit.usedToday >= limit.limit) {
     return { ok: false, gate: 'daily', reason: `今天已发 ${limit.usedToday} 条，达到每日上限 ${limit.limit}`, retryAt: nextLocalDay(now) }
   }
-  if (input.auto && countToday(db, now, input.phone, true) >= cfg.perCreatorDailyAuto) {
+  if (input.auto && !cfg.perCreatorUnlimited && countToday(db, now, input.phone, true) >= cfg.perCreatorDailyAuto) {
     return { ok: false, gate: 'per_creator', reason: `这个达人今天的自动消息已达 ${cfg.perCreatorDailyAuto} 条`, retryAt: nextLocalDay(now) }
   }
   return { ok: true }

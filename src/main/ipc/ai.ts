@@ -6,6 +6,7 @@ import {
   applyDraftOnly,
   barState,
   decideShadowSuggestion,
+  deliveryOf,
   AI_STAGE_CHOICES,
   RUN_TRIGGER_LABELS,
   callsSince,
@@ -66,6 +67,7 @@ function runView(db: Db, r: AiRun): AiRunView {
     tier: r.tier,
     status: r.status,
     outcome: r.outcome,
+    delivery: deliveryOf(db, r),
     stage: r.stage,
     intentNote: str(p.intent_note),
     confidence: typeof p.confidence === 'number' ? p.confidence : null,
@@ -153,7 +155,10 @@ export function registerAiIpc(deps: AiIpcDeps): void {
   handle(contract.ai.applyDraft, (id, selected) => applyDraftOnly(ctx, id, selected))
   handle(contract.ai.discardDraft, (id) => discardDraft(ctx, id))
   handle(contract.ai.barState, (id) => barState(ctx, id, ai.service.pending(id)))
-  handle(contract.ai.refresh, (id) => ai.service.refresh(id))
+  handle(contract.ai.refresh, (id) => {
+    ai.service.refresh(id)
+    return true
+  })
   handle(contract.ai.decideShadow, (id, sid, apply) => decideShadowSuggestion(ctx, id, sid, apply))
   handle(contract.ai.instruct, (input) => ai.service.instruct(input))
   handle(contract.ai.regenerate, (id) => ai.service.regenerate(id))

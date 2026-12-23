@@ -83,7 +83,7 @@ describe('随机间隔与上限', () => {
     const limits: number[] = []
     for (let day = 0; day < 15; day++) {
       clock.set(at(10, 0, 9 + day))
-      limits.push(dailyLimit(db, clock, never).limit)
+      limits.push(dailyLimit(db, clock, never).limit!)
     }
     expect(limits[0]).toBe(10)
     expect(limits[6]).toBe(24)

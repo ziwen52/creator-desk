@@ -27,6 +27,10 @@ export const beforeExplain = (stage: string): boolean => stageIs(stage, 'canSend
 /** 时间戳 → 编号里用的短字符串 */
 export const stamp = (ms: number): string => Math.max(0, Math.floor(ms)).toString(36)
 
+/** 编号尾巴：时刻 + 序号（同一毫秒两次也不撞编号；重启后时刻不同） */
+let seq = 0
+export const uniqueStamp = (ms: number): string => `${stamp(ms)}.${(++seq).toString(36)}`
+
 export class FlowError extends Error {
   constructor(message: string) {
     super(message)

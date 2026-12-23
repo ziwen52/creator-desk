@@ -9,12 +9,13 @@
  *   人工参与期间照常计时，交给 AI 时只写草稿；暂停 AI 时 AI 不接手，只通知我。
  * 编号：follow:达人:轮次:起算、remind:达人:阶段:次数:起算、notify:达人:阶段:次数:起算（只提醒我）、recontact:达人:日期、
  * notify:达人:review:清单项:次数:起算（清单项待审核，起算 = 这一项变成待审核的时刻）。
+ * AI 写的消息进发件箱时，这些编号后面再加上 AI 调用编号和部分序号（见 ai/delivery.ts），所以按「属于这一步」匹配。
  * 合作准备中的停留提醒只在清单有缺项（未收到 / 未填）时给达人发（缺项交给 AI）。
  * 给达人的消息一律由 AI 写；AI 没有接手时只通知我（通知编号 todo:<任务编号>，算这一次已做过），软件不发范例。
  */
 import type { Creator } from '../creators'
 import { lastIncomingAt } from '../messages'
-import { tasksByKeyPrefix } from '../outbox'
+import { isStepTask, tasksByKeyPrefix } from '../outbox'
 import { isStopped } from '../safety'
 import type { FlowContext } from './context'
 import { rulesFor, type FlowRule, type Trigger } from './rules'
@@ -86,7 +87,7 @@ function chain(ctx: FlowContext, c: Creator, trigger: Trigger, rules: FlowRule[]
     const prefix = keyPrefix(r, c, item)
     const exact = trigger === 'recontact_due'
     if (r.action === 'send') {
-      const tasks = tasksByKeyPrefix(ctx.db, prefix).filter((t) => (exact ? t.key === prefix : t.createdAt >= start))
+      const tasks = tasksByKeyPrefix(ctx.db, prefix).filter((t) => (exact ? isStepTask(t.key, prefix) && t.createdAt >= c.createdAt : t.createdAt >= start))
       const sent = tasks.find((t) => t.status === 'sent')
       if (sent) {
         prevDone = sent.sentAt ?? sent.updatedAt
@@ -117,7 +118,7 @@ function chain(ctx: FlowContext, c: Creator, trigger: Trigger, rules: FlowRule[]
     if (r.action === 'send' && trigger === 'stay') base = Math.max(base, lastIncomingAt(ctx.db, c.phone) ?? 0)
     const key = exact ? prefix : `${prefix}${stamp(base)}`
     if (r.action === 'send') {
-      const same = tasksByKeyPrefix(ctx.db, key).find((t) => t.key === key)
+      const same = tasksByKeyPrefix(ctx.db, key).find((t) => isStepTask(t.key, key) && t.createdAt >= c.createdAt)
       if (same && (same.status === 'cancelled' || same.status === 'failed')) {
         prevDone = same.updatedAt
         continue

@@ -14,11 +14,9 @@ export type TickOutcome =
   | 'stopped'
   | 'not_connected'
   | 'recovered'
-  | 'awaiting_manual'
   | 'idle'
   | 'waiting'
   | 'sent'
-  | 'presented'
   | 'cancelled'
   | 'failed'
   | 'retry'
@@ -39,8 +37,8 @@ export interface SenderOptions {
   imagesDir: string
   random?: () => number
   notify?: (n: Notice) => void
-  /** 人工确认模式：打开对话、填好内容，等我按发送 */
-  presentManual?: (task: OutboxTask) => Promise<void>
+  /** 「人工确认」的任务到时间了（每条只叫一次）：提醒我去助手栏 / 发件箱点「确认发送」 */
+  onNeedConfirm?: (task: OutboxTask) => void
   onChange?: () => void
   /** 任务发出后调用（流程引擎据此推进阶段，如「再次联系」发出后回到已建联） */
   onSent?: (task: OutboxTask) => void

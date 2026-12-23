@@ -1,6 +1,6 @@
 /**
- * 设置页的表单状态：每一格的草稿值、已保存的值、哪些改了；分页里其他要一起保存的部分（密钥、流程规则表）。
- * 一页只有一个「保存」：先保存这页改了的设置（一个事务），再保存其他部分。
+ * 设置页的表单状态：每一格的草稿值、已保存的值、哪些改了；其他要一起保存的部分（密钥、流程规则表）。
+ * 整个设置页只有一个「保存」：先保存改了的设置（一个事务），再保存其他部分。
  */
 import { createContext, useContext, useEffect, useRef } from 'react'
 import type { SettingFieldView, SettingsCatalogView } from '../../../../preload/api'
@@ -10,6 +10,8 @@ export type Values = Record<string, Record<string, unknown>>
 /** 页里除了设置项之外、也要跟着「保存」一起保存的部分 */
 export interface SavePart {
   dirty: boolean
+  /** 在哪个分区（左侧导航上标出没保存的修改） */
+  page?: string
   /** 有几处没保存（显示在保存栏） */
   count?: number
   /** 保存前检查（任何一部分有问题就什么都不保存）；有问题抛错 */
@@ -28,6 +30,9 @@ export interface SettingsForm {
   savedVersion: number
 }
 
+/** 当前分区的 id（AI 回复、发送与安全……） */
+export const PageIdContext = createContext<string>('')
+
 export const FormContext = createContext<SettingsForm | null>(null)
 
 export function useForm(): SettingsForm {
@@ -45,21 +50,22 @@ export function useGroup(group: string): { values: Record<string, unknown>; set:
 /** 登记一个跟着「保存」一起保存的部分；卸载时取消 */
 export function useSavePart(id: string, part: SavePart): void {
   const { registerPart } = useForm()
+  const page = useContext(PageIdContext)
   const latest = useRef(part)
   latest.current = part
   useEffect(() => {
-    registerPart(id, { dirty: part.dirty, count: part.count, check: () => latest.current.check?.(), save: () => latest.current.save(), reset: () => latest.current.reset() })
-  }, [id, registerPart, part.dirty, part.count])
+    registerPart(id, { page, dirty: part.dirty, count: part.count, check: () => latest.current.check?.(), save: () => latest.current.save(), reset: () => latest.current.reset() })
+  }, [id, page, registerPart, part.dirty, part.count])
   useEffect(() => () => registerPart(id, null), [id, registerPart])
 }
 
 export const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
-/** 这页的设置里改了的字段：设置组 → 字段 → 新值 */
-export function pagePatch(catalog: SettingsCatalogView, draft: Values, page: string): Record<string, Record<string, unknown>> {
+/** 改了的字段：设置组 → 字段 → 新值；page 为 null 时是所有分区 */
+export function pagePatch(catalog: SettingsCatalogView, draft: Values, page: string | null): Record<string, Record<string, unknown>> {
   const out: Record<string, Record<string, unknown>> = {}
   for (const f of catalog.fields) {
-    if (f.page !== page) continue
+    if (page !== null && f.page !== page) continue
     const v = draft[f.group]?.[f.field]
     if (same(v, catalog.values[f.group]?.[f.field])) continue
     ;(out[f.group] ??= {})[f.field] = v

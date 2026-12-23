@@ -37,6 +37,20 @@ describe('视频 / 链接：一键提示（不判断内容）', () => {
     expect(s.get(c.id)).toMatchObject({ tkAccount: '@demo_creator', profileStatus: '待审核' })
   })
 
+  it('0.7.2：我方发出的链接、补抓到的旧消息不产生按钮；刚补抓到的近期消息照常提示', () => {
+    const s = setupFlow()
+    const c = s.creator('15557004', { stage: STAGE.talking })
+    s.clock.advance(10 * 3_600_000)
+    const now = s.clock.now()
+    const msg = (id: string, direction: 'in' | 'out', at: number) => ({ id, chatId: `${c.phone}@c.us`, phone: c.phone, direction, at, type: 'video', text: 'https://example.com/demo' })
+    s.engine.onStored(msg('O1', 'out', now), 'live')
+    s.engine.onStored(msg('I1', 'in', now - 7 * 3_600_000), 'catchup')
+    expect(listHints(s.ctx, c.id)).toHaveLength(0)
+    s.engine.onStored(msg('I2', 'in', now - 60_000), 'catchup')
+    expect(listHints(s.ctx, c.id)).toHaveLength(2)
+    expect(s.get(c.id)).toMatchObject({ stage: STAGE.talking, videoStatus: '未收到', profileStatus: '未收到' })
+  })
+
   it('忽略后同一条不再提示；普通文字不提示', () => {
     const s = setupFlow()
     const c = s.creator('15557003', { stage: STAGE.talking })

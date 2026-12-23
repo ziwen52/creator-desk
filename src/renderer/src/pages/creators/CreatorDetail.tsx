@@ -4,7 +4,8 @@ import { Modal } from '../../ui'
 import { AiStatus } from './AiStatus'
 import { ChecklistPanel } from './ChecklistPanel'
 import { CreatorEditor } from './CreatorEditor'
-import { phoneText, promptText, useFlowAction } from './flow-ui'
+import { askText } from '../../ask-text'
+import { phoneText, useFlowAction } from './flow-ui'
 import { IntentNote } from './IntentNote'
 import { StageActions } from './StageActions'
 import { WhyPanel } from './WhyPanel'
@@ -81,7 +82,7 @@ export function CreatorDetail(props: { meta: CreatorsMeta; creator: CreatorView;
       </div>
       <div className="detail-grid">
         <div className="stack">
-          <ChecklistPanel key={`check-${c.id}-${c.updatedAt ?? 0}`} creator={c} run={run} busy={busy} onSaved={refresh} />
+          <ChecklistPanel key={`check-${c.id}-${c.updatedAt ?? 0}`} creator={c} run={run} busy={busy} runError={error} onSaved={refresh} />
           <StageActions key={`${c.id}-${c.stage}`} creator={c} run={run} busy={busy} />
           <IntentNote key={`intent-${c.id}-${c.intentUpdatedAt ?? 0}`} creator={c} run={run} busy={busy} />
           <div className="toolbar wrap">
@@ -90,13 +91,13 @@ export function CreatorDetail(props: { meta: CreatorsMeta; creator: CreatorView;
               改阶段
               <select
                 value={c.stage}
-                onChange={(e) => {
+                onChange={async (e) => {
                   const stage = e.target.value
-                  const reason = promptText(`把阶段改为「${stage}」的原因（可不填）`, false)
+                  const reason = await askText(`把阶段改为「${stage}」的原因（可不填）`, false)
                   if (reason === null) return
                   let recontactOn: string | null = null
                   if (stage === STAGE.notNow) {
-                    const d = promptText('再联系日期（YYYY-MM-DD，留空 = 按设置的默认天数）', false)
+                    const d = await askText('再联系日期（YYYY-MM-DD，留空 = 按设置的默认天数）', false)
                     if (d === null) return
                     recontactOn = d.trim() || null
                   }
@@ -113,8 +114,8 @@ export function CreatorDetail(props: { meta: CreatorsMeta; creator: CreatorView;
                 type="button"
                 className="button secondary"
                 disabled={busy}
-                onClick={() => {
-                  const note = promptText('明确拒绝：取消全部待发任务，之后不再给 TA 发任何自动消息（不进黑名单，可撤销）。说明（可不填）', false)
+                onClick={async () => {
+                  const note = await askText('明确拒绝：取消全部待发任务，之后不再给 TA 发任何自动消息（不进黑名单，可撤销）。说明（可不填）', false)
                   if (note !== null) run({ kind: 'refuse', id: c.id, note })
                 }}
               >
@@ -128,8 +129,8 @@ export function CreatorDetail(props: { meta: CreatorsMeta; creator: CreatorView;
                 type="button"
                 className="button danger"
                 disabled={busy}
-                onClick={() => {
-                  const reason = promptText('标记为骗子的原因（阶段改为不符合要求、加入黑名单、取消全部待发任务）')
+                onClick={async () => {
+                  const reason = await askText('标记为骗子的原因（阶段改为不符合要求、加入黑名单、取消全部待发任务）')
                   if (reason) run({ kind: 'markScammer', id: c.id, reason })
                 }}
               >
@@ -140,8 +141,8 @@ export function CreatorDetail(props: { meta: CreatorsMeta; creator: CreatorView;
               type="button"
               className="button secondary"
               disabled={busy}
-              onClick={() => {
-                const note = promptText('忽略此号码（例如朋友、同事）：取消待发任务、删除记录、以后不再建档。备注（可不填）', false)
+              onClick={async () => {
+                const note = await askText('忽略此号码（例如朋友、同事）：取消待发任务、删除记录、以后不再建档。备注（可不填）', false)
                 if (note !== null) run({ kind: 'ignore', id: c.id, note: note || null })
               }}
             >

@@ -8,6 +8,7 @@ import { nextInQueue } from '../../assistant/queue'
 import { showDetail } from '../../navigation'
 import { fmtDuration } from '../creators/flow-ui'
 import { AskAi } from './AskAi'
+import { AssistantConfirm } from '../../confirm-send'
 import { AssistantChecklist } from './AssistantChecklist'
 import { AssistantDraft } from './AssistantDraft'
 import { AssistantHints } from './AssistantHints'
@@ -73,7 +74,8 @@ export function AssistantBar(props: { data: AssistantData; onCollapse: () => voi
           <>
             <AssistantHints hints={hints} onDone={props.data.reload} />
             <AssistantChecklist key={c.id} creator={c} onDone={props.data.reload} />
-            <AssistantDraft creatorId={c.id} />
+            <AssistantConfirm key={`confirm-${c.id}`} creatorId={c.id} />
+            <AssistantDraft key={`draft-${c.id}`} creatorId={c.id} />
             <AskAi creatorId={c.id} disabledReason={askBlocked(c)} onDone={props.data.reload} />
           </>
         ) : (

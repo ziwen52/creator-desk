@@ -64,7 +64,7 @@ function start(): void {
   // AI 接在流程引擎上（AiHooks）
   // 对方发来的图片（跟 AI 记录保留天数一致，到期清理）
   const mediaDir = join(dataDir(), 'media')
-  const ai = startAiRunner({ ctx: flowRunner.ctx, clock: systemClock, mediaDir })
+  const ai = startAiRunner({ ctx: flowRunner.ctx, clock: systemClock, mediaDir, push })
   aiRunner = ai
   subscribeAi(events, ai.service)
   messaging = startMessaging(db, systemClock, () => mainWindow, {

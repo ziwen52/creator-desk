@@ -12,13 +12,14 @@ import {
   type AiAdoptionView,
   type AiRunDetailView,
   type AiBarState,
+  type AiStateEvent,
   type AiRunView,
   type AiSettingsView,
   type AiTestView,
   type TryResult
 } from '../core/ai/model'
 import { positiveId } from './common'
-import { call, returns } from './define'
+import { call, event, returns } from './define'
 
 const selectedSchema = z.array(z.string().max(80)).max(30)
 
@@ -38,8 +39,10 @@ export const aiContract = {
     drafts: call(z.tuple([positiveId.nullish()]), returns<AiRunView[]>()),
     /** 助手栏：对方最新动作的时间、在等的调用、没有草稿的原因 */
     barState: call(z.tuple([positiveId]), returns<AiBarState>()),
-    /** 重新生成（草稿过时或没有草稿）：没处理过的新消息马上排一次调用 */
-    refresh: call(z.tuple([positiveId]), returns<number>()),
+    /** 「生成回复」「重新生成」：按普通回复马上触发一次（最多到草稿） */
+    refresh: call(z.tuple([positiveId]), returns<boolean>()),
+    /** 一位达人的 AI 状态变了（等待合并、正在生成、生成完、草稿作废）：助手栏马上更新 */
+    onState: event<AiStateEvent>(),
     runs: call(z.tuple([positiveId.nullish()]), returns<AiRunView[]>()),
     run: call(z.tuple([positiveId]), returns<AiRunDetailView | null>()),
     /** 发送草稿；selected 是勾选的建议（文字发出后才应用），不传 = 全部 */

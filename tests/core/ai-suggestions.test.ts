@@ -22,11 +22,17 @@ const rich = () =>
 async function draftFor(s: ReturnType<typeof setupAi>, phone: string) {
   s.primary.push({ text: rich() })
   const c = s.creator(phone, { stage: STAGE.prep })
-  s.conn.simulateReply(c.phone, 'here is my profile and video (test)')
+  sendProof(s, c.phone)
   await s.advanceAi(2 * MIN)
   const [d] = s.drafts(c.id)
   expect(d).toBeDefined()
   return { c, d: d! }
+}
+
+/** 对方真的发来链接和视频（0.7.2：建议「清单：亚马逊主页 / 验证视频」要有对应类型的消息才能应用） */
+function sendProof(s: ReturnType<typeof setupAi>, phone: string) {
+  s.conn.simulateReply(phone, 'https://www.amazon.com/shop/testcreatorv6 (test)')
+  s.conn.simulateReply(phone, '', { type: 'video' })
 }
 
 const snapshot = (s: ReturnType<typeof setupAi>, id: number) => {
@@ -42,7 +48,7 @@ describe('草稿档：建议确认前不写入资料', () => {
       return { id: c.id, snap: snapshot(s, c.id) }
     })()
     s.primary.push({ text: rich() })
-    s.conn.simulateReply(s.get(before.id).phone, 'hi (test)')
+    sendProof(s, s.get(before.id).phone)
     await s.advanceAi(10 * MIN)
     expect(snapshot(s, before.id)).toEqual(before.snap)
     const [d] = s.drafts(before.id)
@@ -119,7 +125,7 @@ describe('草稿档：建议确认前不写入资料', () => {
     const s = setupAi({ settings: { tierGlobal: 'draft', mergeWaitSec: 60 } })
     s.primary.push({ text: out({ reply: 'Thanks! (test)', suggested_stage: ['清单:验证视频'] }) })
     const c = s.creator('15556031', { stage: STAGE.talking })
-    s.conn.simulateReply(c.phone, 'here is my video (test)')
+    s.conn.simulateReply(c.phone, 'here is my video (test)', { type: 'video' })
     await s.advanceAi(2 * MIN)
     const [d] = s.drafts(c.id)
     expect(s.get(c.id)).toMatchObject({ stage: STAGE.talking, videoStatus: '未收到' })
@@ -166,6 +172,40 @@ describe('草稿档：建议确认前不写入资料', () => {
   })
 })
 
+describe('0.7.2：没有对应类型的消息，建议只记录、不应用', () => {
+  it('对方只发文字：清单、资料、阶段都不动，AI 记录写明原因', async () => {
+    for (const tier of ['draft', 'auto'] as const) {
+      const s = setupAi({ settings: { tierGlobal: tier } })
+      s.primary.push({ text: rich() })
+      const c = s.creator('15556041', { stage: STAGE.talking })
+      s.conn.simulateReply(c.phone, 'I already sent my profile and video (test)')
+      await s.advanceAi(2 * MIN)
+      if (tier === 'draft') {
+        const [d] = s.drafts(c.id)
+        expect(d!.suggestions.map((x) => x.id)).toEqual(['intent', 'tk'])
+        sendDraft(s.flowCtx, d!.id, d!.draftText!)
+      }
+      await s.flush()
+      expect(s.sentTo(c.phone)).toHaveLength(1)
+      expect(s.get(c.id)).toMatchObject({ stage: STAGE.talking, profileStatus: '未收到', videoStatus: '未收到', amazonUrl: null })
+      const actions = s.called(c.id)[0]!.actions.join()
+      expect(actions).toContain('没有链接')
+      expect(actions).toContain('没有视频')
+    }
+  })
+
+  it('对方只发了链接：只有亚马逊主页能应用；以前发过的视频不算', async () => {
+    const s = setupAi({ settings: { tierGlobal: 'auto' } })
+    const c = s.creator('15556042', { stage: STAGE.talking })
+    s.primary.push({ text: out({ intent_note: null }) }, { text: rich() })
+    s.conn.simulateReply(c.phone, '', { type: 'video' })
+    await s.advanceAi(3 * MIN)
+    s.conn.simulateReply(c.phone, 'www.amazon.com/shop/testcreatorv6 (test)')
+    await s.advanceAi(3 * MIN)
+    expect(s.get(c.id)).toMatchObject({ stage: STAGE.prep, profileStatus: '待审核', videoStatus: '未收到' })
+  })
+})
+
 describe('自动档：只有没问题的才应用，而且要等消息真正发出', () => {
   it('needs_human、低置信度、被拦截：不应用建议，整条转草稿', async () => {
     const cases = [
@@ -201,7 +241,7 @@ describe('自动档：只有没问题的才应用，而且要等消息真正发�
     s.primary.push({ text: rich() })
     const c = s.creator(phone, { stage: STAGE.prep })
     const before = snapshot(s, c.id)
-    s.conn.simulateReply(c.phone, 'here is my profile (test)')
+    sendProof(s, c.phone)
     s.clock.advance(2 * MIN)
     s.engine.tick()
     await s.ai.tick()

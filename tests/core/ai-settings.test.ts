@@ -92,13 +92,15 @@ describe('AI 设置', () => {
     expect(s.tierOverrides).toEqual({ 'reply|沟通中': 'auto', '*|沟通中': 'draft' })
   })
 
-  it('产品讲解、待下单不能交给 AI；已建联只用于跟进；明确拒绝不调用', () => {
+  it('0.7.2：产品讲解、待下单、已完成可以交给 AI（默认勾上，只用于回复）；已建联只用于跟进；明确拒绝不调用', () => {
     const { db, clock } = fresh()
-    expect(() => saveAiSettings(db, clock, { allowedStages: [STAGE.talking, STAGE.explain] })).toThrow(/人工处理/)
+    for (const st of [STAGE.refused, STAGE.unqualified]) expect(() => saveAiSettings(db, clock, { allowedStages: [STAGE.talking, st] })).toThrow()
     expect(() => saveAiSettings(db, clock, { allowedStages: ['已回复'] as never })).toThrow()
-    expect(() => saveAiSettings(db, clock, { allowedStages: [STAGE.toOrder] })).toThrow()
     const s = getAiSettings(db)
-    expect(stageAllowed(s, STAGE.explain, 'reply')).toBe(false)
+    for (const st of [STAGE.explain, STAGE.toOrder, STAGE.done]) {
+      expect(stageAllowed(s, st, 'reply')).toBe(true)
+      expect(stageAllowed(s, st, 'stage_notice')).toBe(false)
+    }
     expect(stageAllowed(s, STAGE.toOrder, 'followup')).toBe(false)
     expect(stageAllowed(s, STAGE.connected, 'followup')).toBe(true)
     expect(stageAllowed(s, STAGE.connected, 'reply')).toBe(false)

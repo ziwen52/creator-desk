@@ -3,10 +3,10 @@
  * 意向备注只是一句话的记录（AI 写或我手改），不触发任何动作；阶段变化只来自 AI 的阶段建议或我的按钮。
  */
 import { deleteCreators, getCreator, updateCreators, type Creator } from '../creators'
-import { enqueue, getOutboxSettings, templatesSentTo } from '../outbox'
-import { getTemplate } from '../templates'
+import { enqueue, enqueueOrSkip, getOutboxSettings, recordSkipped, templateTaskFor, type OutboxTask } from '../outbox'
+import { getTemplate, type Template } from '../templates'
 import { changed, mustGetCreator, renderFor, type FlowContext } from './context'
-import { beforeExplain, FlowError, stamp } from './stages'
+import { beforeExplain, FlowError, uniqueStamp } from './stages'
 import { addIgnored, addLog, deleteFlowDataFor, getAlert, getLogWithUndo, markUndone, removeIgnored, resolveAlert, resolveAlertsFor } from './store'
 import { cancelFlowTasks, changeStage, patchWithLog } from './transitions'
 import { STAGE } from '../stages'
@@ -79,33 +79,56 @@ export function unignorePhone(ctx: FlowContext, phone: string): boolean {
   return ok
 }
 
-/**
- * 发产品图：从「产品图片」素材里选一条（文字 + 图片），走发件箱。
- * - 我手动发（选素材、发产品图、草稿带的产品图）：可以反复发，编号带时刻，不会因为素材相同撞编号；
- * - source = 'AI'（自动任务）：同一条素材不重复发给同一位达人（编号不是「我明确点了发送」，人工参与、历史数据照常拦住）。
- */
-export function sendProductImages(ctx: FlowContext, id: number, templateId: number, source: '手动' | 'AI' = '手动'): { queued: boolean } {
+function productTemplate(ctx: FlowContext, id: number, templateId: number): { c: Creator; t: Template } {
   const c = mustGetCreator(ctx, id)
   if (c.blacklisted) throw new FlowError('达人在黑名单里，不能发送')
-  // 我手动发不限阶段；AI 自动建议发产品图仍然只在产品讲解之前
-  if (source === 'AI' && !beforeExplain(c.stage)) throw new FlowError(`「${c.stage}」AI 不能发产品图（只在产品讲解之前）`)
   if (c.phonePending) throw new FlowError('号码待解析，换算出手机号后才能发送')
   const t = getTemplate(ctx.db, templateId)
   if (!t || t.purpose !== 'product_images' || !t.enabled) throw new FlowError('请选择一条启用的「产品图片」素材')
-  if (source === 'AI' && templatesSentTo(ctx.db, c.id).has(t.id)) throw new FlowError('这条产品图片素材已经发给过这位达人')
+  return { c, t }
+}
+
+/** 我点「发产品图」：选一条「产品图片」素材（文字 + 图片），走发件箱。不限阶段，可以反复发（编号带时刻和序号）。 */
+export function sendProductImages(ctx: FlowContext, id: number, templateId: number): { queued: boolean } {
+  const { c, t } = productTemplate(ctx, id, templateId)
   const task = enqueue(ctx.db, ctx.clock, {
-    key: source === 'AI' ? `aiimg:${c.id}:${t.id}` : `product:${c.id}:${t.id}:${uniqueStamp(ctx)}`,
+    key: `product:${c.id}:${t.id}:${uniqueStamp(ctx.clock.now())}`,
     creatorId: c.id,
     phone: c.phone,
     scheduledAt: ctx.clock.now(),
     body: renderFor(ctx, c, t),
     images: t.images,
     templateId: t.id,
-    source: source === 'AI' ? 'AI' : '产品图片',
+    source: '产品图片',
     mode: getOutboxSettings(ctx.db).defaultMode
   })
   changed(ctx)
   return { queued: task !== null }
+}
+
+/**
+ * AI 回复带的产品图片（编号由 ai 给，带这次 AI 调用的编号）。「人工确认」只管我直接点的发送，这里都不用再确认：
+ * - approved（我点了「发送」的草稿）：我看过图片，不限阶段，可以重复发；
+ * - 自动档：只在产品讲解之前；同一条素材已经发给过 TA 就跳过，留一条「被跳过」的记录。
+ */
+export function sendAiImages(ctx: FlowContext, id: number, templateId: number, o: { key: string; approved: boolean; meta: Record<string, unknown> }): { task: OutboxTask; skipped: boolean } {
+  const { c, t } = productTemplate(ctx, id, templateId)
+  if (!o.approved && !beforeExplain(c.stage)) throw new FlowError(`「${c.stage}」AI 不能发产品图（只在产品讲解之前）`)
+  const input = {
+    key: o.key,
+    creatorId: c.id,
+    phone: c.phone,
+    scheduledAt: ctx.clock.now(),
+    body: renderFor(ctx, c, t),
+    images: t.images,
+    templateId: t.id,
+    source: o.approved ? '产品图片' : 'AI',
+    meta: o.meta
+  }
+  const before = o.approved ? null : templateTaskFor(ctx.db, c, t.id)
+  const res = before ? { task: recordSkipped(ctx.db, ctx.clock, input, before, '：这条素材已经发给过 TA'), skipped: true } : enqueueOrSkip(ctx.db, ctx.clock, input)
+  changed(ctx)
+  return res
 }
 
 /** 对话页「选素材发送」：我手动选一条素材（开场白、产品图片或范例），走发件箱。阶段不变。 */
@@ -116,7 +139,7 @@ export function sendTemplate(ctx: FlowContext, id: number, templateId: number): 
   const t = getTemplate(ctx.db, templateId)
   if (!t || !t.enabled) throw new FlowError('请选择一条启用的素材')
   const task = enqueue(ctx.db, ctx.clock, {
-    key: `manual:${c.id}:${t.id}:${uniqueStamp(ctx)}`,
+    key: `manual:${c.id}:${t.id}:${uniqueStamp(ctx.clock.now())}`,
     creatorId: c.id,
     phone: c.phone,
     scheduledAt: ctx.clock.now(),
@@ -129,10 +152,6 @@ export function sendTemplate(ctx: FlowContext, id: number, templateId: number): 
   changed(ctx)
   return { queued: task !== null }
 }
-
-/** 手动发送的编号尾巴：时刻 + 序号（同一毫秒点两次也不撞编号；重启后时刻不同） */
-let manualSeq = 0
-const uniqueStamp = (ctx: FlowContext): string => `${stamp(ctx.clock.now())}.${(++manualSeq).toString(36)}`
 
 export function dismissAlert(ctx: FlowContext, alertId: number): boolean {
   const ok = resolveAlert(ctx.db, ctx.clock, alertId)

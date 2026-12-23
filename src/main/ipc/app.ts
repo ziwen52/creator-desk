@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, dialog, type BrowserWindow } from 'electron'
 import type { Clock } from '../../core/clock'
-import { getSchemaVersion, listSettingChanges, readValue, writeValue, type Db } from '../../core/db'
+import { auditCreatorRefs, creatorAuditLines, getSchemaVersion, listSettingChanges, readValue, writeValue, type Db } from '../../core/db'
 import { buildLogExport, installLogBuffer, logTime } from '../log-buffer'
 import { contract, type UpdateStateView } from '../../contract'
 import { dataDir, dbFile } from '../paths'
@@ -33,6 +33,7 @@ export function registerAppIpc(deps: { db: Db; clock: Clock; control: () => Upda
     const text = buildLogExport({
       header: [`Creator Desk ${i.version}（${i.isDev ? '开发模式' : '正式版'}）导出于 ${logTime(now)}`, `数据目录：${i.dataDir}`, `数据库版本：${i.schemaVersion}`],
       changes: listSettingChanges(db, 50),
+      audit: creatorAuditLines(auditCreatorRefs(db)),
       lines: installLogBuffer().lines()
     })
     writeFileSync(r.filePath, text, 'utf8')

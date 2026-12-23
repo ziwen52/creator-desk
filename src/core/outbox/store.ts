@@ -91,6 +91,32 @@ export function enqueue(db: Db, clock: Clock, input: NewTask): OutboxTask | null
   return res.changes > 0 ? getTask(db, Number(res.lastInsertRowid)) : null
 }
 
+const fmtAt = (ms: number): string => {
+  const d = new Date(ms)
+  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+/** 因为和 dup 重复而不发的任务：也留一条在发件箱里（已取消，meta.skippedBy），写明和哪条重复；我可以点「重新发送」 */
+export function recordSkipped(db: Db, clock: Clock, input: NewTask, dup: OutboxTask, note = ''): OutboxTask {
+  return db.transaction(() => {
+    let task: OutboxTask | null = null
+    for (let n = 1; task === null; n++) task = enqueue(db, clock, { ...input, key: `${input.key}:skip${n}`, meta: { ...(input.meta ?? {}), skippedBy: dup.id } })
+    cancelTask(db, clock, task.id, `被跳过：与 #${dup.id}（${dup.key}，${TASK_STATUS_LABELS[dup.status]}，${fmtAt(dup.sentAt ?? dup.createdAt)}）重复${note}`)
+    return getTask(db, task.id)!
+  })()
+}
+
+/**
+ * 加入发件箱；编号撞上已有任务时：同一次 AI 调用重复触发 → 就是那条任务；否则留一条「被跳过」的记录，不能悄悄当成已发。
+ */
+export function enqueueOrSkip(db: Db, clock: Clock, input: NewTask): { task: OutboxTask; skipped: boolean } {
+  const task = enqueue(db, clock, input)
+  if (task) return { task, skipped: false }
+  const dup = getTaskByKey(db, input.key)!
+  if (dup.creatorId === (input.creatorId ?? null) && dup.meta?.aiRunId !== undefined && dup.meta.aiRunId === input.meta?.aiRunId) return { task: dup, skipped: false }
+  return { task: recordSkipped(db, clock, input, dup), skipped: true }
+}
+
 export function getTask(db: Db, id: number): OutboxTask | null {
   const row = db.prepare('SELECT * FROM outbox WHERE id = ?').get(id) as TaskRow | undefined
   return row ? toTask(row) : null
@@ -118,21 +144,63 @@ export function countByStatus(db: Db): Record<TaskStatus, number> {
   return out
 }
 
+/** 可以由软件发出的待发任务：全自动，或者「人工确认」的我已经点了「确认发送」 */
+const SENDABLE = `status = 'pending' AND (mode = 'auto' OR json_extract(meta, '$.confirmedAt') IS NOT NULL)`
+
+/** 到时间、等我点「确认发送」的任务（人工确认模式） */
+export function awaitingConfirm(db: Db, now: number): OutboxTask[] {
+  const rows = db
+    .prepare(`SELECT * FROM outbox WHERE status = 'pending' AND mode = 'manual' AND json_extract(meta, '$.confirmedAt') IS NULL AND scheduled_at <= ? ORDER BY scheduled_at, id`)
+    .all(now) as TaskRow[]
+  return rows.map(toTask)
+}
+
+/** 我点了「确认发送」：之后由软件按正常节奏发出文字和图片。返回是否确认了 */
+export function confirmTask(db: Db, clock: Clock, id: number): boolean {
+  const now = clock.now()
+  const res = db
+    .prepare(
+      `UPDATE outbox SET meta = json_set(COALESCE(meta, '{}'), '$.confirmedAt', ?), next_try_at = NULL, reason = NULL, updated_at = ?
+       WHERE id = ? AND status = 'pending' AND mode = 'manual' AND json_extract(meta, '$.confirmedAt') IS NULL`
+    )
+    .run(now, now, id)
+  return res.changes > 0
+}
+
+/** 我点「确认发送」的时间；没确认过（或全自动）返回 null */
+export const confirmedAt = (t: Pick<OutboxTask, 'meta'>): number | null => (typeof t.meta?.confirmedAt === 'number' ? t.meta.confirmedAt : null)
+
 /** 下一条到时间的待发任务（按计划时间先后） */
 export function nextDue(db: Db, now: number): OutboxTask | null {
   const row = db
     .prepare(
-      `SELECT * FROM outbox WHERE status = 'pending' AND scheduled_at <= ? AND (next_try_at IS NULL OR next_try_at <= ?)
+      `SELECT * FROM outbox WHERE ${SENDABLE} AND scheduled_at <= ? AND (next_try_at IS NULL OR next_try_at <= ?)
        ORDER BY scheduled_at, id LIMIT 1`
     )
     .get(now, now) as TaskRow | undefined
   return row ? toTask(row) : null
 }
 
+/** 到时间、可以由软件发、但还没发出的任务（在等时间段、每日上限、间隔、连接……），原因写在 reason 里 */
+export function waitingTasks(db: Db, now: number): OutboxTask[] {
+  return (db.prepare(`SELECT * FROM outbox WHERE ${SENDABLE} AND scheduled_at <= ? ORDER BY scheduled_at, id`).all(now) as TaskRow[]).map(toTask)
+}
+
+/** 被安全阀拦住时，把原因写到所有在等的任务上（不然点了发送却看不出为什么没发）。返回改了几条 */
+export function noteWaiting(db: Db, clock: Clock, reason: string): number {
+  const now = clock.now()
+  return db.prepare(`UPDATE outbox SET reason = ?, updated_at = ? WHERE ${SENDABLE} AND scheduled_at <= ? AND next_try_at IS NULL AND reason IS NOT ?`).run(reason, now, now, reason).changes
+}
+
+/** 「每个达人每天上限」顺延到明天、还没试过发送的任务，改回现在就能发（我把上限设成不限之后） */
+export function releaseDeferred(db: Db, clock: Clock): void {
+  db.prepare(`UPDATE outbox SET next_try_at = NULL, reason = NULL, updated_at = ? WHERE status = 'pending' AND attempts = 0 AND next_try_at IS NOT NULL`).run(clock.now())
+}
+
 /** 最早一条待发任务可以发的时间（计划时间和重试时间取较晚的）；没有待发任务返回 null */
 export function earliestPendingAt(db: Db): number | null {
   const row = db
-    .prepare(`SELECT MIN(MAX(scheduled_at, COALESCE(next_try_at, 0))) AS at FROM outbox WHERE status = 'pending'`)
+    .prepare(`SELECT MIN(MAX(scheduled_at, COALESCE(next_try_at, 0))) AS at FROM outbox WHERE ${SENDABLE}`)
     .get() as { at: number | null }
   return row.at
 }
@@ -184,13 +252,22 @@ export function tasksByKeyPrefix(db: Db, prefix: string): OutboxTask[] {
   return (db.prepare(`SELECT * FROM outbox WHERE task_key LIKE ? ESCAPE '\\' ORDER BY id`).all(like) as TaskRow[]).map(toTask)
 }
 
-/** 这位达人发过（已发）的话术编号：同一达人不重复收到同一条话术 */
-export function templatesSentTo(db: Db, creatorId: number): Set<number> {
-  const rows = db
-    .prepare(`SELECT DISTINCT template_id FROM outbox WHERE creator_id = ? AND template_id IS NOT NULL AND status IN ('pending', 'sending', 'sent')`)
-    .all(creatorId) as { template_id: number }[]
-  return new Set(rows.map((r) => r.template_id))
+/** 这位达人已经收到（或正在等发）这条素材的任务。号码也要对上：旧版本删掉达人后 ID 会分给别人 */
+export function templateTaskFor(db: Db, creator: { id: number; phone: string }, templateId: number): OutboxTask | null {
+  const row = db
+    .prepare(`SELECT * FROM outbox WHERE creator_id = ? AND phone = ? AND template_id = ? AND status IN ('pending', 'sending', 'sent') ORDER BY id DESC LIMIT 1`)
+    .get(creator.id, creator.phone, templateId) as TaskRow | undefined
+  return row ? toTask(row) : null
 }
+
+/** 这位达人建档之后的开场白任务（不管什么状态）：重复点「发送开场白」不会重复加 */
+export function openerTaskFor(db: Db, creator: { id: number; createdAt: number }): OutboxTask | null {
+  const row = db.prepare(`SELECT * FROM outbox WHERE creator_id = ? AND kind = 'open' AND created_at >= ? ORDER BY id DESC LIMIT 1`).get(creator.id, creator.createdAt) as TaskRow | undefined
+  return row ? toTask(row) : null
+}
+
+/** 任务属于流程的这一步：编号就是它（旧版本），或后面带着 AI 调用编号（step:r57.xxx:0） */
+export const isStepTask = (taskKey: string, step: string): boolean => taskKey === step || taskKey.startsWith(`${step}:r`)
 
 /**
  * 取消这位达人还没发（待发）的任务。prefixes 为空 = 全部；否则只取消编号以其中之一开头的。
@@ -225,7 +302,8 @@ export function cancelTask(db: Db, clock: Clock, id: number, reason: string): bo
 export function requeueTask(db: Db, clock: Clock, id: number): boolean {
   const now = clock.now()
   const task = getTask(db, id)
-  if (!task) return false
+  // 达人已删除的任务只留作记录，不能再发
+  if (!task || task.meta?.deletedCreatorId !== undefined) return false
   const parts = task.parts.map((p) => (p.status === 'failed' ? { ...p, status: 'pending' as const, reason: null } : p))
   const res = db
     .prepare(

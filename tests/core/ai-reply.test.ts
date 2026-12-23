@@ -107,7 +107,7 @@ describe('回复：新消息 → 合并等待 → 调用 → 按档位处理', (
     expect(s.runs(c.id)[0]).toMatchObject({ status: 'skipped' })
   })
 
-  it('暂停 AI、黑名单、骗子、产品讲解：不调用', async () => {
+  it('暂停 AI、黑名单、骗子、明确拒绝、不符合要求：不调用', async () => {
     const s = setupAi({ settings: { tierGlobal: 'auto' } })
     s.primary.push({ text: out() })
     const a = s.creator('15550011', { stage: STAGE.talking, aiPaused: true })
@@ -115,8 +115,9 @@ describe('回复：新消息 → 合并等待 → 调用 → 按档位处理', (
     updateCreators(s.db, s.clock, [b.id], { blacklisted: true })
     const sc = s.creator('15550013', { stage: STAGE.talking })
     updateCreators(s.db, s.clock, [sc.id], { scammer: true, blacklisted: true })
-    const p = s.creator('15550014', { stage: STAGE.explain })
-    for (const c of [a, b, sc, p]) s.conn.simulateReply(c.phone, 'hello?')
+    const p = s.creator('15550014', { stage: STAGE.refused })
+    const u = s.creator('15550015', { stage: STAGE.unqualified })
+    for (const c of [a, b, sc, p, u]) s.conn.simulateReply(c.phone, 'hello?')
     await s.advanceAi(3 * MIN)
     expect(s.primary.calls).toHaveLength(0)
     expect(listTasks(s.db).filter((t) => t.source === 'AI')).toHaveLength(0)

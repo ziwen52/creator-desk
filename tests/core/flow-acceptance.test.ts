@@ -111,7 +111,9 @@ describe('迁移 006：原黑名单', () => {
     const clock = createManualClock(Date.UTC(2026, 11, 1))
     const upTo5 = builtinMigrations().filter((m) => m.version <= 5)
     const first = openDatabase({ file, clock, migrations: upTo5 })
-    const mk = (phone: string, stage: string) => insertCreator(first.db, clock, { phone, stage })!.id
+    // 旧结构的库：直接写表（新版的建档函数要用后来的迁移）
+    const mk = (phone: string, stage: string) =>
+      Number(first.db.prepare('INSERT INTO creators (phone, stage, created_at, updated_at) VALUES (?, ?, ?, ?)').run(phone, stage, clock.now(), clock.now()).lastInsertRowid)
     const quit = mk('15550421', STAGE.talking)
     const refused = mk('15550422', STAGE.refused)
     const scam = mk('15550423', STAGE.unqualified)

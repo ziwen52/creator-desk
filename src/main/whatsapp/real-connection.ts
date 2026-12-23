@@ -3,7 +3,7 @@
  * 状态由 deriveStatus 从「页面状态 + 启动自检 + wa-js 连接模式」推导。
  */
 import { readFile, stat } from 'node:fs/promises'
-import { basename, extname } from 'node:path'
+import { basename, dirname, extname } from 'node:path'
 import { z } from 'zod'
 import type { Clock } from '../../core/clock'
 import {
@@ -16,6 +16,7 @@ import {
   type StatusInfo,
   type WaMessage
 } from '../../core/connection'
+import { sniffImage } from '../../core/templates'
 import { BridgeError, type BridgeClient } from './bridge-client'
 import { viewState, type ViewHooks } from './view'
 import { judgeSend } from './send-result'
@@ -63,11 +64,11 @@ const mediaResultSchema = z.union([
 
 const sendResultSchema = z.union([
   z.object({ error: z.literal('NOT_REGISTERED') }),
-  z.object({ id: z.string(), ack: z.number(), result: z.string().nullable().optional(), mediaStage: z.string().nullable().optional() })
+  z.object({ id: z.string(), ack: z.number(), result: z.string().nullable().optional(), mediaStage: z.string().nullable().optional(), trace: z.array(z.string()).optional() })
 ])
 
 
-const SEND_TIMEOUT_MS = 120_000
+const SEND_TIMEOUT_MS = 180_000
 const MAX_IMAGE_BYTES = 16 * 1024 * 1024
 const IMAGE_TYPES: Record<string, string> = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif' }
 
@@ -175,19 +176,25 @@ export function createRealConnection(clock: Clock, log: (msg: string, err?: unkn
     }
   }
 
-  async function send(method: 'sendText' | 'sendImage', params: Record<string, unknown>): Promise<{ id: string; at: number }> {
+  async function send(method: 'sendText' | 'sendImage', params: Record<string, unknown>, what: string): Promise<{ id: string; at: number }> {
     assertConnected()
+    const startedAt = clock.now()
+    // 日志只写文件信息和发送结果，不写号码和内容
+    const note = (text: string): void => log(`[发送] ${what} · 用时 ${((clock.now() - startedAt) / 1000).toFixed(1)} 秒 · ${text}`)
     let result: unknown
     try {
       result = await client().request(method, params, SEND_TIMEOUT_MS)
     } catch (error) {
       // 调用已经发出，无法确定是否发出：交给发件箱先核对聊天记录再决定是否重试
       const why = error instanceof BridgeError && error.timedOut ? '超时' : error instanceof Error ? error.message : String(error)
+      note(`没有拿到结果：${why}`)
       throw new ConnectionError('POSSIBLY_SENT', `发送结果不确定：${why}`)
     }
     const r = sendResultSchema.parse(result)
+    if ('error' in r) note('号码未注册')
     if ('error' in r) throw new ConnectionError('NOT_REGISTERED', '号码未注册 WhatsApp')
     const verdict = judgeSend(r)
+    note(`${verdict === 'ok' ? '已发出' : `${verdict.code}（${verdict.message}）`} · ack=${r.ack} result=${r.result ?? '无'} 上传=${r.mediaStage ?? '无'} · ${(r.trace ?? []).join(' → ')}`)
     if (verdict !== 'ok') throw new ConnectionError(verdict.code, verdict.message, r.id || null)
     return { id: r.id, at: clock.now() }
   }
@@ -202,14 +209,17 @@ export function createRealConnection(clock: Clock, log: (msg: string, err?: unkn
     refresh,
     lastBridgeStatus: () => lastStatus,
     status: () => current,
-    sendText: (phone, text) => send('sendText', { phone: normalizePhone(phone), text }),
+    sendText: (phone, text) => send('sendText', { phone: normalizePhone(phone), text }, '文字'),
     async sendImage(phone, filePath, caption) {
       const mimetype = IMAGE_TYPES[extname(filePath).toLowerCase()]
       if (!mimetype) throw new ConnectionError('SEND_FAILED', `不支持的图片格式：${extname(filePath)}`)
       const info = await stat(filePath)
       if (info.size > MAX_IMAGE_BYTES) throw new ConnectionError('SEND_FAILED', '图片超过 16MB')
-      const base64 = (await readFile(filePath)).toString('base64')
-      return send('sendImage', { phone: normalizePhone(phone), base64, mimetype, filename: basename(filePath), caption: caption ?? '' })
+      const bytes = await readFile(filePath)
+      const real = sniffImage(bytes)
+      const what = `图片 ${basename(filePath)}（${Math.round(info.size / 1024)} KB，按 ${mimetype} 发，文件头 ${real ?? '认不出'}，目录 ${dirname(filePath)}）`
+      const base64 = bytes.toString('base64')
+      return send('sendImage', { phone: normalizePhone(phone), base64, mimetype, filename: basename(filePath), caption: caption ?? '' }, what)
     },
     async getMessages(phone, limit) {
       assertConnected()

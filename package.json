@@ -1,7 +1,7 @@
 {
   "name": "creator-desk",
   "productName": "Creator Desk",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "Desktop workspace for managing creator sampling collaborations over WhatsApp.",
   "private": true,
   "main": "./out/main/index.js",
@@ -32,6 +32,7 @@
     "clean:dev": "node scripts/clean.mjs dev",
     "clean:all": "node scripts/clean.mjs all",
     "disk": "node scripts/disk.mjs",
+    "check:creator-ids": "node scripts/check-creator-ids.mjs",
     "check:secrets": "node scripts/check-secrets.mjs"
   },
   "dependencies": {

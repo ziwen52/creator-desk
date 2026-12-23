@@ -82,6 +82,8 @@ export function maskLogLine(line: string): string {
 export interface LogExportInput {
   header: string[]
   changes: { at: number; scope: string; label: string; from: string; to: string }[]
+  /** 旧数据检查结果（只有记录编号和时间，不含号码） */
+  audit?: string[]
   lines: string[]
 }
 
@@ -93,6 +95,7 @@ export function buildLogExport(input: LogExportInput): string {
     '== 最近的设置修改 ==',
     ...input.changes.map((c) => `${logTime(c.at)} ${c.scope} · ${c.label}：${maskSensitive(c.from)} → ${maskSensitive(c.to)}`),
     '',
+    ...(input.audit ? ['== 旧数据检查（已删除达人的数据有没有关联到新达人，只读）==', ...input.audit, ''] : []),
     `== 运行日志（本次启动以来，最多 ${LOG_LIMIT} 行；号码只留后四位，邮箱已遮盖）==`,
     ...input.lines.map(maskLogLine)
   ].join('\r\n')

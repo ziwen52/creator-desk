@@ -15,6 +15,8 @@ describe('需要你处理', () => {
     const s = setupAi({ settings: { tierGlobal: 'draft' } })
     s.primary.push(
       { text: out({ reply: null, intent_note: null, needs_human: true, needs_human_reason: '测试：对方问能不能改条款' }) },
+      // 0.7.2：没写回复会再要一次；还是没有就只留待办
+      { text: out({ reply: null, intent_note: null, needs_human: true }) },
       { text: 'not json' },
       { text: 'still not json' },
       { text: out({ reply: 'see https://unknown.example.test/x' }) }

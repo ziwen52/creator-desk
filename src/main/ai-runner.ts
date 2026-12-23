@@ -5,14 +5,17 @@
 import { join } from 'node:path'
 import { rmSync } from 'node:fs'
 import type { Clock } from '../core/clock'
-import { createAdapter, createAiService, createRouter, getAiSettings, type AdapterConfig, type AdapterRouter, type AiService, type ModelAdapter } from '../core/ai'
+import { barState, createAdapter, createAiService, createRouter, getAiSettings, type AdapterConfig, type AdapterRouter, type AiService, type ModelAdapter } from '../core/ai'
 import { notifyMe, type FlowContext } from '../core/flow'
+import { contract } from '../contract'
+import type { Push } from './ipc/handle'
 import type { KeySlot } from '../preload/api'
 import { getKey } from './ai-keys'
 import { dataDir } from './paths'
 import { imageTools } from './image-tools'
 
 export const AI_TICK_MS = 5_000
+const MAX_WAKE_MS = 5 * 60_000
 
 export interface AiRunner {
   service: AiService
@@ -24,7 +27,7 @@ export interface AiRunner {
 
 export const sandboxRoot = (): string => join(dataDir(), 'ai-sandbox')
 
-export function startAiRunner(opts: { ctx: FlowContext; clock: Clock; mediaDir: string }): AiRunner {
+export function startAiRunner(opts: { ctx: FlowContext; clock: Clock; mediaDir: string; push: Push }): AiRunner {
   const { ctx, clock } = opts
   // 上次异常退出留下的临时目录
   rmSync(sandboxRoot(), { recursive: true, force: true })
@@ -39,7 +42,21 @@ export function startAiRunner(opts: { ctx: FlowContext; clock: Clock; mediaDir: 
     adapters,
     onSwitch: (reason) => notifyMe(ctx, { key: `ai-switch:${Math.floor(clock.now() / 60_000)}`, creatorId: null, title: 'AI 已切到备用模型', body: reason })
   })
-  const service = createAiService({ ctx, router, vision: { adapters, image: imageTools, mediaDir: opts.mediaDir } })
+  const wakes = new Set<NodeJS.Timeout>()
+  // 状态变化马上推给助手栏；有等着的调用就在它到点时检查一次，不用等下一个 5 秒
+  const onState = (creatorId: number): void => {
+    const pending = service.pending(creatorId)
+    opts.push(contract.ai.onState, { creatorId, bar: barState(ctx, creatorId, pending) })
+    if (!pending || pending.running) return
+    const wait = Math.max(0, pending.dueAt - clock.now())
+    if (wait > MAX_WAKE_MS) return
+    const t = setTimeout(() => {
+      wakes.delete(t)
+      tick()
+    }, wait)
+    wakes.add(t)
+  }
+  const service = createAiService({ ctx, router, onState, vision: { adapters, image: imageTools, mediaDir: opts.mediaDir } })
   ctx.ai = service.hooks
 
   // 正在调用的达人会被跳过（service 里标了 running），所以每次检查不用等上一次的调用结束
@@ -53,6 +70,7 @@ export function startAiRunner(opts: { ctx: FlowContext; clock: Clock; mediaDir: 
     adapterFor,
     dispose() {
       clearInterval(timer)
+      for (const t of wakes) clearTimeout(t)
       ctx.ai = undefined
     }
   }

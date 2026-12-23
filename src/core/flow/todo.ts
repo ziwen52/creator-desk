@@ -11,6 +11,7 @@ import { clearAttention } from './attention'
 import { changed, mustGetCreator, who, type FlowContext } from './context'
 import type { AlertKind, FlowAlert, FlowAlertWithPhone, PendingView, SnoozeChoice } from './model'
 import { listOpenAlerts, listTodoStates, resolveAlert, setTodoState } from './store'
+import { isFreshHint } from './hints'
 import { pendingReplies, pendingReviews } from './why'
 
 export const NOTICE_COLLAPSE_MS = 3 * 86_400_000
@@ -91,7 +92,7 @@ export function pendingView(ctx: FlowContext): PendingView {
     .map((s) => ({ creatorId: s.creatorId, phone: phoneOf(s.creatorId) ?? '', until: s.snoozeUntil! }))
     .filter((s) => s.phone)
   const hidden = new Set(snoozed.map((s) => s.creatorId))
-  const open = listOpenAlerts(db).filter((a) => a.creatorId === null || !hidden.has(a.creatorId))
+  const open = listOpenAlerts(db).filter((a) => (a.creatorId === null || !hidden.has(a.creatorId)) && (a.kind !== 'hint' || isFreshHint(ctx, a)))
   const replies = pendingReplies(ctx).filter((r) => {
     if (hidden.has(r.creatorId)) return false
     const d = states.get(r.creatorId)?.dismissedAt

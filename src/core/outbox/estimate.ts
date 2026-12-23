@@ -24,7 +24,7 @@ export function estimateNextSend(db: Db, clock: Clock, isRefused: IsRefused): Ne
     reason = '随机间隔'
   }
   const limit = dailyLimit(db, clock, isRefused)
-  if (limit.usedToday >= limit.limit && at < nextLocalDay(now)) {
+  if (limit.limit !== null && limit.usedToday >= limit.limit && at < nextLocalDay(now)) {
     at = nextLocalDay(now)
     reason = '今天已达每日上限，明天再发'
   }

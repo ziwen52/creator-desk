@@ -57,6 +57,37 @@ describe('默认值', () => {
   })
 })
 
+describe('0.7.2 上限可以设为不限', () => {
+  it('默认关闭；打开每日不限后不按上限拦，预热和异常减半不起作用，时间段和间隔照常；关闭后恢复原来的数字', () => {
+    const { db, clock } = setup()
+    expect(getSafetyConfig(db)).toMatchObject({ dailyUnlimited: false, perCreatorUnlimited: false })
+    saveSafetyConfig(db, clock, { dailyLimit: 1, windowAllDay: true })
+    const send = () => recordSend(db, clock, { phone: '15550001', kind: 'other', auto: false, outcome: 'sent', isRefused: never })
+    const check = () => checkSend(db, clock, { phone: '15550002', auto: false, isRefused: never })
+    send()
+    expect(check()).toMatchObject({ ok: false, gate: 'interval' })
+    clock.advance(120_000)
+    expect(check()).toMatchObject({ ok: false, gate: 'daily' })
+    saveSafetyConfig(db, clock, { dailyUnlimited: true, warmupEnabled: true })
+    expect(check()).toEqual({ ok: true })
+    expect(dailyLimit(db, clock, never)).toMatchObject({ limit: null, usedToday: 1 })
+    saveSafetyConfig(db, clock, { dailyUnlimited: false, warmupEnabled: false })
+    expect(getSafetyConfig(db).dailyLimit).toBe(1)
+    expect(check()).toMatchObject({ ok: false, gate: 'daily' })
+  })
+
+  it('同一个人的自动消息不限：不再按条数拦', () => {
+    const { db, clock } = setup()
+    saveSafetyConfig(db, clock, { perCreatorDailyAuto: 1, windowAllDay: true })
+    recordSend(db, clock, { phone: '15550001', kind: 'other', auto: true, outcome: 'sent', isRefused: never })
+    clock.advance(120_000)
+    const check = () => checkSend(db, clock, { phone: '15550001', auto: true, isRefused: never })
+    expect(check()).toMatchObject({ ok: false, gate: 'per_creator' })
+    saveSafetyConfig(db, clock, { perCreatorUnlimited: true })
+    expect(check()).toEqual({ ok: true })
+  })
+})
+
 describe('参数校验', () => {
   it('正式模式下随机间隔最小值不能低于 30 秒；开发模式允许低到 5 秒', () => {
     const ctx = setup()

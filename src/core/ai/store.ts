@@ -1,6 +1,6 @@
 /** ai 自己的表：ai_runs（每次调用的记录、草稿）、ai_triggers（已经调用过的触发，保证同一条只调用一次）。 */
 import type { Clock } from '../clock'
-import type { Db } from '../db'
+import { nextId, type Db } from '../db'
 import type { Suggestion } from './model'
 import type { RunTrigger, Tier } from './model'
 
@@ -129,10 +129,10 @@ export function insertRun(db: Db, clock: Clock, r: NewRun): AiRun {
   const now = clock.now()
   const res = db
     .prepare(
-      `INSERT INTO ai_runs (creator_id, trigger, trigger_ref, refs, info, status, tier, baseline_on, stage, error, outcome, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO ai_runs (id, creator_id, trigger, trigger_ref, refs, info, status, tier, baseline_on, stage, error, outcome, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    .run(r.creatorId, r.trigger, r.triggerRef, JSON.stringify(r.refs), JSON.stringify(r.info), r.status, r.tier, r.baselineOn ? 1 : 0, r.stage, r.error ?? null, r.outcome ?? null, now, now)
+    .run(nextId(db, 'ai_runs'), r.creatorId, r.trigger, r.triggerRef, JSON.stringify(r.refs), JSON.stringify(r.info), r.status, r.tier, r.baselineOn ? 1 : 0, r.stage, r.error ?? null, r.outcome ?? null, now, now)
   return getRun(db, Number(res.lastInsertRowid))!
 }
 
@@ -243,10 +243,24 @@ export function openDrafts(db: Db, creatorId?: number): AiRun[] {
   return (rows as RunRow[]).map(toRun)
 }
 
+/** 还在显示的影子内容（「AI 会怎么写」） */
+export function openShadows(db: Db, creatorId: number): AiRun[] {
+  const rows = db.prepare(`SELECT * FROM ai_runs WHERE creator_id = ? AND tier = 'shadow' AND trigger != 'vision' AND outcome IN ('logged', 'failed')`).all(creatorId) as RunRow[]
+  return rows.map(toRun)
+}
+
 /** 这位达人还有「等消息发出后应用」的建议的调用 */
 export function runsWithQueued(db: Db, creatorId?: number): AiRun[] {
   const q = `SELECT * FROM ai_runs WHERE ${creatorId === undefined ? '' : 'creator_id = ? AND '}suggestions LIKE '%"status":"queued"%' ORDER BY id`
   const rows = (creatorId === undefined ? db.prepare(q).all() : db.prepare(q).all(creatorId)) as RunRow[]
+  return rows.map(toRun)
+}
+
+/** 已经排进发件箱、还没核对完各部分结果的回复 */
+export function runsToSettle(db: Db): AiRun[] {
+  const rows = db
+    .prepare(`SELECT * FROM ai_runs WHERE outcome IN ('queued', 'sent', 'edited') AND json_extract(info, '$.sends') IS NOT NULL AND json_extract(info, '$.settled') IS NULL ORDER BY id`)
+    .all() as RunRow[]
   return rows.map(toRun)
 }
 
@@ -294,6 +308,11 @@ export function pruneRuns(db: Db, before: number): number {
     db.prepare(`DELETE FROM ai_triggers WHERE run_id IN (SELECT id FROM ai_runs WHERE created_at < ? AND outcome != 'draft')`).run(before)
     return db.prepare(`DELETE FROM ai_runs WHERE created_at < ? AND outcome IS NOT 'draft' AND status != 'running'`).run(before).changes
   })()
+}
+
+/** 合并达人：AI 记录移到目标达人 */
+export function moveRuns(db: Db, fromId: number, toId: number): void {
+  db.prepare('UPDATE ai_runs SET creator_id = ? WHERE creator_id = ?').run(toId, fromId)
 }
 
 /** 删除达人时一起删掉 */

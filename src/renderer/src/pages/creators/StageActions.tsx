@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { CreatorView, FlowAction } from '../../../../preload/api'
 import { unfinished } from './ChecklistPanel'
-import { promptText } from './flow-ui'
+import { askText } from '../../ask-text'
 import { GATE_ADVANCE, STAGE } from '../../../../core/stages'
 
 const ADVANCE: Readonly<Record<string, string>> = GATE_ADVANCE
@@ -13,8 +13,8 @@ export function StageActions(props: { creator: CreatorView; run: (a: FlowAction,
   const [orderNo, setOrderNo] = useState('')
   const [eta, setEta] = useState('')
   const [videoUrl, setVideoUrl] = useState(c.videoUrl ?? '')
-  const unqualified = (): void => {
-    const note = promptText('不符合要求的说明（可不填）', false)
+  const unqualified = async (): Promise<void> => {
+    const note = await askText('不符合要求的说明（可不填）', false)
     if (note !== null) run({ kind: 'rejectUnqualified', id: c.id, note })
   }
   const next = ADVANCE[c.stage]
@@ -38,7 +38,7 @@ export function StageActions(props: { creator: CreatorView; run: (a: FlowAction,
             >
               进入产品讲解
             </button>
-            <button type="button" className="button danger" disabled={busy} onClick={unqualified}>不符合要求</button>
+            <button type="button" className="button danger" disabled={busy} onClick={() => void unqualified()}>不符合要求</button>
           </div>
         </div>
       )

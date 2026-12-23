@@ -5,19 +5,21 @@
  */
 import { getCreator, type Creator } from '../creators'
 import { stageIs } from '../stages'
-import { isEndStage, needsAttention, notifyMe, sendProductImages, type FlowContext } from '../flow'
-import { lastOutgoingAt } from '../messages'
-import { enqueue } from '../outbox'
+import { TAKEOVER_CHECK_DELAY_MS, isEndStage, needsAttention, notifyMe, type FlowContext } from '../flow'
+import { lastOutgoingAt, listMessages } from '../messages'
 import { getSafetyConfig } from '../safety'
 import { startOfLocalDay } from '../clock'
+import type { Db } from '../db'
 import type { AdapterRouter } from './adapters'
 import { buildPrompt, type PromptTrigger } from './context'
 import { intercept } from './intercept'
-import { parseAiOutput, type AiOutput } from './schema'
+import { callModel } from './call-model'
 import { getAiSettings, stageAllowed, stricterTier, tierFor, type AiSettings } from './settings'
-import { callsSince, claimRefs, insertRun, messagesSince, releaseRefs, updateRun, type AiRun } from './store'
+import { callsSince, claimRefs, getRun, insertRun, messagesSince, releaseRefs, updateRun, type AiRun } from './store'
 import type { Suggestion } from './model'
 import { applySuggestions, markSuggestions, suggestionsFrom } from './suggestions'
+import { enqueueReply, settleRun } from './delivery'
+import { evidenceOf } from './triggers'
 import { AI_TRIGGER_LABELS, type AiTrigger, type Tier } from './model'
 
 export interface RunnerDeps {
@@ -49,6 +51,14 @@ export type Current = { ok: true } | { ok: false; retry: boolean; reason: string
 /** 人工参与中（我手动发过消息、还没到期） */
 export const isEngaged = (c: Creator, now: number): boolean => c.takeoverUntil !== null && c.takeoverUntil > now
 
+/**
+ * 我刚手动发过消息、还没到判断人工参与的时间（发出 20 秒后才判断）：对方这时又来消息，也按人工参与处理，只写草稿。
+ */
+function justSentByHand(db: Db, c: Creator, now: number): boolean {
+  const out = listMessages(db, c.phone, 10).filter((m) => m.direction === 'out').at(-1)
+  return out?.source === 'manual' && now - out.sentAt <= TAKEOVER_CHECK_DELAY_MS + 10_000
+}
+
 const who = (c: Creator): string => c.name?.trim() || `达人 #${c.id}`
 
 export function primaryOf(j: JobInput): AiTrigger {
@@ -72,35 +82,18 @@ export function skipReason(s: AiSettings, c: Creator, trigger: AiTrigger, now: n
   return null
 }
 
-/** 档位；人工参与中最多到草稿（只写草稿、不自动发、不自动应用建议） */
-function tierOf(s: AiSettings, j: JobInput, c: Creator, now: number): Tier {
+/** 档位；人工参与中、产品讲解 / 待下单 / 已完成最多到草稿（只写草稿、不自动发、不自动应用建议） */
+function tierOf(db: Db, s: AiSettings, j: JobInput, c: Creator, now: number): Tier {
   if (j.forceShadow) return 'shadow'
   let t = tierFor(s, primaryOf(j), c.stage)
   if (j.notices.length) t = stricterTier(t, tierFor(s, 'stage_notice', c.stage))
-  if (isEngaged(c, now) || j.maxDraft) t = stricterTier(t, 'draft')
+  if (isEngaged(c, now) || j.maxDraft || stageIs(c.stage, 'aiDraftOnly') || justSentByHand(db, c, now)) t = stricterTier(t, 'draft')
   return t
 }
 
-function taskKeyOf(j: JobInput, runId: number): string {
-  return j.followup?.key ?? j.notices[0]?.key ?? `ai:${runId}`
-}
-
-export async function callModel(deps: RunnerDeps, s: AiSettings, system: string, user: string, trigger: AiTrigger) {
-  const timeoutMs = s.timeoutSec * 1000
-  let res = await deps.router.call({ system, user, timeoutMs })
-  if (!res.ok) return { res, output: null as AiOutput | null, raw: res.text, error: res.error ?? '调用失败' }
-  let parsed = parseAiOutput(res.text, trigger)
-  let raw = res.text
-  if (!parsed.ok) {
-    // 格式不对：重试 1 次
-    const retry = await deps.router.call({ system, user: `${user}\n\n（上一次的输出不符合格式：${parsed.error.slice(0, 200)}。请只输出规定格式的 JSON。）`, timeoutMs })
-    raw = `${raw}\n----- 重试 -----\n${retry.text}`
-    if (!retry.ok) return { res: retry, output: null, raw, error: retry.error ?? '调用失败' }
-    res = retry
-    parsed = parseAiOutput(retry.text, trigger)
-    if (!parsed.ok) return { res, output: null, raw, error: `输出格式错误（已重试 1 次）：${parsed.error}` }
-  }
-  return { res, output: parsed.value, raw, error: null }
+/** 任务编号的开头：跟进 / 阶段通知用流程给的编号；进发件箱时后面再带上这次 AI 调用的编号 */
+function taskBaseOf(j: JobInput): string {
+  return j.followup?.key ?? j.notices[0]?.key ?? 'ai'
 }
 
 export async function executeJob(deps: RunnerDeps, j: JobInput, current: () => Current): Promise<RunEnd> {
@@ -111,7 +104,7 @@ export async function executeJob(deps: RunnerDeps, j: JobInput, current: () => C
   const c0 = getCreator(db, j.creatorId)
   if (!c0) return { kind: 'done', run: null }
   const trigger = primaryOf(j)
-  const tier0 = tierOf(s, j, c0, now)
+  const tier0 = tierOf(db, s, j, c0, now)
   const info: Record<string, unknown> = {
     followup: j.followup,
     notices: j.notices,
@@ -159,7 +152,7 @@ export async function executeJob(deps: RunnerDeps, j: JobInput, current: () => C
   }
   const built = buildPrompt(db, c0, pt, s, deps.nonce())
   updateRun(db, clock, run.id, { prompt: `${built.system}\n\n========== 用户内容 ==========\n\n${built.user}` })
-  const r = await callModel(deps, s, built.system, built.user, pt.primary)
+  const r = await callModel(deps, s, built.system, built.user, pt.primary, pt.primary === 'reply')
   const meta = { adapter: r.res.adapter, model: r.res.model, durationMs: r.res.durationMs, tokensIn: r.res.tokensIn, tokensOut: r.res.tokensOut, rawOutput: r.raw || null }
 
   // 4. 模型返回后再检查一次：新消息 → 作废重来；总开关关了、暂停 AI、我手动回复了 → 取消并记录原因
@@ -176,11 +169,11 @@ export async function executeJob(deps: RunnerDeps, j: JobInput, current: () => C
     updateRun(db, clock, run.id, { ...meta, status: 'done', outcome: 'void', error: `模型返回后取消：${cancel ?? '达人已删除'}` })
     return { kind: 'done', run }
   }
-  // 调用期间我手动回复了：最多到草稿
+  // 调用期间我手动回复了，或者我把阶段改成了只写草稿的阶段：最多到草稿
   let tier = tier0
-  const engagedNow = tier === 'auto' && isEngaged(c, clock.now())
+  const engagedNow = tier === 'auto' && (isEngaged(c, clock.now()) || stageIs(c.stage, 'aiDraftOnly') || justSentByHand(db, c, clock.now()))
   if (engagedNow) tier = 'draft'
-  const taskKey = taskKeyOf(job, run.id)
+  const taskKey = taskBaseOf(job)
   const attention = (reason: string): void => {
     if (tier !== 'shadow') needsAttention(ctx, c.id, reason)
   }
@@ -195,12 +188,14 @@ export async function executeJob(deps: RunnerDeps, j: JobInput, current: () => C
   }
   const o = r.output
 
-  // 6. 建议：先保存，不立即写入
-  const { suggestions: found, notes } = suggestionsFrom(c, o)
+  // 6. 建议：先保存，不立即写入；清单项要对方这次的新消息里确实有链接 / 视频
+  const evidence = evidenceOf(db, job.replyRefs)
+  const { suggestions: found, notes } = suggestionsFrom(c, o, evidence)
   const actions = [...notes]
   if (tier !== 'shadow' && isEngaged(c, clock.now())) actions.push('人工参与中：只写草稿、不自动发、不自动应用建议')
-  const productId = o.product_image_template_id !== null && built.productIds.includes(o.product_image_template_id) ? o.product_image_template_id : null
-  if (o.product_image_template_id !== null && productId === null) actions.push(`产品图片素材 ${o.product_image_template_id} 不存在或没启用，没有发`)
+  const draftOnly = stageIs(c.stage, 'aiDraftOnly')
+  const productId = !draftOnly && o.product_image_template_id !== null && built.productIds.includes(o.product_image_template_id) ? o.product_image_template_id : null
+  if (o.product_image_template_id !== null && productId === null) actions.push(`产品图片素材 ${o.product_image_template_id} ${draftOnly ? `没有带上：「${c.stage}」只写文字草稿` : '不存在或没启用，没有发'}`)
   info.productImage = productId
   const parsed = o as unknown as Record<string, unknown>
 
@@ -212,8 +207,8 @@ export async function executeJob(deps: RunnerDeps, j: JobInput, current: () => C
   if (o.reply !== null) {
     if (stageIs(c.stage, 'neverSend')) blocked.push(`达人阶段是「${c.stage}」，不自动发消息`)
     // 和发送前检查用同一个上限（v0.7.1 合并）：发送与安全 →「每个达人每天最多自动消息数」
-    const perCreator = getSafetyConfig(db).perCreatorDailyAuto
-    if (messagesSince(db, c.id, startOfLocalDay(clock.now())) >= perCreator) blocked.push(`这位达人今天的自动消息已到上限（${perCreator} 条）`)
+    const { perCreatorDailyAuto: perCreator, perCreatorUnlimited } = getSafetyConfig(db)
+    if (!perCreatorUnlimited && messagesSince(db, c.id, startOfLocalDay(clock.now())) >= perCreator) blocked.push(`这位达人今天的自动消息已到上限（${perCreator} 条）`)
   }
   // 原因优先用 AI 自己写的 needs_human_reason
   const ownReason = o.needs_human ? o.needs_human_reason?.trim() : ''
@@ -232,7 +227,7 @@ export async function executeJob(deps: RunnerDeps, j: JobInput, current: () => C
   }
   const autoOk = tier === 'auto' && blocked.length === 0
   const applyNow = (list: Suggestion[]): Suggestion[] => {
-    const res = applySuggestions(ctx, c.id, list, null, o.intent_note ?? '')
+    const res = applySuggestions(ctx, c.id, list, null, o.intent_note ?? '', evidence)
     actions.push(...res.actions)
     return res.suggestions
   }
@@ -270,16 +265,10 @@ export async function executeJob(deps: RunnerDeps, j: JobInput, current: () => C
   }
   // 建议等这条消息真正发出后才应用（和草稿档一样）；发出前被取消就一律不应用
   const queued = markSuggestions(found, 'queued', '等这条消息发出后应用')
-  enqueue(db, clock, { key: taskKey, creatorId: c.id, phone: c.phone, scheduledAt: clock.now(), body: o.reply, source: 'AI', meta: { aiRunId: run.id } })
-  if (productId !== null) {
-    try {
-      sendProductImages(ctx, c.id, productId, 'AI')
-      actions.push(`发产品图片素材 ${productId}`)
-    } catch (e) {
-      actions.push(`产品图片没有发：${e instanceof Error ? e.message : String(e)}`)
-    }
-  }
-  updateRun(db, clock, run.id, { ...meta, tier, status: 'done', parsed, actions, blocked, suggestions: queued, outcome: 'queued', draftText: o.reply, finalText: o.reply, editRatio: 0, taskKey })
+  const sent = enqueueReply(ctx, run, c, { base: taskKey, body: o.reply, productId, approved: false })
+  actions.push(...sent.actions)
+  updateRun(db, clock, run.id, { ...meta, tier, info: { ...info, sends: sent.sends }, status: 'done', parsed, actions, blocked, suggestions: queued, outcome: 'queued', draftText: o.reply, finalText: o.reply, editRatio: 0, taskKey: sent.taskKey })
+  settleRun(ctx, run.id, getRun(db, run.id))
   ctx.onChange?.()
   return { kind: 'done', run }
 }

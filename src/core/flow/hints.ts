@@ -9,24 +9,23 @@ import type { Creator } from '../creators'
 import type { IncomingMessage } from './inbound'
 import { alert, changed, mustGetCreator, who, type FlowContext } from './context'
 import { itemState, markArrived, profileFilled } from './checklist'
+import { firstLink, VIDEO_TYPES } from './media-kind'
+import { getMessageByWaId } from '../messages'
 import { FlowError } from './stages'
 import { getAlert, openAlertsOfKind, resolveAlert, type FlowAlert } from './store'
 import { patchWithLog } from './transitions'
 
-export const VIDEO_TYPES: readonly string[] = ['video', 'ptv']
-const LINK_RE = /https?:\/\/[^\s<>"'）)】\]]+/i
+export { firstLink, VIDEO_TYPES }
 
 export type HintUse = 'video' | 'amazonUrl' | 'tkAccount'
 
-/** 消息里的第一个链接（去掉结尾的标点） */
-export function firstLink(text: string | null | undefined): string | null {
-  const m = text ? LINK_RE.exec(text) : null
-  return m ? m[0].replace(/[.,;:!?，。；：！？]+$/, '') : null
-}
+/** 只对对方最近这么久以内发来的消息提示；补抓到的更早的消息不提示（0.7.2） */
+export const HINT_RECENT_MS = 6 * 3_600_000
 
 /** 对方发来的一条消息：是视频或者带链接就加一条一键提示。返回加了几条。 */
 export function noticeMediaHints(ctx: FlowContext, c: Creator, msg: IncomingMessage): number {
   let n = 0
+  if (msg.direction !== 'in' || ctx.clock.now() - msg.at > HINT_RECENT_MS) return 0
   if (VIDEO_TYPES.includes(msg.type) && itemState(c, 'video').status !== '通过') {
     const a = alert(ctx, { key: `hint:video:${msg.id}`, creatorId: c.id, kind: 'hint', title: `${who(c)}：收到视频 → 设为验证视频？`, body: '' })
     if (a) n++
@@ -42,8 +41,17 @@ export function noticeMediaHints(ctx: FlowContext, c: Creator, msg: IncomingMess
 
 export const hintKind = (a: FlowAlert): 'video' | 'link' | null => (a.key.startsWith('hint:video:') ? 'video' : a.key.startsWith('hint:link:') ? 'link' : null)
 
+/**
+ * 这条提示是不是针对对方当时刚发来的消息。以前的版本会给补抓到的旧消息也加提示，这些不再显示。
+ * 找不到原消息的（记录已删）按有效处理。
+ */
+export function isFreshHint(ctx: FlowContext, a: FlowAlert): boolean {
+  const m = getMessageByWaId(ctx.db, a.key.replace(/^hint:(video|link):/, ''))
+  return !m || (m.direction === 'in' && a.createdAt - m.sentAt <= HINT_RECENT_MS)
+}
+
 /** 这位达人还没处理的一键提示（最新的在前） */
-export const listHints = (ctx: FlowContext, creatorId: number): FlowAlert[] => openAlertsOfKind(ctx.db, 'hint', creatorId)
+export const listHints = (ctx: FlowContext, creatorId: number): FlowAlert[] => openAlertsOfKind(ctx.db, 'hint', creatorId).filter((a) => isFreshHint(ctx, a))
 
 /** 用一条提示：视频设为验证视频；链接填进亚马逊主页 / TK 账号（value 是我确认后的文字）。用完不再提示。 */
 export function useHint(ctx: FlowContext, alertId: number, use: HintUse, value?: string | null): Creator {

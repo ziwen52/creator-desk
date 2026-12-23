@@ -6,8 +6,8 @@
  * 审核通过 / 打回 / 跳过、进产品讲解、标骗子、改政策都不会由这里发生。
  */
 import { getCreator, type Creator } from '../creators'
-import { STAGE } from '../stages'
-import { aiSuggestionProblem, applyAiSuggestion, fillAiFields, setIntentNote, type FlowContext } from '../flow'
+import { STAGE, stageIs } from '../stages'
+import { aiSuggestionProblem, applyAiSuggestion, fillAiFields, setIntentNote, type AiEvidence, type FlowContext } from '../flow'
 import { suggestionsOf, type AiOutput } from './schema'
 import type { Suggestion, SuggestionStatus } from './model'
 import { validAmazonUrl, validDate, validTkAccount } from './text'
@@ -19,8 +19,17 @@ function one(id: string, kind: Suggestion['kind'], label: string, value: string,
   return { id, kind, label, value, recontactOn, status: 'pending', note: null }
 }
 
-/** 从 AI 的输出整理出建议；明显不能执行的（格式不对、不在白名单、阶段不允许）只写进 notes */
-export function suggestionsFrom(c: Creator, o: AiOutput): { suggestions: Suggestion[]; notes: string[] } {
+/**
+ * 从 AI 的输出整理出建议；明显不能执行的（格式不对、不在白名单、阶段不允许、对方新消息里没有对应的链接 / 视频）只写进 notes。
+ * 只写草稿的阶段（产品讲解、待下单、已完成）不给任何建议，全部只记录。
+ */
+export function suggestionsFrom(c: Creator, o: AiOutput, evidence: AiEvidence): { suggestions: Suggestion[]; notes: string[] } {
+  const r = collect(c, o, evidence)
+  if (!stageIs(c.stage, 'aiDraftOnly')) return r
+  return { suggestions: [], notes: [...r.notes, ...r.suggestions.map((x) => `「${c.stage}」只写草稿，建议只记录：${x.label}`)] }
+}
+
+function collect(c: Creator, o: AiOutput, evidence: AiEvidence): { suggestions: Suggestion[]; notes: string[] } {
   const list: Suggestion[] = []
   const notes: string[] = []
   const note = o.intent_note?.trim() || null
@@ -36,11 +45,12 @@ export function suggestionsFrom(c: Creator, o: AiOutput): { suggestions: Suggest
     list.push(one(kind, kind, `${label}：${valid}（AI 提取，待确认）`, valid))
   }
   field('tk', 'TK 账号', o.extracted.tk_account, validTkAccount(o.extracted.tk_account), c.tkAccount)
-  field('amazon', '亚马逊主页', o.extracted.amazon_profile_url, validAmazonUrl(o.extracted.amazon_profile_url), c.amazonUrl)
+  if (o.extracted.amazon_profile_url && !evidence.link) notes.push('AI 提取到亚马逊主页，但这次对方的新消息里没有链接，只记录')
+  else field('amazon', '亚马逊主页', o.extracted.amazon_profile_url, validAmazonUrl(o.extracted.amazon_profile_url), c.amazonUrl)
 
   const recontactOn = validDate(o.extracted.recontact_date)
   for (const s of suggestionsOf(o)) {
-    const problem = aiSuggestionProblem(c, s)
+    const problem = aiSuggestionProblem(c, s, evidence)
     if (problem) {
       notes.push(`阶段建议「${s.slice(0, 40)}」只记录：${problem}`)
       continue
@@ -54,17 +64,17 @@ export function suggestionsFrom(c: Creator, o: AiOutput): { suggestions: Suggest
   return { suggestions: list, notes }
 }
 
-function applyOne(ctx: FlowContext, c: Creator, s: Suggestion, reason: string): { status: SuggestionStatus; note: string } {
+function applyOne(ctx: FlowContext, c: Creator, s: Suggestion, reason: string, evidence: AiEvidence): { status: SuggestionStatus; note: string } {
   try {
     if (s.kind === 'intent') {
       setIntentNote(ctx, c.id, s.value, 'AI')
       return { status: 'applied', note: `意向备注：${s.value}` }
     }
     if (s.kind === 'tk' || s.kind === 'amazon') {
-      const r = fillAiFields(ctx, c.id, s.kind === 'tk' ? { tkAccount: s.value } : { amazonUrl: s.value })
+      const r = fillAiFields(ctx, c.id, s.kind === 'tk' ? { tkAccount: s.value } : { amazonUrl: s.value }, evidence)
       return r.written.length ? { status: 'applied', note: r.written.join('；') } : { status: 'skipped', note: r.kept.join('；') || '已经有值，没有覆盖' }
     }
-    const r = applyAiSuggestion(ctx, c.id, s.value, reason.slice(0, 300), { recontactOn: s.recontactOn })
+    const r = applyAiSuggestion(ctx, c.id, s.value, reason.slice(0, 300), { recontactOn: s.recontactOn, evidence })
     return { status: r.applied ? 'applied' : 'skipped', note: r.note }
   } catch (e) {
     return { status: 'skipped', note: `没有执行：${errText(e)}` }
@@ -73,9 +83,10 @@ function applyOne(ctx: FlowContext, c: Creator, s: Suggestion, reason: string): 
 
 /**
  * 应用勾选的建议（ids 为 null = 全部）；没勾选的标为 discarded。只处理 pending / queued 的。
+ * evidence：这次触发的对方新消息里有没有链接 / 视频（应用时再查一次，旧版本留下的草稿也一样）。
  * 返回更新后的整份建议和动作记录。
  */
-export function applySuggestions(ctx: FlowContext, creatorId: number, list: Suggestion[], ids: readonly string[] | null, reason: string): { suggestions: Suggestion[]; actions: string[] } {
+export function applySuggestions(ctx: FlowContext, creatorId: number, list: Suggestion[], ids: readonly string[] | null, reason: string, evidence: AiEvidence): { suggestions: Suggestion[]; actions: string[] } {
   const actions: string[] = []
   const out: Suggestion[] = []
   for (const s of list) {
@@ -93,7 +104,7 @@ export function applySuggestions(ctx: FlowContext, creatorId: number, list: Sugg
       out.push({ ...s, status: 'skipped', note: '达人不存在' })
       continue
     }
-    const r = applyOne(ctx, c, s, reason)
+    const r = applyOne(ctx, c, s, reason, evidence)
     out.push({ ...s, ...r })
     actions.push(r.status === 'applied' ? r.note : `跳过：${s.label}（${r.note}）`)
   }

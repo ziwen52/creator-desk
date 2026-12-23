@@ -2,7 +2,7 @@
  * 看图：对方发来的图片下载完后识别一次，把文字描述存在这条消息上；以后每次调用 AI 只发描述，不再发图。
  * - 缩到长边不超过 1568 像素、转 JPEG（ImageTools 由主进程用 Electron 实现）；
  * - 看图用哪个适配器：auto = 主用支持就用主用，否则用备用；都不支持标「看不到」；
- * - 关闭「识别图片」、AI 总开关关闭、达到每天上限时不识别；
+ * - 关闭「识别图片」、AI 总开关关闭、暂停这位达人的 AI、达到每天上限时不识别；
  * - 描述里的号码、邮箱遮盖后再存；每次看图记一条 ai_runs（触发类型「看图」），不保存图片本身。
  * 回复前等看图：见 service.ts（最多等 VISION_WAIT_MS）。
  */
@@ -109,7 +109,8 @@ export function createVisionService(d: VisionDeps): VisionService {
     const c = msg.phone ? getCreatorByPhone(db, msg.phone) : null
     if (!c) return finish({ status: 'none' })
     const s = getAiSettings(db)
-    if (!s.enabled || !s.visionEnabled) return finish({ status: 'off' })
+    // 单独暂停这位达人的 AI 时，也不识别他发来的图片
+    if (c.aiPaused || !s.enabled || !s.visionEnabled) return finish({ status: 'off' })
     if (visionCallsSince(db, startOfLocalDay(clock.now())) >= s.visionDailyLimit) return finish({ status: 'limit' })
     const adapter = await pick(d.adapters, s.visionAdapter)
     if (!adapter?.see) return finish({ status: 'unsupported' })
