@@ -1,5 +1,5 @@
 import type { Clock } from '../clock'
-import type { Db } from '../db'
+import { nextId, type Db } from '../db'
 import { STAGE } from '../stages'
 import {
   BOOLEAN_FIELDS,
@@ -16,9 +16,9 @@ import {
 /** 新增达人；号码已存在时只在传了名字时更新名字。号码须已整理成纯数字。 */
 export function upsertCreator(db: Db, clock: Clock, phone: string, name: string | null = null): Creator {
   db.prepare(
-    `INSERT INTO creators (phone, name, stage, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
+    `INSERT INTO creators (id, phone, name, stage, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT(phone) DO UPDATE SET name = COALESCE(excluded.name, creators.name)`
-  ).run(phone, name, FIRST_STAGE, clock.now(), clock.now())
+  ).run(nextId(db, 'creators'), phone, name, FIRST_STAGE, clock.now(), clock.now())
   return getCreatorByPhone(db, phone)!
 }
 
@@ -150,8 +150,8 @@ export function insertCreator(db: Db, clock: Clock, input: NewCreator): Creator 
   const patch = creatorPatchSchema.parse(rest)
   const now = clock.now()
   const keys = Object.keys(patch) as (keyof CreatorPatch)[]
-  const cols = ['phone', 'created_at', 'updated_at', ...keys.map((k) => PATCH_COLUMNS[k])]
-  const vals: unknown[] = [phone, now, now, ...keys.map((k) => toDbValue(k, patch[k]))]
+  const cols = ['id', 'phone', 'created_at', 'updated_at', ...keys.map((k) => PATCH_COLUMNS[k])]
+  const vals: unknown[] = [nextId(db, 'creators'), phone, now, now, ...keys.map((k) => toDbValue(k, patch[k]))]
   if (!keys.includes('stage')) {
     cols.push('stage')
     vals.push(FIRST_STAGE)

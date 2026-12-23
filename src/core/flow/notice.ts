@@ -7,11 +7,11 @@
  */
 import type { Creator } from '../creators'
 import { alert, changed, who, type FlowContext } from './context'
-import { isEndStage, isManualStage, stamp } from './stages'
+import { isEndStage, isManualStage, uniqueStamp } from './stages'
 
 export function notifyStage(ctx: FlowContext, c: Creator, event: string, detail = ''): void {
   if (c.fromHistory || c.blacklisted || c.scammer || c.phonePending || isEndStage(c.stage) || isManualStage(c.stage)) return
-  const key = `notice:${c.id}:${stamp(ctx.clock.now())}`
+  const key = `notice:${c.id}:${uniqueStamp(ctx.clock.now())}`
   if (ctx.ai?.stageNotice(c, { key, event, detail })) return
   alert(ctx, {
     key: `todo:${key}`,

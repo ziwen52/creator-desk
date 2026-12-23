@@ -27,6 +27,7 @@ export { buildPrompt, CHAT_LIMIT, imageLine, MAX_EXAMPLES, TECH_RULES, type Buil
 export { maskPrivate } from './mask'
 export { barState, unansweredIncoming } from './bar'
 export { adoption, ADOPTION_MIN, ADOPTION_SAMPLES, applyDraftOnly, decideShadowSuggestion, discardDraft, DraftError, expireDrafts, FOLLOWUP_DRAFT_TTL_MS, sendDraft, voidDrafts, type Adoption } from './drafts'
+export { deliveryOf, runTaskKey } from './delivery'
 export { intercept, REPEAT_SIMILARITY, type InterceptInput } from './intercept'
 export type { Suggestion, SuggestionKind, SuggestionStatus } from './model'
 export { suggestionsFrom } from './suggestions'

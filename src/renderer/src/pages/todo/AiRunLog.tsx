@@ -5,10 +5,7 @@ import { fmtTime } from '../../ui'
 
 const OUTCOME_LABELS: Record<string, string> = {
   logged: '只记录',
-  queued: '已进发件箱',
   draft: '草稿',
-  sent: '已发',
-  edited: '改后发',
   discarded: '已丢弃',
   void: '已作废',
   failed: '调用失败',
@@ -18,6 +15,8 @@ const OUTCOME_LABELS: Record<string, string> = {
 function outcome(r: AiRunView): string {
   if (r.status === 'skipped') return `没调用：${r.error ?? ''}`
   if (r.status === 'superseded') return '作废重来'
+  // 要发的内容：按每一部分的真实结果显示，不看「点过发送」
+  if (r.delivery) return `${r.outcome === 'edited' ? '改后发 · ' : ''}${r.delivery.text}`
   return OUTCOME_LABELS[r.outcome ?? ''] ?? r.outcome ?? '调用中'
 }
 
@@ -45,7 +44,7 @@ export function AiRunLog(props: { creatorId: number }): React.JSX.Element {
           const text = r.finalText ?? r.draftText ?? ''
           return (
             <li key={r.id}>
-              <span className="muted">{fmtTime(r.createdAt)}</span> {r.triggerLabel} · {outcome(r)}
+              <span className="muted">{fmtTime(r.createdAt)}</span> {r.triggerLabel} · <span className={r.delivery?.state === 'partial' || r.delivery?.state === 'none' ? 'warn' : undefined}>{outcome(r)}</span>
               {r.instruction ? <span> · 指令：{r.instruction}</span> : null}
               {r.editRatio !== null && r.editRatio > 0 ? <span className="muted"> · 改动 {Math.round(r.editRatio * 100)}%</span> : null}
               {r.intentNote ? ` · ${r.intentNote}` : ''} {text ? <span className="muted" title={text}>「{text.slice(0, 40)}」</span> : null}

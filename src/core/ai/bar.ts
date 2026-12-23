@@ -10,6 +10,7 @@ import { getCreator } from '../creators'
 import type { FlowContext } from '../flow'
 import { listMessages, type StoredMessage } from '../messages'
 import type { AiBarState } from './model'
+import { deliveryOf } from './delivery'
 import { isEngaged, skipReason } from './runner'
 import { getAiSettings, tierFor } from './settings'
 import { listRuns } from './store'
@@ -39,15 +40,17 @@ export function barState(ctx: FlowContext, creatorId: number, pending: { dueAt: 
   if (pending && pending.dueAt > now) return state(`等待合并：对方停下 ${s.mergeWaitSec} 秒后生成`)
   if (pending) return state('等图片识别完再生成…')
   if (latestInAt === null) return state('对方还没发过消息')
+  const [run] = listRuns(db, { creatorId: c.id, limit: 1 })
+  const sent = run && run.createdAt >= latestInAt ? deliveryOf(db, run) : null
+  if (sent && (sent.state === 'partial' || sent.state === 'none')) return state(`上一条 AI 回复${sent.text}`)
   if (lastOut >= latestInAt) {
     return state(isEngaged(c, now) ? '人工参与中：你已经回复了；对方再发消息时 AI 只写草稿' : '最后一条是你发的，等对方回复')
   }
-  const [run] = listRuns(db, { creatorId: c.id, limit: 1 })
   if (run && run.createdAt >= latestInAt) {
     if (run.outcome === 'failed' || (run.status === 'done' && run.error && !run.draftText)) return state(`调用失败：${run.error ?? '未知原因'}`)
     if (run.status === 'skipped') return state(`没有调用：${run.error ?? '未知原因'}`)
     if (run.tier === 'shadow') return state('影子档：AI 只记录它会怎么写，不出草稿')
-    if (run.outcome === 'sent' || run.outcome === 'queued' || run.outcome === 'edited') return state('AI 已经回复了最新消息')
+    if (sent) return state(sent.state === 'sent' ? 'AI 已经回复了最新消息' : `AI 的回复${sent.text}`)
     if (run.outcome === 'discarded') return state('你丢弃了针对最新消息的草稿')
     if (run.outcome === 'void') return state(`草稿已作废：${run.error ?? ''}`)
     if (!run.draftText) return state('AI 认为不需要回复')

@@ -115,7 +115,7 @@ export function OutboxPage(): React.JSX.Element {
                 <td>{t.source}</td>
                 <td>{t.mode === 'manual' ? '人工确认' : '全自动'}</td>
                 <td>{fmtTime(t.scheduledAt)}{t.nextTryAt ? ` → ${fmtTime(t.nextTryAt)}` : ''}</td>
-                <td><span className={`tag status-${t.status}`}>{t.status === 'failed' && partial(t) ? '部分失败' : waiting.has(t.id) ? '等你确认' : STATUS_LABELS[t.status]}</span></td>
+                <td><span className={`tag status-${t.status}`}>{t.status === 'cancelled' && t.meta?.skippedBy !== undefined ? '被跳过' : t.status === 'failed' && partial(t) ? '部分失败' : waiting.has(t.id) ? '等你确认' : STATUS_LABELS[t.status]}</span></td>
                 <td>{t.attempts}</td>
                 <td className="note-cell" title={t.body}>{t.body}{t.images.length ? ` [图片 ${t.images.length}]` : ''}<PartsLine t={t} /></td>
                 <td className="note-cell" title={t.reason ?? undefined}>{t.reason}</td>

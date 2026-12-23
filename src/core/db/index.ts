@@ -3,6 +3,7 @@ export { openDatabase, runMigrations, getSchemaVersion } from './database'
 export type { Db, MigrationResult, OpenDatabaseOptions } from './database'
 export { parseMigrationFiles, builtinMigrations } from './migrations'
 export type { Migration } from './migrations'
+export { nextId } from './ids'
 export { getSetting, setSetting, settingKeySchema } from './settings'
 export { diffSettings, listSettingChanges, logSettingChanges, SettingsInvalidError, type SettingChange, type SettingChangeRecord } from './settings-log'
 export {

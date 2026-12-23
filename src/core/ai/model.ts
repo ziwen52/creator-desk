@@ -230,6 +230,14 @@ export interface Suggestion {
 // ---------- 调用记录 ----------
 
 /** 界面看到的一次 AI 调用 */
+/** 一次回复发到哪一步：每部分都拿到 WhatsApp 确认才是 sent；partial 部分发送；none 一部分都没发出；waiting 还在排队 */
+export interface DeliveryView {
+  state: 'sent' | 'partial' | 'none' | 'waiting'
+  /** 给人看的说明，写明哪部分没发出、为什么 */
+  text: string
+  parts: { label: string; state: 'sent' | 'waiting' | 'failed' | 'cancelled' | 'skipped'; reason: string | null }[]
+}
+
 export interface AiRunView {
   id: number
   creatorId: number
@@ -241,6 +249,8 @@ export interface AiRunView {
   tier: Tier
   status: string
   outcome: string | null
+  /** 要发的内容实际发到哪一步（没有要发的内容时为 null） */
+  delivery: DeliveryView | null
   stage: string | null
   intentNote: string | null
   confidence: number | null

@@ -91,6 +91,32 @@ export function enqueue(db: Db, clock: Clock, input: NewTask): OutboxTask | null
   return res.changes > 0 ? getTask(db, Number(res.lastInsertRowid)) : null
 }
 
+const fmtAt = (ms: number): string => {
+  const d = new Date(ms)
+  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+/** 因为和 dup 重复而不发的任务：也留一条在发件箱里（已取消，meta.skippedBy），写明和哪条重复；我可以点「重新发送」 */
+export function recordSkipped(db: Db, clock: Clock, input: NewTask, dup: OutboxTask, note = ''): OutboxTask {
+  return db.transaction(() => {
+    let task: OutboxTask | null = null
+    for (let n = 1; task === null; n++) task = enqueue(db, clock, { ...input, key: `${input.key}:skip${n}`, meta: { ...(input.meta ?? {}), skippedBy: dup.id } })
+    cancelTask(db, clock, task.id, `被跳过：与 #${dup.id}（${dup.key}，${TASK_STATUS_LABELS[dup.status]}，${fmtAt(dup.sentAt ?? dup.createdAt)}）重复${note}`)
+    return getTask(db, task.id)!
+  })()
+}
+
+/**
+ * 加入发件箱；编号撞上已有任务时：同一次 AI 调用重复触发 → 就是那条任务；否则留一条「被跳过」的记录，不能悄悄当成已发。
+ */
+export function enqueueOrSkip(db: Db, clock: Clock, input: NewTask): { task: OutboxTask; skipped: boolean } {
+  const task = enqueue(db, clock, input)
+  if (task) return { task, skipped: false }
+  const dup = getTaskByKey(db, input.key)!
+  if (dup.creatorId === (input.creatorId ?? null) && dup.meta?.aiRunId !== undefined && dup.meta.aiRunId === input.meta?.aiRunId) return { task: dup, skipped: false }
+  return { task: recordSkipped(db, clock, input, dup), skipped: true }
+}
+
 export function getTask(db: Db, id: number): OutboxTask | null {
   const row = db.prepare('SELECT * FROM outbox WHERE id = ?').get(id) as TaskRow | undefined
   return row ? toTask(row) : null
@@ -226,13 +252,22 @@ export function tasksByKeyPrefix(db: Db, prefix: string): OutboxTask[] {
   return (db.prepare(`SELECT * FROM outbox WHERE task_key LIKE ? ESCAPE '\\' ORDER BY id`).all(like) as TaskRow[]).map(toTask)
 }
 
-/** 这位达人发过（已发）的话术编号：同一达人不重复收到同一条话术 */
-export function templatesSentTo(db: Db, creatorId: number): Set<number> {
-  const rows = db
-    .prepare(`SELECT DISTINCT template_id FROM outbox WHERE creator_id = ? AND template_id IS NOT NULL AND status IN ('pending', 'sending', 'sent')`)
-    .all(creatorId) as { template_id: number }[]
-  return new Set(rows.map((r) => r.template_id))
+/** 这位达人已经收到（或正在等发）这条素材的任务。号码也要对上：旧版本删掉达人后 ID 会分给别人 */
+export function templateTaskFor(db: Db, creator: { id: number; phone: string }, templateId: number): OutboxTask | null {
+  const row = db
+    .prepare(`SELECT * FROM outbox WHERE creator_id = ? AND phone = ? AND template_id = ? AND status IN ('pending', 'sending', 'sent') ORDER BY id DESC LIMIT 1`)
+    .get(creator.id, creator.phone, templateId) as TaskRow | undefined
+  return row ? toTask(row) : null
 }
+
+/** 这位达人建档之后的开场白任务（不管什么状态）：重复点「发送开场白」不会重复加 */
+export function openerTaskFor(db: Db, creator: { id: number; createdAt: number }): OutboxTask | null {
+  const row = db.prepare(`SELECT * FROM outbox WHERE creator_id = ? AND kind = 'open' AND created_at >= ? ORDER BY id DESC LIMIT 1`).get(creator.id, creator.createdAt) as TaskRow | undefined
+  return row ? toTask(row) : null
+}
+
+/** 任务属于流程的这一步：编号就是它（旧版本），或后面带着 AI 调用编号（step:r57.xxx:0） */
+export const isStepTask = (taskKey: string, step: string): boolean => taskKey === step || taskKey.startsWith(`${step}:r`)
 
 /**
  * 取消这位达人还没发（待发）的任务。prefixes 为空 = 全部；否则只取消编号以其中之一开头的。

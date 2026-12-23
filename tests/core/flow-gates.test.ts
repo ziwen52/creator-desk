@@ -10,7 +10,7 @@ import {
   markScammer,
   orderPlaced,
   previewEnroll,
-  sendProductImages,
+  sendAiImages, sendProductImages,
   setIntentNote,
   setStageManually,
   undoLog,
@@ -97,7 +97,7 @@ describe('骗子、意向、产品图', () => {
     expect(s.get(c.id).intentNote).toBeNull()
   })
 
-  it('我手动发产品图不限阶段、可以重复发；AI 自动发同一条不重复、只在产品讲解之前', () => {
+  it('我手动发产品图不限阶段、可以重复发；AI 自动发同一条跳过并留下记录、只在产品讲解之前', () => {
     const s = setupFlow()
     const c = s.creator('15550303', { stage: STAGE.talking })
     const t = listTemplates(s.db).find((x) => x.purpose === 'product_images')!
@@ -105,10 +105,11 @@ describe('骗子、意向、产品图', () => {
     // 同一毫秒再点一次也不撞编号
     expect(sendProductImages(s.ctx, c.id, t.id).queued).toBe(true)
     expect(new Set(s.tasksFor(c.id).map((x) => x.key)).size).toBe(2)
-    expect(() => sendProductImages(s.ctx, c.id, t.id, 'AI')).toThrow('已经发给过')
+    const ai = (id: number, key: string) => sendAiImages(s.ctx, id, t.id, { key, approved: false, meta: { aiRunId: 1 } })
+    expect(ai(c.id, 'aiimg:r1.x:1')).toMatchObject({ skipped: true, task: { status: 'cancelled', reason: expect.stringContaining('已经发给过') } })
     const d = s.creator('15550304', { stage: STAGE.talking })
     setStageManually(s.ctx, d.id, STAGE.explain, '测试')
-    expect(() => sendProductImages(s.ctx, d.id, t.id, 'AI')).toThrow('只在产品讲解之前')
+    expect(() => ai(d.id, 'aiimg:r2.x:1')).toThrow('只在产品讲解之前')
     for (const stage of [STAGE.explain, STAGE.shipped, STAGE.videoPosted]) {
       setStageManually(s.ctx, d.id, stage, '测试')
       expect(sendProductImages(s.ctx, d.id, t.id).queued).toBe(true)

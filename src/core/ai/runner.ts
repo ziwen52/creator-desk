@@ -5,9 +5,8 @@
  */
 import { getCreator, type Creator } from '../creators'
 import { stageIs } from '../stages'
-import { TAKEOVER_CHECK_DELAY_MS, isEndStage, needsAttention, notifyMe, sendProductImages, type FlowContext } from '../flow'
+import { TAKEOVER_CHECK_DELAY_MS, isEndStage, needsAttention, notifyMe, type FlowContext } from '../flow'
 import { lastOutgoingAt, listMessages } from '../messages'
-import { enqueue } from '../outbox'
 import { getSafetyConfig } from '../safety'
 import { startOfLocalDay } from '../clock'
 import type { Db } from '../db'
@@ -16,9 +15,10 @@ import { buildPrompt, type PromptTrigger } from './context'
 import { intercept } from './intercept'
 import { callModel } from './call-model'
 import { getAiSettings, stageAllowed, stricterTier, tierFor, type AiSettings } from './settings'
-import { callsSince, claimRefs, insertRun, messagesSince, releaseRefs, updateRun, type AiRun } from './store'
+import { callsSince, claimRefs, getRun, insertRun, messagesSince, releaseRefs, updateRun, type AiRun } from './store'
 import type { Suggestion } from './model'
 import { applySuggestions, markSuggestions, suggestionsFrom } from './suggestions'
+import { enqueueReply, settleRun } from './delivery'
 import { evidenceOf } from './triggers'
 import { AI_TRIGGER_LABELS, type AiTrigger, type Tier } from './model'
 
@@ -91,8 +91,9 @@ function tierOf(db: Db, s: AiSettings, j: JobInput, c: Creator, now: number): Ti
   return t
 }
 
-function taskKeyOf(j: JobInput, runId: number): string {
-  return j.followup?.key ?? j.notices[0]?.key ?? `ai:${runId}`
+/** 任务编号的开头：跟进 / 阶段通知用流程给的编号；进发件箱时后面再带上这次 AI 调用的编号 */
+function taskBaseOf(j: JobInput): string {
+  return j.followup?.key ?? j.notices[0]?.key ?? 'ai'
 }
 
 export async function executeJob(deps: RunnerDeps, j: JobInput, current: () => Current): Promise<RunEnd> {
@@ -172,7 +173,7 @@ export async function executeJob(deps: RunnerDeps, j: JobInput, current: () => C
   let tier = tier0
   const engagedNow = tier === 'auto' && (isEngaged(c, clock.now()) || stageIs(c.stage, 'aiDraftOnly') || justSentByHand(db, c, clock.now()))
   if (engagedNow) tier = 'draft'
-  const taskKey = taskKeyOf(job, run.id)
+  const taskKey = taskBaseOf(job)
   const attention = (reason: string): void => {
     if (tier !== 'shadow') needsAttention(ctx, c.id, reason)
   }
@@ -264,16 +265,10 @@ export async function executeJob(deps: RunnerDeps, j: JobInput, current: () => C
   }
   // 建议等这条消息真正发出后才应用（和草稿档一样）；发出前被取消就一律不应用
   const queued = markSuggestions(found, 'queued', '等这条消息发出后应用')
-  enqueue(db, clock, { key: taskKey, creatorId: c.id, phone: c.phone, scheduledAt: clock.now(), body: o.reply, source: 'AI', meta: { aiRunId: run.id } })
-  if (productId !== null) {
-    try {
-      sendProductImages(ctx, c.id, productId, 'AI')
-      actions.push(`发产品图片素材 ${productId}`)
-    } catch (e) {
-      actions.push(`产品图片没有发：${e instanceof Error ? e.message : String(e)}`)
-    }
-  }
-  updateRun(db, clock, run.id, { ...meta, tier, status: 'done', parsed, actions, blocked, suggestions: queued, outcome: 'queued', draftText: o.reply, finalText: o.reply, editRatio: 0, taskKey })
+  const sent = enqueueReply(ctx, run, c, { base: taskKey, body: o.reply, productId, approved: false })
+  actions.push(...sent.actions)
+  updateRun(db, clock, run.id, { ...meta, tier, info: { ...info, sends: sent.sends }, status: 'done', parsed, actions, blocked, suggestions: queued, outcome: 'queued', draftText: o.reply, finalText: o.reply, editRatio: 0, taskKey: sent.taskKey })
+  settleRun(ctx, run.id, getRun(db, run.id))
   ctx.onChange?.()
   return { kind: 'done', run }
 }

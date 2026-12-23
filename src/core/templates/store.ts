@@ -1,5 +1,5 @@
 import type { Clock } from '../clock'
-import { getSetting, setSetting, type Db } from '../db'
+import { nextId, getSetting, setSetting, type Db } from '../db'
 import { brandWarnings } from './compliance'
 import {
   brandInputSchema,
@@ -148,10 +148,10 @@ export function saveTemplate(db: Db, clock: Clock, id: number | null, input: Tem
     if (id === null) {
       const res = db
         .prepare(
-          `INSERT INTO templates (code, name, purpose, stages, brands, body, images, enabled, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO templates (id, code, name, purpose, stages, brands, body, images, enabled, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
-        .run(nextCode(db, clock), ...values, now, now)
+        .run(nextId(db, 'templates'), nextCode(db, clock), ...values, now, now)
       return getTemplate(db, Number(res.lastInsertRowid))!
     }
     const res = db

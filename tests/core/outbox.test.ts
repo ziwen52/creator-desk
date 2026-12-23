@@ -280,7 +280,7 @@ describe('开场白', () => {
     expect(r.added).toBe(1)
     expect(r.skipped.map((s) => s.reason)).toEqual(['在黑名单里', '来自历史数据（先「纳入自动流程」）', '已经联系过（已建联）'])
     expect(enqueueOpeners(db, clock, [a!.id], 'auto')).toMatchObject({ added: 0, existing: 1 })
-    expect(listTasks(db)[0]).toMatchObject({ key: `open:${a!.id}`, body: 'Hi 达人01!', source: '开场白' })
+    expect(listTasks(db)[0]).toMatchObject({ key: `open:${a!.id}:${a!.createdAt.toString(36)}`, body: 'Hi 达人01!', source: '开场白' })
     await run(2)
     expect(conn.sent.map((m) => m.text)).toEqual(['Hi 达人01!'])
     expect(getCreator(db, a!.id)!.stage).toBe(STAGE.connected)

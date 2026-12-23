@@ -5,9 +5,10 @@
  * 采纳率：最近 30 条同类草稿里「原样发送或小改后发送」的比例。
  */
 import { getCreator } from '../creators'
-import { clearAttention, notifyMe, sendProductImages, type FlowContext } from '../flow'
-import { enqueue, getTaskByKey, type OutboxTask } from '../outbox'
+import { clearAttention, notifyMe, type FlowContext } from '../flow'
+import { getTaskByKey, type OutboxTask } from '../outbox'
 import { decidedDrafts, getRun, openDrafts, openShadows, releaseRefs, runsWithQueued, updateRun, type AiRun } from './store'
+import { enqueueReply, settleDeliveries, settleRun } from './delivery'
 import { applySuggestions, markSuggestions } from './suggestions'
 import { editRatio, SMALL_EDIT } from './text'
 import { evidenceOf, runAfter, type ManualSend } from './triggers'
@@ -39,31 +40,19 @@ export function sendDraft(ctx: FlowContext, id: number, text: string, selected: 
   if (!c) throw new DraftError('达人不存在')
   if (c.blacklisted) throw new DraftError('达人在黑名单里，不能发送')
   const now = ctx.clock.now()
-  // 跟进 / 再次联系用原来的任务编号（流程据此判断这一轮已处理）；其余（和编号被占用时）用「手动」编号
-  const keep = (r.trigger === 'followup' || r.trigger === 'recontact') && r.taskKey && !getTaskByKey(ctx.db, r.taskKey)
-  const key = keep ? r.taskKey! : `manual:ai:${r.id}`
+  // 跟进 / 再次联系用流程给的编号开头（流程据此判断这一轮已处理），其余用「手动」开头；后面都带这次 AI 调用的编号
+  const base = (r.trigger === 'followup' || r.trigger === 'recontact') && r.taskKey ? r.taskKey : 'manual:ai'
   // approved：我确认过的，人工参与期间照常发；confirmedEnd：指令消息，我确认过要发给明确拒绝的达人
   const confirmedEnd = r.trigger === 'instruction' && r.info?.confirmedEnd === true
-  enqueue(ctx.db, ctx.clock, { key, creatorId: c.id, phone: c.phone, scheduledAt: now, body, source: 'AI', meta: { aiRunId: r.id, approved: true, ...(confirmedEnd ? { confirmedEnd: true } : {}) } })
+  const img = r.info?.productImage
+  // 产品图片：我在草稿上看过才点的发送，不用再确认一次，跟文字一起由软件发出
+  const sent = enqueueReply(ctx, r, c, { base, body, productId: typeof img === 'number' ? img : null, approved: true, meta: confirmedEnd ? { confirmedEnd: true } : {} })
   const ratio = editRatio(r.draftText ?? '', body)
   const outcome = ratio === 0 ? 'sent' : 'edited'
   const suggestions = markSuggestions(r.suggestions, 'queued', '等这条消息发出后应用', selected)
-  const actions = [...r.actions]
-  const img = r.info?.productImage
-  if (typeof img === 'number') {
-    try {
-      // 我在草稿上看过图片才点的发送：不用再确认一次，跟文字一起由软件发出
-      sendProductImages(ctx, c.id, img, '草稿')
-      actions.push(`产品图片素材 ${img} 已进发件箱`)
-    } catch (e) {
-      // 图片排不进去不影响文字，但要让我知道
-      const why = `产品图片没有发：${e instanceof Error ? e.message : String(e)}`
-      actions.push(why)
-      notifyMe(ctx, { key: `ai-image:${r.id}`, creatorId: c.id, title: '草稿里的产品图片没有发', body: why })
-    }
-  }
-  updateRun(ctx.db, ctx.clock, r.id, { outcome, finalText: body, editRatio: Math.round(ratio * 1000) / 1000, decidedAt: now, taskKey: key, suggestions, actions })
+  updateRun(ctx.db, ctx.clock, r.id, { outcome, finalText: body, editRatio: Math.round(ratio * 1000) / 1000, decidedAt: now, taskKey: sent.taskKey, suggestions, actions: [...r.actions, ...sent.actions], info: { ...r.info, sends: sent.sends } })
   clearAttention(ctx, c.id)
+  settleRun(ctx, r.id, getRun(ctx.db, r.id))
   ctx.onChange?.()
   return { outcome, editRatio: ratio }
 }
@@ -106,12 +95,17 @@ export function discardDraft(ctx: FlowContext, id: number): void {
   ctx.onChange?.()
 }
 
-/** 发件箱发出了一条任务：是 AI 的消息（自动档或我确认过的草稿）就应用等着的建议 */
+/** 发件箱发出了一条任务：是 AI 回复的文字（自动档或我确认过的草稿）就应用等着的建议；再核对这次回复是不是每部分都发出了 */
 export function onTaskSent(ctx: FlowContext, task: OutboxTask): void {
+  applyQueued(ctx, task)
+  settleDeliveries(ctx)
+}
+
+function applyQueued(ctx: FlowContext, task: OutboxTask): void {
   const runId = task.meta?.aiRunId
   if (typeof runId !== 'number') return
   const r = getRun(ctx.db, runId)
-  if (!r || !r.suggestions.some((x) => x.status === 'queued')) return
+  if (!r || r.taskKey !== task.key || !r.suggestions.some((x) => x.status === 'queued')) return
   const res = applySuggestions(ctx, r.creatorId, r.suggestions, null, reasonOf(r), evidenceOf(ctx.db, r.refs))
   updateRun(ctx.db, ctx.clock, r.id, { suggestions: res.suggestions, actions: [...r.actions, ...res.actions] })
   ctx.onChange?.()
@@ -154,9 +148,10 @@ export function settleQueued(ctx: FlowContext): number {
     const t = r.taskKey ? getTaskByKey(ctx.db, r.taskKey) : null
     if (t && (t.status === 'pending' || t.status === 'sending')) continue
     n++
-    if (t?.status === 'sent') onTaskSent(ctx, t)
+    if (t?.status === 'sent') applyQueued(ctx, t)
     else voidQueued(ctx, r, `消息没有发出（${t ? `${t.status === 'failed' ? '发送失败' : '已取消'}${t.reason ? `：${t.reason}` : ''}` : '任务不存在'}），建议不应用`)
   }
+  settleDeliveries(ctx)
   if (n) ctx.onChange?.()
   return n
 }

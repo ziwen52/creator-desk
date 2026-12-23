@@ -81,6 +81,7 @@ export {
   forgetCreators,
   ignoreCreator,
   markScammer,
+  sendAiImages,
   sendProductImages,
   sendTemplate,
   setIntentNote,
