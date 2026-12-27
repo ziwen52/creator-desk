@@ -1,23 +1,27 @@
 /**
  * 待办跟着我的实际动作变（0.7.0）：
- * - 我发出任何消息（手动或软件发）：这位达人的「达人有新回复」和「需要你处理」消失（新回复本来就按最后一条消息判断）；
+ * - 我发出任何消息（手动或软件发）：这位达人的「达人有新回复」「需要你处理」、该跟进的提醒和「新达人主动联系」消失（新回复本来就按最后一条消息判断）；
  * - 「不用回复」：只清掉这一次（这之前的新回复、需要你处理、通知），对方再发消息照常出现；
  * - 「稍后提醒」（1 小时 / 今天晚些 / 明天）：到点前这位达人不出现在待办和「下一个」里，到点提醒一次；对方再发消息提前回来；
- * - 通知类可以「全部知道了」；超过 3 天自动收起；同一位达人的通知并进他的「新回复」那一条。
+ * - 要我做点什么的提醒（该跟进了、停留太久、清单都处理完了）进待办主列表；其余是通知，可以「全部知道了」，超过 3 天自动收起；
+ *   同一位达人的通知并进他的「新回复」那一条。待办页按人合并在 ai/todo.ts（要用到 AI 草稿）。
  */
 import { getCreator } from '../creators'
 import { nextLocalDay, startOfLocalDay } from '../clock'
 import { clearAttention } from './attention'
 import { changed, mustGetCreator, who, type FlowContext } from './context'
 import type { AlertKind, FlowAlert, FlowAlertWithPhone, PendingView, SnoozeChoice } from './model'
-import { listOpenAlerts, listTodoStates, resolveAlert, setTodoState } from './store'
+import { listOpenAlerts, listTodoStates, resolveAlert, resolveAlertsFor, setTodoState } from './store'
 import { isFreshHint } from './hints'
 import { pendingReplies, pendingReviews } from './why'
 
 export const NOTICE_COLLAPSE_MS = 3 * 86_400_000
 const HOUR = 3_600_000
-/** 不算「通知」的：需要你处理、一键提示、待发草稿（都要我做点什么） */
-const NOT_NOTICE: readonly AlertKind[] = ['attention', 'hint', 'draft']
+/** 提醒类：要我去看一眼、做点什么，进待办主列表（不算通知，「全部知道了」不清） */
+const REMINDERS: readonly AlertKind[] = ['todo', 'stay', 'ready']
+export const isReminder = (a: FlowAlert): boolean => REMINDERS.includes(a.kind)
+/** 不算「通知」的：需要你处理、一键提示、待发草稿和提醒类（都要我做点什么） */
+const NOT_NOTICE: readonly AlertKind[] = ['attention', 'hint', 'draft', ...REMINDERS]
 export const isNotice = (a: FlowAlert): boolean => !NOT_NOTICE.includes(a.kind)
 
 /** 稍后提醒的时间：1 小时后 / 今天晚些（今天 20 点；已经过了 17 点就 3 小时后）/ 明天 9 点 */
@@ -36,12 +40,12 @@ export function snoozeCreator(ctx: FlowContext, creatorId: number, choice: Snooz
   return until
 }
 
-/** 「不用回复」：清掉这一次（新回复、需要你处理、这位达人的通知），对方再发消息照常出现 */
+/** 「不用回复」：清掉这一次（新回复、需要你处理、这位达人的提醒和通知），对方再发消息照常出现 */
 export function noReplyNeeded(ctx: FlowContext, creatorId: number): void {
   mustGetCreator(ctx, creatorId)
   setTodoState(ctx.db, creatorId, { dismissedAt: ctx.clock.now(), snoozeUntil: null })
   clearAttention(ctx, creatorId)
-  for (const a of listOpenAlerts(ctx.db, creatorId)) if (isNotice(a)) resolveAlert(ctx.db, ctx.clock, a.id)
+  for (const a of listOpenAlerts(ctx.db, creatorId)) if (isNotice(a) || isReminder(a)) resolveAlert(ctx.db, ctx.clock, a.id)
   changed(ctx)
 }
 
@@ -59,9 +63,9 @@ export function wakeTodo(ctx: FlowContext, creatorId: number): void {
   if (s?.snoozeUntil) setTodoState(ctx.db, creatorId, { snoozeUntil: null })
 }
 
-/** 我发出了一条消息（手动或软件发）：这位达人的「需要你处理」消失 */
+/** 我发出了一条消息（手动或软件发）：这位达人的「需要你处理」、该跟进的提醒、「新达人主动联系」都算处理了 */
 export function outgoingSeen(ctx: FlowContext, creatorId: number): void {
-  clearAttention(ctx, creatorId)
+  if (resolveAlertsFor(ctx.db, ctx.clock, creatorId, ['attention', 'todo', 'stay', 'new_inbound']) > 0) changed(ctx)
 }
 
 /** 稍后提醒到点：提醒一次，回到待办。返回提醒了几位（主进程每分钟调用） */
@@ -80,8 +84,8 @@ export function remindSnoozed(ctx: FlowContext): number {
   return n
 }
 
-/** 待办页 / 助手栏的数据 */
-export function pendingView(ctx: FlowContext): PendingView {
+/** 待办页 / 助手栏的数据；withSnoozed：设了「稍后提醒」的达人也照常列出（待办页的「稍后提醒」用） */
+export function pendingView(ctx: FlowContext, withSnoozed = false): PendingView {
   const { db } = ctx
   const now = ctx.clock.now()
   const states = new Map(listTodoStates(db).map((s) => [s.creatorId, s]))
@@ -91,7 +95,7 @@ export function pendingView(ctx: FlowContext): PendingView {
     .filter((s) => s.snoozeUntil !== null && s.snoozeUntil > now)
     .map((s) => ({ creatorId: s.creatorId, phone: phoneOf(s.creatorId) ?? '', until: s.snoozeUntil! }))
     .filter((s) => s.phone)
-  const hidden = new Set(snoozed.map((s) => s.creatorId))
+  const hidden = new Set(withSnoozed ? [] : snoozed.map((s) => s.creatorId))
   const open = listOpenAlerts(db).filter((a) => (a.creatorId === null || !hidden.has(a.creatorId)) && (a.kind !== 'hint' || isFreshHint(ctx, a)))
   const replies = pendingReplies(ctx).filter((r) => {
     if (hidden.has(r.creatorId)) return false

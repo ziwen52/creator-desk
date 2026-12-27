@@ -1,5 +1,6 @@
 /** ai 模块共用的类型和常量，以及对外的数据结构（只依赖 zod 和阶段配置表，界面也用 import type 引用）。 */
 import { z } from 'zod'
+import type { FlowAlertWithPhone, ReceivedItem } from '../flow/model'
 import { STAGES } from '../stages'
 
 /** 四种触发：回复 / 跟进（含停留提醒）/ 阶段通知 / 再次联系 */
@@ -298,6 +299,55 @@ export interface AiAdoptionView {
   adopted: number
   rate: number | null
   ok: boolean
+}
+
+// ---------- 待办（一人一行） ----------
+
+/** 待办里的一件事，按重要程度排：需要你处理 > AI 草稿 > 等你审核 > 达人有新回复 > 提醒 */
+export const TODO_KINDS = ['attention', 'draft', 'review', 'reply', 'reminder'] as const
+export type TodoKind = (typeof TODO_KINDS)[number]
+
+export interface TodoItem {
+  key: string
+  kind: TodoKind
+  /** 一句话 */
+  text: string
+  /** 补充说明（详情里显示） */
+  detail?: string
+  /** 从什么时候开始等 */
+  since: number
+  /** 点「知道了」用的通知编号 */
+  alertId?: number
+  draftId?: number
+  /** 等我审核的清单项 */
+  item?: ReceivedItem
+  /** 一键提示（收到视频 / 链接） */
+  hint?: FlowAlertWithPhone
+  /** 请选合作类型 */
+  coopType?: true
+}
+
+/** 待办的一行：一位达人和他所有待处理的事（最重要的在前） */
+export interface TodoPerson {
+  creatorId: number
+  phone: string
+  name: string | null
+  stage: string
+  scammer: boolean
+  items: TodoItem[]
+  /** 设了「稍后提醒」：到什么时候 */
+  snoozeUntil: number | null
+}
+
+export interface TodoView {
+  /** 主列表：按最重要的事分组，同组里等得久的在前 */
+  people: TodoPerson[]
+  /** 稍后提醒中的（不在主列表里），先到点的在前 */
+  snoozed: TodoPerson[]
+  /** 通知（不含已经在列表里的达人的） */
+  notices: FlowAlertWithPhone[]
+  /** 超过 3 天自动收起的通知 */
+  oldNotices: FlowAlertWithPhone[]
 }
 
 // ---------- 界面提交的入参 ----------

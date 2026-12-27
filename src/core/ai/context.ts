@@ -54,6 +54,9 @@ export const TECH_RULES = [
 
 const MEDIA: Record<string, string> = { image: '一张图片', video: '一段视频', ptt: '一段语音', audio: '一段语音', document: '一个文件', sticker: '一个贴纸', location: '一个位置', vcard: '一张名片', gif: '一张动图' }
 
+/** 没有文字的消息：说明是什么类型，如「一张图片」 */
+export const mediaText = (type: string): string => MEDIA[type] ?? `一条 ${type} 类型的消息`
+
 const pad = (n: number): string => String(n).padStart(2, '0')
 export const fmtTime = (ms: number): string => {
   const d = new Date(ms)
@@ -70,7 +73,7 @@ function messageLine(m: StoredMessage): string {
   const body = defuse(maskPrivate(m.body.trim()))
   if (m.type === 'chat' || m.type === 'text') return `[${fmtTime(m.sentAt)}] ${who}：${body}`
   if (m.direction === 'in' && m.vision) return `[${fmtTime(m.sentAt)}] ${who}：${imageLine(m)}${body ? ` 附带文字：${body}` : ''}`
-  const kind = MEDIA[m.type] ?? `一条 ${m.type} 类型的消息`
+  const kind = mediaText(m.type)
   return `[${fmtTime(m.sentAt)}] ${who}：[${m.direction === 'in' ? '对方' : '我方'}发了${kind}]${body ? ` 附带文字：${body}` : ''}`
 }
 

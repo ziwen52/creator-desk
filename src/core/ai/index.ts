@@ -84,6 +84,11 @@ export {
   type VisionRequest,
   type Tier,
   UI_ADAPTER_KINDS,
+  TODO_KINDS,
+  type TodoItem,
+  type TodoKind,
+  type TodoPerson,
+  type TodoView,
   type AiAdoptionView,
   type AiRunDetailView,
   type AiRunView,
@@ -95,5 +100,6 @@ export {
   type UiAdapterConfig,
   type UiAdapterKind
 } from './model'
+export { noReply, todoView } from './todo'
 export { createVisionService, fitSize, parseVision, VISION_KINDS, VISION_MAX_SIDE, VISION_SYSTEM, VISION_WAIT_MS, type ImageTools, type VisionService } from './vision'
 export { VISION_ADAPTER_LABELS } from './settings'

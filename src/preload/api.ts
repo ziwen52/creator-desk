@@ -39,6 +39,10 @@ import type {
   AiTrigger,
   KeySlot,
   Suggestion,
+  TodoItem,
+  TodoKind,
+  TodoPerson,
+  TodoView,
   Tier,
   TryResult,
   UiAdapterConfig,
@@ -113,4 +117,5 @@ export type AiTryView = TryResult
 export type SuggestionView = Suggestion
 export type AiBarStateView = AiBarState
 export type LinkEntryView = LinkEntry
+export type { TodoItem, TodoKind, TodoPerson, TodoView }
 export type { AiAdoptionView, AiRunDetailView, AiRunView, AiSettingsData, AiSettingsView, AiTestView, KeySlot }

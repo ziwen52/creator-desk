@@ -21,6 +21,7 @@ import { registerOutboxIpc } from './outbox'
 import { registerSettingsIpc } from './settings'
 import { registerSettingsPageIpc } from './settings-page'
 import { registerTemplatesIpc } from './templates'
+import { registerTodoIpc } from './todo'
 
 export interface IpcDeps {
   db: Db
@@ -51,6 +52,7 @@ export function registerAllIpc(d: IpcDeps): () => UpdateStateView {
   registerTemplatesIpc({ db, clock, imagesDir: d.imagesDir, changed })
   registerOutboxIpc({ db, clock, runner: d.runner, changed })
   registerFlowIpc(d.flow)
+  registerTodoIpc(d.flow)
   registerAiIpc({ db, clock, ctx: d.flow, ai: d.ai, onEnabledChange: d.onAiEnabledChange })
   assertAllHandled()
   return updateView

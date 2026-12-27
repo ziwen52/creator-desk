@@ -189,7 +189,7 @@ export interface PendingView {
   attention: FlowAlertWithPhone[]
   replies: PendingReply[]
   reviews: PendingReview[]
-  /** 普通通知（不含「需要你处理」）和一键提示 */
+  /** 一键提示、提醒类和普通通知（不含「需要你处理」） */
   alerts: FlowAlertWithPhone[]
   /** 超过 3 天自动收起的通知 */
   collapsed: FlowAlertWithPhone[]
