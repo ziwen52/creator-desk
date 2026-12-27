@@ -78,7 +78,8 @@ function ShadowSuggestions(props: { r: AiRunView; onDone: () => void }): React.J
   )
 }
 
-function Draft(props: { r: AiRunView; bar: AiBarStateView | null; onDone: () => void }): React.JSX.Element {
+/** 一张草稿卡片（助手栏和待办详情共用） */
+export function Draft(props: { r: AiRunView; bar: AiBarStateView | null; onDone: () => void }): React.JSX.Element {
   const r = props.r
   const pending = r.suggestions.filter((x) => x.status === 'pending')
   const onlySuggestions = r.draftText === null && pending.length > 0

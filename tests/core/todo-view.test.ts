@@ -161,6 +161,18 @@ describe('通知', () => {
   })
 })
 
+describe('我点完按钮的提示', () => {
+  it('AI 没接手时，点「通过」的提示进通知，不让这位达人留在列表里', () => {
+    const s = setupFlow()
+    const c = s.creator('15559023', { stage: STAGE.prep })
+    markArrived(s.ctx, c.id, 'video')
+    approveItem(s.ctx, c.id, 'video')
+    const v = todoView(s.ctx)
+    expect(v.people).toEqual([])
+    expect(v.notices.map((a) => a.title)).toEqual([expect.stringContaining('我通过了「验证视频」')])
+  })
+})
+
 describe('合作类型未定', () => {
   it('收货后不走任何分支，只提醒我选；选了提醒消失、按所选的类型继续', async () => {
     const s = setupFlow()

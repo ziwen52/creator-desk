@@ -17,12 +17,15 @@ import { pendingReplies, pendingReviews } from './why'
 
 export const NOTICE_COLLAPSE_MS = 3 * 86_400_000
 const HOUR = 3_600_000
-/** 提醒类：要我去看一眼、做点什么，进待办主列表（不算通知，「全部知道了」不清） */
+/**
+ * 提醒类：要我去看一眼、做点什么，进待办主列表（不算通知，「全部知道了」不清）。
+ * 我刚点完按钮、AI 没接手的那条（todo:notice:…）只是告诉我一声，算通知：不然点完「通过」这位达人又冒出一条事。
+ */
 const REMINDERS: readonly AlertKind[] = ['todo', 'stay', 'ready']
-export const isReminder = (a: FlowAlert): boolean => REMINDERS.includes(a.kind)
+export const isReminder = (a: FlowAlert): boolean => REMINDERS.includes(a.kind) && !a.key.startsWith('todo:notice:')
 /** 不算「通知」的：需要你处理、一键提示、待发草稿和提醒类（都要我做点什么） */
-const NOT_NOTICE: readonly AlertKind[] = ['attention', 'hint', 'draft', ...REMINDERS]
-export const isNotice = (a: FlowAlert): boolean => !NOT_NOTICE.includes(a.kind)
+const NOT_NOTICE: readonly AlertKind[] = ['attention', 'hint', 'draft']
+export const isNotice = (a: FlowAlert): boolean => !NOT_NOTICE.includes(a.kind) && !isReminder(a)
 
 /** 稍后提醒的时间：1 小时后 / 今天晚些（今天 20 点；已经过了 17 点就 3 小时后）/ 明天 9 点 */
 export function snoozeTime(now: number, choice: SnoozeChoice): number {

@@ -6,7 +6,8 @@ import { useState } from 'react'
 import type { FlowAlertView } from '../../../../preload/api'
 import { errorText } from '../../ui'
 
-function Hint(props: { a: FlowAlertView; onDone: () => void }): React.JSX.Element {
+/** 一条一键提示（助手栏和待办详情共用） */
+export function Hint(props: { a: FlowAlertView; onDone: () => void }): React.JSX.Element {
   const { a } = props
   const isVideo = a.key.startsWith('hint:video:')
   const [value, setValue] = useState(a.body)

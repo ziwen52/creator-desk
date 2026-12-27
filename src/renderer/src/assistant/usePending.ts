@@ -1,6 +1,6 @@
 /**
  * 待处理汇总：「需要你处理」、AI 草稿、新回复排成「下一个」的队列。
- * 助手栏、收起的竖条、左侧导航「WhatsApp」「待办」的角标共用同一个数字。
+ * 助手栏、收起的竖条、左侧导航「WhatsApp」的角标共用同一个数字（「待办」的角标是待办列表的人数）。
  */
 import { useCallback, useEffect, useState } from 'react'
 import type { AiRunView, PendingView } from '../../../preload/api'
