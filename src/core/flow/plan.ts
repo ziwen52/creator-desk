@@ -13,7 +13,7 @@
  * 合作准备中的停留提醒只在清单有缺项（未收到 / 未填）时给达人发（缺项交给 AI）。
  * 给达人的消息一律由 AI 写；AI 没有接手时只通知我（通知编号 todo:<任务编号>，算这一次已做过），软件不发范例。
  */
-import type { Creator } from '../creators'
+import { isCoopUndecided, type Creator } from '../creators'
 import { lastIncomingAt } from '../messages'
 import { isStepTask, tasksByKeyPrefix } from '../outbox'
 import { isStopped } from '../safety'
@@ -155,6 +155,8 @@ export function planFor(ctx: FlowContext, c: Creator, now = ctx.clock.now()): Pl
   if (c.fromHistory) return none('来自历史数据，还没纳入自动流程', ['历史数据'])
   if (isEndStage(c.stage)) return none('流程已结束')
   if (c.stage === STAGE.uncontacted) return none('还没发开场白（在「达人」页发送）')
+  // 收货后走哪个分支要看合作类型：还没定就不跟进，待办里提醒我先选
+  if (c.stage === STAGE.received && isCoopUndecided(c.coopType)) return none('请先选合作类型，选了才会继续跟进', ['合作类型未定'])
   const rules = rulesFor(ctx.db, c.stage, c.coopType)
   const gateNote = c.stage === PREP_STAGE ? '合作准备中：清单项的通过 / 打回 / 跳过和进入产品讲解都由我操作，软件不会自动进入产品讲解' : null
   const manualNote = isManualStage(c.stage) ? '人工讲解阶段：程序不给达人发消息' : null

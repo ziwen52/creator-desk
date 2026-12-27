@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { getRun, openDrafts, sendDraft } from '../../src/core/ai'
-import { applyImport, detectMapping, listCreators, previewImport } from '../../src/core/creators'
+import { applyImport, detectMapping, listCreators, previewImport, updateCreators } from '../../src/core/creators'
 import {
   advance,
   approveItem,
@@ -85,16 +85,17 @@ describe('一天的真实顺序（主线）', () => {
     const video = hints.find((h) => h.key.startsWith('hint:video:'))!
     useHint(s.ctx, link.id, 'amazonUrl')
     useHint(s.ctx, video.id, 'video')
-    expect(s.get(c.id)).toMatchObject({ amazonUrl: 'https://www.amazon.com/shop/demo-creator', profileStatus: '待审核', videoStatus: '待审核' })
+    expect(s.get(c.id)).toMatchObject({ amazonUrl: 'https://www.amazon.com/shop/demo-creator', amazonStatus: '待审核', videoStatus: '待审核' })
 
     // 7. 不想回复：清掉这一次
     noReplyNeeded(s.ctx, c.id)
     expect(pendingView(s.ctx).replies).toHaveLength(0)
 
     // 8. 清单审核：沟通中通过第一项自动进入合作准备中；其余通过 / 跳过；进入产品讲解
-    approveItem(s.ctx, c.id, 'profile')
+    approveItem(s.ctx, c.id, 'amazon')
     expect(s.get(c.id).stage).toBe(STAGE.prep)
     approveItem(s.ctx, c.id, 'video')
+    skipItem(s.ctx, c.id, 'tk', '测试：没有 TK 账号')
     setPolicy(s.ctx, c.id, '示例政策：寄样 1 件，发布 1 条视频')
     skipItem(s.ctx, c.id, 'form', '测试：不用填表')
     // 9. 产品图（手动发不限阶段，这里在讲解前发）：素材（有图片可以不写文字），图片发送失败 → 部分失败，只补发图片；手动可以重复发
@@ -126,6 +127,10 @@ describe('一天的真实顺序（主线）', () => {
     s.conn.simulateReply(c.phone, 'Got the package, thanks!')
     expect(pendingView(s.ctx).replies.map((r) => r.creatorId)).toEqual([c.id])
     markReceived(s.ctx, c.id)
+
+    // 合作类型还没定：不走任何分支，先请我选
+    expect(() => markVideoPublished(s.ctx, c.id, '')).toThrow('合作类型')
+    updateCreators(s.db, s.clock, [c.id], { coopType: 'TK 视频' })
 
     // 12. 视频发布（TK 视频类型；私下反馈类型点「反馈」）
     markVideoPublished(s.ctx, c.id, 'https://www.tiktok.com/@demo-creator/video/1')

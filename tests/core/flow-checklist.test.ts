@@ -1,5 +1,5 @@
 /**
- * M3.1 合作清单：一个阶段（合作准备中）+ 四项清单。
+ * M3.1 合作清单：一个阶段（合作准备中）+ 五项清单。
  * 软件不理解消息内容；「已收到」由我点，通过 / 打回 / 跳过 / 进入产品讲解只能由我操作。
  */
 import { join } from 'node:path'
@@ -14,7 +14,7 @@ import {
   evaluateCreator,
   explain,
   fillAiFields,
-  profileFilled,
+  fieldFilled,
   listLog,
   markArrived,
   pendingReviews,
@@ -41,11 +41,11 @@ function finish(s: ReturnType<typeof setupFlow>, id: number, item: ReceivedItem 
 }
 
 describe('合作清单：顺序不限，只由我通过', () => {
-  it('不同完成顺序结果一致；四项完成只通知「可以进入产品讲解」，不会自动进入', () => {
+  it('不同完成顺序结果一致；五项完成只通知「可以进入产品讲解」，不会自动进入', () => {
     const orders: (ReceivedItem | 'policy')[][] = [
-      ['profile', 'policy', 'video', 'form'],
-      ['form', 'video', 'policy', 'profile'],
-      ['video', 'profile', 'form', 'policy']
+      ['amazon', 'tk', 'policy', 'video', 'form'],
+      ['form', 'video', 'policy', 'tk', 'amazon'],
+      ['video', 'amazon', 'form', 'tk', 'policy']
     ]
     const results = orders.map((order, i) => {
       const s = setupFlow()
@@ -55,7 +55,7 @@ describe('合作清单：顺序不限，只由我通过', () => {
       // AI 关闭：点通过后的阶段通知只提醒我（todo），软件不发范例
       return { stage: after.stage, statuses: statuses(after), alerts: [...new Set(s.alertsFor(c.id).map((a) => a.kind))].sort(), sent: s.sentTo(c.phone).length }
     })
-    expect(results[0]).toEqual({ stage: STAGE.prep, statuses: ['通过', '已定', '通过', '通过'], alerts: ['ready', 'todo'], sent: 0 })
+    expect(results[0]).toEqual({ stage: STAGE.prep, statuses: ['通过', '通过', '已定', '通过', '通过'], alerts: ['ready', 'todo'], sent: 0 })
     expect(results[1]).toEqual(results[0])
     expect(results[2]).toEqual(results[0])
   })
@@ -65,13 +65,13 @@ describe('合作清单：顺序不限，只由我通过', () => {
     const c = s.creator('15550510', { stage: STAGE.prep })
     s.conn.simulateReply(c.phone, 'https://www.amazon.com/shop/sample.x')
     s.conn.simulateReply(c.phone, '', { type: 'video', mediaFileName: 'clip.mp4' })
-    expect(statuses(s.get(c.id))).toEqual(['未收到', '未定', '未收到', '未填'])
-    markArrived(s.ctx, c.id, 'profile')
+    expect(statuses(s.get(c.id))).toEqual(['未收到', '未收到', '未定', '未收到', '未填'])
+    markArrived(s.ctx, c.id, 'amazon')
     markArrived(s.ctx, c.id, 'video')
     markArrived(s.ctx, c.id, 'form')
-    expect(statuses(s.get(c.id))).toEqual(['待审核', '未定', '待审核', '待核对'])
+    expect(statuses(s.get(c.id))).toEqual(['待审核', '未收到', '未定', '待审核', '待核对'])
     await s.advance(10 * DAY, HOUR)
-    expect(s.get(c.id)).toMatchObject({ stage: STAGE.prep, profileStatus: '待审核', videoStatus: '待审核', formStatus: '待核对' })
+    expect(s.get(c.id)).toMatchObject({ stage: STAGE.prep, amazonStatus: '待审核', videoStatus: '待审核', formStatus: '待核对' })
     expect(() => markArrived(s.ctx, c.id, 'video')).toThrow()
 
     const log = listLog(s.db, c.id, 10).find((l) => l.kind === 'checklist' && l.reason.includes('报名填表'))!
@@ -89,23 +89,37 @@ describe('合作清单：顺序不限，只由我通过', () => {
     const d = s.creator('15550522', { stage: STAGE.shipped })
     markArrived(s.ctx, d.id, 'form')
     rejectItem(s.ctx, d.id, 'form', '店铺名填错')
-    skipItem(s.ctx, d.id, 'profile', '老合作')
-    expect(s.get(d.id)).toMatchObject({ stage: STAGE.shipped, formStatus: '未填', profileStatus: '跳过' })
+    skipItem(s.ctx, d.id, 'amazon', '老合作')
+    expect(s.get(d.id)).toMatchObject({ stage: STAGE.shipped, formStatus: '未填', amazonStatus: '跳过' })
   })
 
-  it('0.7.0：亚马逊主页或 TK 账号被填上，资料项从未收到变待审核；已经处理过的不动', () => {
+  it('0.7.3：亚马逊主页 / TK 账号被填上，只有对应那一项从未收到变待审核；已经处理过的不动', () => {
     const s = setupFlow()
     const c = s.creator('15550523', { stage: STAGE.talking })
-    expect(profileFilled(s.ctx, c.id, '手动')).toBeNull()
+    expect(fieldFilled(s.ctx, c.id, 'tk', '手动')).toBeNull()
     updateCreators(s.db, s.clock, [c.id], { tkAccount: '@demo_creator' })
-    expect(profileFilled(s.ctx, c.id, '手动')?.profileStatus).toBe('待审核')
-    approveItem(s.ctx, c.id, 'profile')
+    expect(fieldFilled(s.ctx, c.id, 'amazon', '手动')).toBeNull()
+    expect(fieldFilled(s.ctx, c.id, 'tk', '手动')).toMatchObject({ tkStatus: '待审核', amazonStatus: '未收到' })
+    approveItem(s.ctx, c.id, 'tk')
+    expect(fieldFilled(s.ctx, c.id, 'tk', '手动')).toBeNull()
     updateCreators(s.db, s.clock, [c.id], { amazonUrl: 'https://www.amazon.com/shop/demo' })
-    expect(profileFilled(s.ctx, c.id, '手动')).toBeNull()
-    expect(s.get(c.id).profileStatus).toBe('通过')
+    expect(fieldFilled(s.ctx, c.id, 'amazon', '手动')).toMatchObject({ tkStatus: '通过', amazonStatus: '待审核' })
     const d = s.creator('15550524', { stage: STAGE.talking })
     fillAiFields(s.ctx, d.id, { amazonUrl: 'https://www.amazon.com/shop/demo2' }, { link: true, video: false })
-    expect(s.get(d.id).profileStatus).toBe('待审核')
+    expect(s.get(d.id)).toMatchObject({ amazonStatus: '待审核', tkStatus: '未收到' })
+  })
+
+  it('0.7.3：亚马逊主页和 TK 账号分别通过、打回，互不影响', () => {
+    const s = setupFlow()
+    const c = s.creator('15550525', { stage: STAGE.prep, amazonUrl: 'https://www.amazon.com/shop/demo3', tkAccount: '@demo3' })
+    markArrived(s.ctx, c.id, 'amazon')
+    markArrived(s.ctx, c.id, 'tk')
+    approveItem(s.ctx, c.id, 'amazon')
+    expect(s.get(c.id)).toMatchObject({ amazonStatus: '通过', tkStatus: '待审核' })
+    expect(pendingReviews(s.ctx).map((r) => r.item)).toEqual(['tk'])
+    rejectItem(s.ctx, c.id, 'tk', '账号打不开')
+    expect(s.get(c.id)).toMatchObject({ amazonStatus: '通过', amazonNote: null, tkStatus: '未收到', tkNote: '打回：账号打不开' })
+    expect(listCreators(s.db, { checklist: 'tk_review' })).toHaveLength(0)
   })
 
   it('打回：回到未收到，记录原因；没有原因不能打回', () => {
@@ -126,7 +140,8 @@ describe('合作清单：顺序不限，只由我通过', () => {
   it('跳过（要写原因）算处理完；有未处理的项要确认才能进入产品讲解；进入后取消提醒、可撤销', () => {
     const s = setupFlow()
     const c = s.creator('15550512', { stage: STAGE.prep })
-    finish(s, c.id, 'profile')
+    finish(s, c.id, 'amazon')
+    finish(s, c.id, 'tk')
     finish(s, c.id, 'policy')
     expect(() => skipItem(s.ctx, c.id, 'form', '')).toThrow()
     skipItem(s.ctx, c.id, 'form', '老合作达人，不用填')
@@ -137,7 +152,7 @@ describe('合作清单：顺序不限，只由我通过', () => {
 
     const d = s.creator('15550513', { stage: STAGE.prep })
     markArrived(s.ctx, d.id, 'video')
-    expect(() => enterExplain(s.ctx, d.id, false)).toThrow(/亚马逊主页（未收到）.*合作政策（未定）.*验证视频（待审核）.*报名填表（未填）/)
+    expect(() => enterExplain(s.ctx, d.id, false)).toThrow(/亚马逊主页（未收到）.*TK 账号（未收到）.*合作政策（未定）.*验证视频（待审核）.*报名填表（未填）/)
     expect(s.get(d.id).stage).toBe(STAGE.prep)
     enterExplain(s.ctx, d.id, true)
     expect(s.get(d.id).stage).toBe(STAGE.explain)
@@ -156,7 +171,7 @@ describe('等你审核与超时', () => {
     s.clock.advance(30 * MIN)
     markArrived(s.ctx, b.id, 'form')
     s.clock.advance(30 * MIN)
-    markArrived(s.ctx, a.id, 'profile')
+    markArrived(s.ctx, a.id, 'amazon')
     const list = pendingReviews(s.ctx)
     expect(list.map((r) => [r.creatorId, r.label + r.status])).toEqual([
       [a.id, '验证视频待审核'],
@@ -171,7 +186,8 @@ describe('等你审核与超时', () => {
   it('待审核超时只提醒我，不给达人发消息；没有缺项时停留不发提醒', async () => {
     const s = setupFlow()
     const c = s.creator('15550522', { stage: STAGE.prep })
-    finish(s, c.id, 'profile')
+    finish(s, c.id, 'amazon')
+    finish(s, c.id, 'tk')
     finish(s, c.id, 'form')
     markArrived(s.ctx, c.id, 'video')
     await s.advance(13 * HOUR)
@@ -186,7 +202,7 @@ describe('等你审核与超时', () => {
   it('停留超时且有缺项、AI 没接手 → 只通知我该提醒了（写明缺哪些），不发范例', async () => {
     const s = setupFlow()
     const c = s.creator('15550523', { stage: STAGE.prep })
-    finish(s, c.id, 'profile')
+    finish(s, c.id, 'amazon')
     await s.advance(2 * DAY + 20 * MIN)
     expect(s.sentTo(c.phone)).toHaveLength(0)
     expect(s.tasksFor(c.id)).toHaveLength(0)
@@ -242,7 +258,7 @@ describe('迁移 007：六个旧阶段合并为合作准备中', () => {
     const byPhone = (p: string) => listCreators(db).find((c) => c.phone === p)!
     const view = (p: string) => {
       const c = byPhone(p)
-      return [c.stage, c.profileStatus, c.policy ? '已定' : '未定', c.videoStatus, c.formStatus]
+      return [c.stage, c.amazonStatus, c.policy ? '已定' : '未定', c.videoStatus, c.formStatus]
     }
     expect(view('15550601')).toEqual([STAGE.prep, '待审核', '未定', '未收到', '未填'])
     expect(view('15550602')).toEqual([STAGE.prep, '通过', '未定', '未收到', '未填'])

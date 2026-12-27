@@ -73,7 +73,7 @@ describe('端到端：对方发消息到回复发出', () => {
     expect(s.primary.calls.at(-1)!.user).toContain('and the color?')
 
     // 5. 没发链接 / 视频：清单、资料、阶段一直没变
-    expect(s.get(c.id)).toMatchObject({ stage: STAGE.talking, profileStatus: '未收到', videoStatus: '未收到', formStatus: '未填', amazonUrl: null })
+    expect(s.get(c.id)).toMatchObject({ stage: STAGE.talking, amazonStatus: '未收到', videoStatus: '未收到', formStatus: '未填', amazonUrl: null })
   })
 })
 

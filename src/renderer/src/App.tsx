@@ -6,6 +6,7 @@ import { onGoTo } from './navigation'
 import { confirmLeave } from './leave-guard'
 import { NavIcon } from './nav-icons'
 import { usePending } from './assistant/usePending'
+import { useTodo } from './pages/todo/useTodo'
 
 /** 需要醒目提示的状态 */
 const ALERTS: Record<string, string> = {
@@ -25,8 +26,10 @@ export function App(): React.JSX.Element {
     setCurrentRaw(id)
   }, [])
   const status = useConnectionStatus()
-  // 待处理人数：左侧导航「WhatsApp」「待办」上的数字角标（有「需要你处理」时红色）
+  // 左侧导航的数字角标（有「需要你处理」时红色）：「WhatsApp」= 「下一个」的人数，「待办」= 待办列表的人数
   const { queue, attention } = usePending()
+  const { view: todo } = useTodo()
+  const badges: Partial<Record<PageId, number>> = { whatsapp: queue.length, conversations: todo?.people.length ?? 0 }
   // 左侧导航可以收成只有图标的窄栏（记住选择，默认展开）
   const [navNarrow, setNavNarrow] = useState(() => localStorage.getItem('navNarrow') === '1')
   const toggleNav = (): void =>
@@ -51,7 +54,7 @@ export function App(): React.JSX.Element {
           </button>
         </div>
         {PAGES.map((p) => {
-          const badge = (p.id === 'whatsapp' || p.id === 'conversations') && queue.length > 0
+          const badge = badges[p.id] ?? 0
           return (
             <button
               key={p.id}
@@ -63,9 +66,9 @@ export function App(): React.JSX.Element {
             >
               <NavIcon id={p.id} />
               <span className="nav-label">{p.label}</span>
-              {badge && (
-                <span className={attention > 0 ? 'nav-badge urgent' : 'nav-badge'} aria-label={`${queue.length} 位待处理${attention > 0 ? `，${attention} 位需要你处理` : ''}`}>
-                  {queue.length > 99 ? '99+' : queue.length}
+              {badge > 0 && (
+                <span className={attention > 0 ? 'nav-badge urgent' : 'nav-badge'} aria-label={`${badge} 位待处理${attention > 0 ? `，${attention} 位需要你处理` : ''}`}>
+                  {badge > 99 ? '99+' : badge}
                 </span>
               )}
             </button>

@@ -11,6 +11,7 @@ import { flowContract } from './flow'
 import { outboxContract } from './outbox'
 import { settingsContract } from './settings'
 import { templatesContract } from './templates'
+import { todoContract } from './todo'
 
 export const contract = defineContract({
   ...appContract,
@@ -20,7 +21,8 @@ export const contract = defineContract({
   ...templatesContract,
   ...outboxContract,
   ...flowContract,
-  ...aiContract
+  ...aiContract,
+  ...todoContract
 })
 
 export type Contract = typeof contract

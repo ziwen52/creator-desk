@@ -1,11 +1,11 @@
 /**
- * 合作清单：亚马逊主页 + TK 账号、合作政策、验证视频、报名填表。顺序不限，不要求每项都完成，最后由我决定。
+ * 合作清单五项：亚马逊主页、TK 账号、合作政策、验证视频、报名填表。顺序不限，不要求每项都完成，最后由我决定。
  * 0.7.0：清单项在任何阶段都能操作；「未收到」可以直接通过；在「沟通中」通过一项时自动进入「合作准备中」；
- * 亚马逊主页或 TK 账号被填上（我手填或 AI 建议被应用）而这一项还是「未收到」时，自动变成「待审核」。
+ * 亚马逊主页 / TK 账号的字段被填上（我手填或 AI 建议被应用）而对应那一项还是「未收到」时，那一项自动变成「待审核」。
  * - 「到了」：M3.1 由我点「已收到」→ 待审核 / 待核对（可撤销）；M4 起由 AI 判断后反馈、软件执行同一个函数。
  * - 通过、打回（填原因，回到未收到 / 未填）、跳过（填原因）只能由我点；每次都写变化记录，都能撤销。
  * - 合作政策：我填一段文字，任何时候都能填或改；填了 = 已定。
- * - 进入产品讲解只能由我点；还有没处理完的项时要我确认一次。四项都处理完只通知我「可以进入产品讲解」。
+ * - 进入产品讲解只能由我点；还有没处理完的项时要我确认一次。五项都处理完只通知我「可以进入产品讲解」。
  */
 import type { Creator, CreatorPatch } from '../creators'
 import { alert, changed, mustGetCreator, who, type FlowContext } from './context'
@@ -18,12 +18,13 @@ import { CHECK_ITEMS, ITEM_LABELS, RECEIVED_ITEMS, type CheckItem, type ItemStat
 
 export { CHECK_ITEMS, ITEM_LABELS, RECEIVED_ITEMS, type CheckItem, type ItemState, type ReceivedItem }
 
-const EMPTY: Record<ReceivedItem, string> = { profile: '未收到', video: '未收到', form: '未填' }
-const ARRIVED: Record<ReceivedItem, string> = { profile: '待审核', video: '待审核', form: '待核对' }
+const EMPTY: Record<ReceivedItem, string> = { amazon: '未收到', tk: '未收到', video: '未收到', form: '未填' }
+const ARRIVED: Record<ReceivedItem, string> = { amazon: '待审核', tk: '待审核', video: '待审核', form: '待核对' }
 
 const fields = (item: ReceivedItem) =>
   (({
-    profile: { status: 'profileStatus', note: 'profileNote', at: 'profileAt' },
+    amazon: { status: 'amazonStatus', note: 'amazonNote', at: 'amazonAt' },
+    tk: { status: 'tkStatus', note: 'tkNote', at: 'tkAt' },
     video: { status: 'videoStatus', note: 'videoNote', at: 'videoAt' },
     form: { status: 'formStatus', note: 'formNote', at: 'formAt' }
   }) as const)[item]
@@ -58,7 +59,7 @@ function setItem(ctx: FlowContext, c: Creator, item: ReceivedItem, status: strin
   return updated
 }
 
-/** 清单变化之后：关掉这一项的超时提醒；四项都处理完时通知我（只通知，不推进） */
+/** 清单变化之后：关掉这一项的超时提醒；五项都处理完时通知我（只通知，不推进） */
 function afterChange(ctx: FlowContext, c: Creator): void {
   resolveAlertsFor(ctx.db, ctx.clock, c.id, ['review'])
   if (c.stage === PREP_STAGE && checklistOf(c).every(isDone)) {
@@ -95,14 +96,14 @@ export function approveItem(ctx: FlowContext, id: number, item: ReceivedItem): C
 }
 
 /**
- * 亚马逊主页或 TK 账号被填上之后调用（我手填、AI 建议被应用）：这一项还是「未收到」就变成「待审核」。
+ * 亚马逊主页 / TK 账号的字段被填上之后调用（我手填、AI 建议被应用）：对应那一项还是「未收到」就变成「待审核」。
  * 返回更新后的达人；没有变化返回 null。
  */
-export function profileFilled(ctx: FlowContext, id: number, source: '手动' | 'AI'): Creator | null {
+export function fieldFilled(ctx: FlowContext, id: number, item: 'amazon' | 'tk', source: '手动' | 'AI'): Creator | null {
   const c = mustGetCreator(ctx, id)
-  if (c.profileStatus !== EMPTY.profile) return null
-  if (!c.amazonUrl?.trim() && !c.tkAccount?.trim()) return null
-  return setItem(ctx, c, 'profile', ARRIVED.profile, c.profileNote, source === 'AI' ? 'AI 填了亚马逊主页 / TK 账号，等我审核' : '我填了亚马逊主页 / TK 账号，等我审核')
+  const s = itemState(c, item)
+  if (s.status !== EMPTY[item] || !(item === 'amazon' ? c.amazonUrl : c.tkAccount)?.trim()) return null
+  return setItem(ctx, c, item, ARRIVED[item], s.note, `${source === 'AI' ? 'AI' : '我'}填了${s.label}，等我审核`)
 }
 
 /** 阶段通知的补充说明（内部参考，不是要转告对方的内容）：清单还差哪几项 */

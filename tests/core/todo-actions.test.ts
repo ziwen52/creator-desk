@@ -3,7 +3,7 @@
  * 号码和聊天内容都是虚构的测试数据。
  */
 import { describe, expect, it } from 'vitest'
-import { acknowledgeAllNotices, needsAttention, noReplyNeeded, NOTICE_COLLAPSE_MS, pendingView, remindSnoozed, sendTemplate, snoozeCreator, snoozeTime } from '../../src/core/flow'
+import { acknowledgeAllNotices, needsAttention, noReplyNeeded, NOTICE_COLLAPSE_MS, notifyMe, pendingView, remindSnoozed, sendTemplate, snoozeCreator, snoozeTime } from '../../src/core/flow'
 import { listTemplates } from '../../src/core/templates'
 import { STAGE } from '../../src/core/stages'
 import { HOUR, MIN, setupFlow } from '../helpers/flow-setup'
@@ -93,17 +93,28 @@ describe('通知：全部知道了、3 天收起、并进新回复', () => {
     expect(pendingView(s.ctx).replies[0]!.notices).toHaveLength(0)
   })
 
-  it('没有新回复的通知超过 3 天自动收起', () => {
+  it('没有新回复的通知超过 3 天自动收起；提醒类不收起、「全部知道了」也不清', () => {
     const s = setupFlow()
-    s.conn.addContact('15558006')
-    s.conn.simulateReply('15558006', 'hello')
-    const c = pendingView(s.ctx).replies[0]!
-    s.clock.advance(MIN)
-    s.conn.simulateManualSend(c.phone, 'hi!')
-    expect(pendingView(s.ctx).alerts.map((a) => a.kind)).toContain('new_inbound')
+    const c = s.creator('15558006', { stage: STAGE.talking })
+    notifyMe(s.ctx, { key: 'test:notice', creatorId: c.id, title: '测试通知', body: '' })
+    notifyMe(s.ctx, { key: 'test:todo', creatorId: c.id, kind: 'todo', title: '测试提醒', body: '' })
+    expect(pendingView(s.ctx).alerts.map((a) => a.kind).sort()).toEqual(['ai', 'todo'])
     s.clock.advance(NOTICE_COLLAPSE_MS)
     const v = pendingView(s.ctx)
-    expect(v.alerts.map((a) => a.kind)).not.toContain('new_inbound')
-    expect(v.collapsed.map((a) => a.kind)).toEqual(['new_inbound'])
+    expect(v.alerts.map((a) => a.kind)).toEqual(['todo'])
+    expect(v.collapsed.map((a) => a.kind)).toEqual(['ai'])
+    expect(acknowledgeAllNotices(s.ctx)).toBe(1)
+    expect(pendingView(s.ctx).alerts.map((a) => a.kind)).toEqual(['todo'])
+  })
+
+  it('我回了消息：「新达人主动联系」和该跟进的提醒算处理了', () => {
+    const s = setupFlow()
+    s.conn.addContact('15558007')
+    s.conn.simulateReply('15558007', 'hello')
+    const c = pendingView(s.ctx).replies[0]!
+    notifyMe(s.ctx, { key: 'test:todo', creatorId: c.creatorId, kind: 'todo', title: '测试提醒', body: '' })
+    s.clock.advance(MIN)
+    s.conn.simulateManualSend(c.phone, 'hi!')
+    expect(pendingView(s.ctx)).toMatchObject({ replies: [], alerts: [] })
   })
 })

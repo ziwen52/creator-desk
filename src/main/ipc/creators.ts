@@ -22,7 +22,7 @@ import {
   updateCreators
 } from '../../core/creators'
 import type { Db } from '../../core/db'
-import { enqueueOpeners, forgetCreators, profileFilled, setStageManually, type FlowContext } from '../../core/flow'
+import { enqueueOpeners, forgetCreators, fieldFilled, setStageManually, type FlowContext } from '../../core/flow'
 import { listBrands } from '../../core/templates'
 import { contract } from '../../contract'
 import { handle } from './handle'
@@ -59,9 +59,15 @@ export function registerCreatorsIpc(deps: {
     if (stage !== undefined) {
       for (const id of list) if (getCreator(db, id)?.stage !== stage) setStageManually(deps.flow, id, stage, '在编辑框里修改')
     }
+    // 亚马逊主页 / TK 账号：值真的变了才算「填上」（编辑框会把没改的字段也一起提交）
+    const refilled = list.flatMap((id) => {
+      const c = getCreator(db, id)
+      if (!c) return []
+      return ([['amazon', rest.amazonUrl, c.amazonUrl], ['tk', rest.tkAccount, c.tkAccount]] as const).filter(([, next, old]) => next && next !== old).map(([item]) => ({ id, item }))
+    })
     const n = Object.keys(rest).length > 0 ? updateCreators(db, clock, list, rest) : list.length
-    // 填了亚马逊主页 / TK 账号：资料这一项还是「未收到」就变成「待审核」
-    if (rest.amazonUrl || rest.tkAccount) for (const id of list) profileFilled(deps.flow, id, '手动')
+    // 对应的清单项还是「未收到」就变成「待审核」
+    for (const f of refilled) fieldFilled(deps.flow, f.id, f.item, '手动')
     changed()
     return n
   })

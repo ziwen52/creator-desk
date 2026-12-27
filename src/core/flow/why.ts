@@ -8,6 +8,7 @@ import { planFor, type Plan } from './plan'
 import { TRIGGER_LABELS, ACTION_LABELS } from './rules'
 import { checklistOf, isAwaitingReview, type ItemState } from './checklist'
 import { PREP_STAGE } from './stages'
+import { STAGE } from '../stages'
 import { addLog, listLog, type FlowLogEntry } from './store'
 import { type EnrollPreviewRow, type PendingReply, type PendingReview, type WhyView } from './model'
 
@@ -64,11 +65,11 @@ export function pendingReplies(ctx: FlowContext): PendingReply[] {
   return out.sort((a, b) => b.lastAt - a.lastAt)
 }
 
-/** 「等你审核」：合作准备中各清单项的待审核 / 待核对，按等待时长排，久的在前 */
+/** 「等你审核」：沟通中、合作准备中各清单项的待审核 / 待核对，按等待时长排，久的在前 */
 export function pendingReviews(ctx: FlowContext): PendingReview[] {
   const now = ctx.clock.now()
   const out: PendingReview[] = []
-  for (const c of listCreators(ctx.db, { stages: [PREP_STAGE], checklist: 'any_review', blacklisted: false })) {
+  for (const c of listCreators(ctx.db, { stages: [STAGE.talking, PREP_STAGE], checklist: 'any_review', blacklisted: false })) {
     if (c.fromHistory) continue
     for (const s of checklistOf(c).filter(isAwaitingReview)) {
       out.push({ creatorId: c.id, phone: c.phone, name: c.name, item: s.item, label: s.label, status: s.status, waitingMs: now - (s.at ?? c.stageUpdatedAt ?? c.createdAt) })

@@ -36,13 +36,13 @@ export type FlowRule = z.infer<typeof flowRuleSchema>
 
 // ---------- 合作清单 ----------
 
-export const CHECK_ITEMS = ['profile', 'policy', 'video', 'form'] as const
+export const CHECK_ITEMS = ['amazon', 'tk', 'policy', 'video', 'form'] as const
 export type CheckItem = (typeof CHECK_ITEMS)[number]
-/** 需要达人提供、由我审核的三项（合作政策是我定的） */
-export const RECEIVED_ITEMS = ['profile', 'video', 'form'] as const
+/** 需要达人提供、由我审核的四项（合作政策是我定的） */
+export const RECEIVED_ITEMS = ['amazon', 'tk', 'video', 'form'] as const
 export type ReceivedItem = (typeof RECEIVED_ITEMS)[number]
 
-export const ITEM_LABELS: Record<CheckItem, string> = { profile: '亚马逊主页', policy: '合作政策', video: '验证视频', form: '报名填表' }
+export const ITEM_LABELS: Record<CheckItem, string> = { amazon: '亚马逊主页', tk: 'TK 账号', policy: '合作政策', video: '验证视频', form: '报名填表' }
 
 export interface ItemState {
   item: CheckItem
@@ -108,7 +108,7 @@ export interface WhyView {
   creatorId: number
   stage: string
   stayMs: number
-  /** 合作清单四项：状态、备注（打回 / 跳过的原因）、更新时间 */
+  /** 合作清单五项：状态、备注（打回 / 跳过的原因）、更新时间 */
   checklist: ItemState[]
   intent: { note: string | null; source: string | null; updatedAt: number | null; recontactOn: string | null }
   next: { label: string; at: number; queued: boolean; rule: string } | null
@@ -189,7 +189,7 @@ export interface PendingView {
   attention: FlowAlertWithPhone[]
   replies: PendingReply[]
   reviews: PendingReview[]
-  /** 普通通知（不含「需要你处理」）和一键提示 */
+  /** 一键提示、提醒类和普通通知（不含「需要你处理」） */
   alerts: FlowAlertWithPhone[]
   /** 超过 3 天自动收起的通知 */
   collapsed: FlowAlertWithPhone[]

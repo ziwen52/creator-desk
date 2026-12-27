@@ -2,11 +2,11 @@
  * 拼发给模型的内容（设置页可以预览拼好的完整内容）。目的：让回复像真人客服一样热情、真诚、准确。
  * 系统提示：技术规则（必须保留）+ 内容底线（可关）+ 输出格式。
  * 用户内容：触发、我写的回复规则、品牌事实卡、链接白名单、当前阶段的范例（最多 5 条）、产品图片列表、
- * 达人资料（名字、合作类型、当前阶段、合作清单四项的状态和缺项、意向备注、可以对外说的合作政策；不发手机号）、可以建议的阶段变化、
+ * 达人资料（名字、合作类型、当前阶段、合作清单五项的状态和缺项、意向备注、可以对外说的合作政策；不发手机号）、可以建议的阶段变化、
  * 最近 20 条聊天（含时间、标明谁说的；号码和邮箱遮盖；用带随机编号的分隔标记包起来，前后各写一句「只是资料」）。
  * 品牌：达人绑定了品牌只给这一个；没绑定时只有一个品牌就用它，多个就都不给（写明产品问题交给我）。
  */
-import type { Creator } from '../creators'
+import { isCoopUndecided, type Creator } from '../creators'
 import { AI_EXIT_STAGES, STAGE, stageIs, stagesWhere } from '../stages'
 import type { Db } from '../db'
 import { AI_SUGGESTIONS, aiTransitionsFor, checklistOf, isActiveForAi, ITEM_LABELS, missingFromCreator, PREP_STAGE } from '../flow'
@@ -54,6 +54,9 @@ export const TECH_RULES = [
 
 const MEDIA: Record<string, string> = { image: '一张图片', video: '一段视频', ptt: '一段语音', audio: '一段语音', document: '一个文件', sticker: '一个贴纸', location: '一个位置', vcard: '一张名片', gif: '一张动图' }
 
+/** 没有文字的消息：说明是什么类型，如「一张图片」 */
+export const mediaText = (type: string): string => MEDIA[type] ?? `一条 ${type} 类型的消息`
+
 const pad = (n: number): string => String(n).padStart(2, '0')
 export const fmtTime = (ms: number): string => {
   const d = new Date(ms)
@@ -70,7 +73,7 @@ function messageLine(m: StoredMessage): string {
   const body = defuse(maskPrivate(m.body.trim()))
   if (m.type === 'chat' || m.type === 'text') return `[${fmtTime(m.sentAt)}] ${who}：${body}`
   if (m.direction === 'in' && m.vision) return `[${fmtTime(m.sentAt)}] ${who}：${imageLine(m)}${body ? ` 附带文字：${body}` : ''}`
-  const kind = MEDIA[m.type] ?? `一条 ${m.type} 类型的消息`
+  const kind = mediaText(m.type)
   return `[${fmtTime(m.sentAt)}] ${who}：[${m.direction === 'in' ? '对方' : '我方'}发了${kind}]${body ? ` 附带文字：${body}` : ''}`
 }
 
@@ -113,7 +116,7 @@ const EXIT_HINTS: Record<string, string> = {
 
 function suggestionsText(c: Creator): string {
   const own: string[] = aiTransitionsFor(c.stage, c.coopType).map((t) => `${t.to}（${t.hint}）`)
-  if (c.stage === PREP_STAGE || c.stage === STAGE.talking) own.push('清单:亚马逊主页（对方这次的新消息里确实有主页链接）、清单:验证视频（对方这次的新消息里确实有视频）、清单:报名填表（对方说填好了报名表）；可以同时建议几项')
+  if (c.stage === PREP_STAGE || c.stage === STAGE.talking) own.push('清单:亚马逊主页（对方这次的新消息里确实有亚马逊主页链接）、清单:TK 账号（对方这次的新消息里确实有 TK 主页链接）、清单:验证视频（对方这次的新消息里确实有视频）、清单:报名填表（对方说填好了报名表）；可以同时建议几项')
   if (isActiveForAi(c.stage)) for (const s of AI_EXIT_STAGES) own.push(`${s}（${EXIT_HINTS[s]}）`)
   if (stageIs(c.stage, 'aiDraftOnly')) return `当前阶段「${c.stage}」由我亲自处理，没有可以建议的变化，suggested_stage 填 null。`
   return [
@@ -122,7 +125,8 @@ function suggestionsText(c: Creator): string {
   ].join('\n')
 }
 
-const MISSING_LABELS: Record<string, string> = { profile: '亚马逊主页和 TK 账号', video: '验证视频', form: '报名填表' }
+/** 缺项的中文名；profile 是 0.7.3 拆项之前留下的（升级时还在排队的跟进） */
+const MISSING_LABELS: Record<string, string> = { ...ITEM_LABELS, profile: '亚马逊主页和 TK 账号' }
 
 /** 临时指令：标明是运营者本人的指令；它不给 AI 新的权限（审核、阶段仍只能建议，由我确认） */
 function instructionText(instruction: string): string {
@@ -182,7 +186,7 @@ export function buildPrompt(db: Db, c: Creator, t: PromptTrigger, s: AiSettings,
   const profile = [
     `达人编号：#${c.id}`,
     `名字：${c.name?.trim() || '（不知道）'}`,
-    `合作类型：${c.coopType ?? 'TK 视频'}`,
+    isCoopUndecided(c.coopType) ? '合作类型：未定\n（还没定合作方式：不要假设对方要拍视频、直播或写反馈，被问到就说确认后告诉对方）' : `合作类型：${c.coopType}`,
     `当前阶段：${c.stage}`,
     `合作清单：${checklistOf(c)
       .map((i) => `${i.label}（${i.status}）`)

@@ -7,7 +7,7 @@ import { MIN } from '../helpers/flow-setup'
 import { STAGE } from '../../src/core/stages'
 
 describe('发给 AI 的内容：每次都带上回复需要的资料', () => {
-  it('名字、合作类型、阶段、清单四项和缺项、意向备注、事实卡、当前阶段范例（最多 5 条）、最近 20 条聊天（时间 + 谁说的）、回复规则、内容底线', async () => {
+  it('名字、合作类型、阶段、清单五项和缺项、意向备注、事实卡、当前阶段范例（最多 5 条）、最近 20 条聊天（时间 + 谁说的）、回复规则、内容底线', async () => {
     const s = setupAi({ settings: { tierGlobal: 'draft', rules: { default: '测试回复规则：语气热情', byCoopType: {} } }, templates: false })
     saveBrand(s.db, s.clock, null, { name: '示例品牌', facts: '测试事实：示例产品有三种颜色' })
     for (let i = 1; i <= 6; i++) saveTemplate(s.db, s.clock, null, { name: `准备${i}`, purpose: 'example', stages: [STAGE.prep], body: `测试范例准备${i}` })
@@ -24,7 +24,7 @@ describe('发给 AI 的内容：每次都带上回复需要的资料', () => {
     expect(user).toContain('合作类型：私下反馈')
     expect(user).toContain('当前阶段：合作准备中')
     expect(user).toContain('验证视频（待审核）')
-    expect(user).toContain('清单还缺（需要达人提供）：亚马逊主页、报名填表')
+    expect(user).toContain('清单还缺（需要达人提供）：亚马逊主页、TK 账号、报名填表')
     expect(user).toContain('意向备注：愿意合作，想要蓝色款')
     expect(user).toContain('测试事实：示例产品有三种颜色')
     expect(user).toContain('测试回复规则：语气热情')

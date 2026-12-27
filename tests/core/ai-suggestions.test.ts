@@ -77,7 +77,7 @@ describe('草稿档：建议确认前不写入资料', () => {
     // 没勾选的不改
     expect(after.tkAccount).toBeNull()
     expect(after.amazonUrl).toBeNull()
-    expect(after.profileStatus).toBe('未收到')
+    expect(after).toMatchObject({ amazonStatus: '未收到', tkStatus: '未收到' })
     const sug = getRun(s.db, d.id)!.suggestions
     expect(sug.find((x) => x.id === 'tk')!.status).toBe('discarded')
     expect(sug.find((x) => x.id === 'intent')!.status).toBe('applied')
@@ -101,13 +101,14 @@ describe('草稿档：建议确认前不写入资料', () => {
     await s.advanceAi(5 * MIN)
     expect(s.sentTo(c.phone)).toHaveLength(0)
     expect(s.aiTasks(c.id)).toHaveLength(0)
-    expect(s.get(c.id)).toMatchObject({ tkAccount: '@test.creator_v6', tkAccountAi: true, profileStatus: '待审核', intentNote: null, videoStatus: '未收到' })
+    expect(s.get(c.id)).toMatchObject({ tkAccount: '@test.creator_v6', tkAccountAi: true, amazonStatus: '待审核', tkStatus: '待审核', intentNote: null, videoStatus: '未收到' })
     expect(getRun(s.db, d.id)!.outcome).toBe('applied')
     const log = listLog(s.db, c.id, 20).filter((l) => l.kind === 'checklist')
-    expect(log.length).toBe(2)
+    // 写入 TK 账号、TK 那一项待审核、亚马逊那一项待审核
+    expect(log.length).toBe(3)
     for (const l of log) expect(l.undoable).toBe(true)
-    undoLog(s.flowCtx, log.find((l) => (l.to ?? '').includes('待审核'))!.id)
-    expect(s.get(c.id).profileStatus).toBe('未收到')
+    undoLog(s.flowCtx, log.find((l) => l.to === '亚马逊主页：待审核')!.id)
+    expect(s.get(c.id)).toMatchObject({ amazonStatus: '未收到', tkStatus: '待审核' })
   })
 
   it('应用前重新检查：阶段已经变了的建议跳过并说明', async () => {
@@ -168,12 +169,12 @@ describe('草稿档：建议确认前不写入资料', () => {
     expect(getRun(s.db, d.id)!.suggestions.every((x) => x.status === 'void')).toBe(true)
     await s.flush()
     expect(s.sentTo(c.phone)).toHaveLength(0)
-    expect(s.get(c.id)).toMatchObject({ intentNote: null, tkAccount: null, profileStatus: '未收到' })
+    expect(s.get(c.id)).toMatchObject({ intentNote: null, tkAccount: null, amazonStatus: '未收到' })
   })
 })
 
 describe('0.7.2：没有对应类型的消息，建议只记录、不应用', () => {
-  it('对方只发文字：清单、资料、阶段都不动，AI 记录写明原因', async () => {
+  it('对方只发文字：亚马逊主页、视频和阶段都不动，AI 记录写明原因', async () => {
     for (const tier of ['draft', 'auto'] as const) {
       const s = setupAi({ settings: { tierGlobal: tier } })
       s.primary.push({ text: rich() })
@@ -187,7 +188,7 @@ describe('0.7.2：没有对应类型的消息，建议只记录、不应用', ()
       }
       await s.flush()
       expect(s.sentTo(c.phone)).toHaveLength(1)
-      expect(s.get(c.id)).toMatchObject({ stage: STAGE.talking, profileStatus: '未收到', videoStatus: '未收到', amazonUrl: null })
+      expect(s.get(c.id)).toMatchObject({ stage: STAGE.talking, amazonStatus: '未收到', videoStatus: '未收到', amazonUrl: null })
       const actions = s.called(c.id)[0]!.actions.join()
       expect(actions).toContain('没有链接')
       expect(actions).toContain('没有视频')
@@ -202,7 +203,7 @@ describe('0.7.2：没有对应类型的消息，建议只记录、不应用', ()
     await s.advanceAi(3 * MIN)
     s.conn.simulateReply(c.phone, 'www.amazon.com/shop/testcreatorv6 (test)')
     await s.advanceAi(3 * MIN)
-    expect(s.get(c.id)).toMatchObject({ stage: STAGE.prep, profileStatus: '待审核', videoStatus: '未收到' })
+    expect(s.get(c.id)).toMatchObject({ stage: STAGE.prep, amazonStatus: '待审核', videoStatus: '未收到' })
   })
 })
 

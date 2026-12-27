@@ -87,8 +87,8 @@ describe('跟进：已建联没回复', () => {
     const s = setupAi({ settings: { enabled: false } })
     saveTemplate(s.db, s.clock, null, { name: '各阶段范例', purpose: 'example', body: '测试范例 {客户名}' })
     const prep = await prepCreator(s, '15551009')
-    approveItem(s.flowCtx, prep.id, 'profile')
-    const got = s.creator('15551010', { stage: STAGE.received })
+    approveItem(s.flowCtx, prep.id, 'amazon')
+    const got = s.creator('15551010', { stage: STAGE.received, coopType: 'TK 视频' })
     const later = s.creator('15551011', { stage: STAGE.talking })
     setStageManually(s.flowCtx, later.id, STAGE.notNow, '', '2026-12-03')
     await s.advanceAi(6 * DAY, HOUR)
@@ -112,7 +112,7 @@ describe('跟进：已建联没回复', () => {
 
 async function prepCreator(s: ReturnType<typeof setupAi>, phone: string) {
   const c = s.creator(phone, { stage: STAGE.prep })
-  markArrived(s.flowCtx, c.id, 'profile')
+  markArrived(s.flowCtx, c.id, 'amazon')
   return c
 }
 
@@ -122,7 +122,7 @@ describe('阶段通知', () => {
     saveTemplate(s.db, s.clock, null, { name: '通知范例', purpose: 'example', stages: [STAGE.prep], body: '测试话术：阶段通知 {客户名}' })
     s.primary.push({ text: out({ reply: 'Your profile is approved, next please send the verification video.' }) })
     const c = await prepCreator(s, '15552001')
-    approveItem(s.flowCtx, c.id, 'profile')
+    approveItem(s.flowCtx, c.id, 'amazon')
     for (let i = 0; i < 5; i++) await s.advanceAi(MIN)
     expect(s.primary.calls).toHaveLength(1)
     expect(s.primary.calls[0]!.user).toContain('阶段通知')
@@ -135,7 +135,7 @@ describe('阶段通知', () => {
     const s = setupAi({ settings: { tierGlobal: 'auto', tierOverrides: { 'stage_notice|*': 'auto' } } })
     s.primary.push({ text: out({ reply: 'Got it, and your profile is approved!' }) })
     const c = await prepCreator(s, '15552002')
-    approveItem(s.flowCtx, c.id, 'profile')
+    approveItem(s.flowCtx, c.id, 'amazon')
     s.conn.simulateReply(c.phone, 'did you check my profile?')
     await s.advanceAi(3 * MIN, 10_000)
     expect(s.primary.calls).toHaveLength(1)
@@ -151,7 +151,7 @@ describe('阶段通知', () => {
     const c = await prepCreator(s, '15552003')
     const { updateCreators } = await import('../../src/core/creators')
     updateCreators(s.db, s.clock, [c.id], { policy: '内部政策：测试保密内容 XYZ', policyShare: '可以说：寄样一件（测试）' })
-    approveItem(s.flowCtx, c.id, 'profile')
+    approveItem(s.flowCtx, c.id, 'amazon')
     await s.advanceAi(2 * MIN)
     const user = s.primary.calls[0]!.user
     expect(user).toContain('可以说：寄样一件（测试）')

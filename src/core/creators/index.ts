@@ -26,6 +26,7 @@ export {
   creatorPatchSchema,
   editablePatchSchema,
   DEFAULT_COOP_TYPE,
+  isCoopUndecided,
   type Creator,
   type CreatorFilter,
   type CreatorPatch,

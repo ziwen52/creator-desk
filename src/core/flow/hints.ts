@@ -8,7 +8,7 @@
 import type { Creator } from '../creators'
 import type { IncomingMessage } from './inbound'
 import { alert, changed, mustGetCreator, who, type FlowContext } from './context'
-import { itemState, markArrived, profileFilled } from './checklist'
+import { itemState, fieldFilled, markArrived } from './checklist'
 import { firstLink, VIDEO_TYPES } from './media-kind'
 import { getMessageByWaId } from '../messages'
 import { FlowError } from './stages'
@@ -67,7 +67,7 @@ export function useHint(ctx: FlowContext, alertId: number, use: HintUse, value?:
     const label = use === 'amazonUrl' ? '亚马逊主页' : 'TK 账号'
     const patch = use === 'amazonUrl' ? { amazonUrl: text, amazonUrlAi: false } : { tkAccount: text, tkAccountAi: false }
     c = patchWithLog(ctx, c, patch, { kind: 'checklist', from: `${label}：${c[use] ?? '空'}`, to: `${label}：${text}`, reason: '收到链接，我一键填入', auto: false, undoable: true })
-    c = profileFilled(ctx, c.id, '手动') ?? c
+    c = fieldFilled(ctx, c.id, use === 'amazonUrl' ? 'amazon' : 'tk', '手动') ?? c
   }
   resolveAlert(ctx.db, ctx.clock, a.id)
   changed(ctx)

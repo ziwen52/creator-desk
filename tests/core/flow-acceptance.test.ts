@@ -221,7 +221,7 @@ describe('主动联系的号码和表里的号码一样处理', () => {
     same(alertKinds)
     for (const c of both) s.conn.simulateReply(c.phone, 'https://www.amazon.com/shop/sample.x @sample.x')
     for (const c of both) s.conn.simulateReply(c.phone, '', { type: 'video', mediaFileName: 'clip.mp4' })
-    for (const c of both) expect(s.get(c.id)).toMatchObject({ stage: STAGE.prep, profileStatus: '未收到', videoStatus: '未收到', amazonUrl: null })
+    for (const c of both) expect(s.get(c.id)).toMatchObject({ stage: STAGE.prep, amazonStatus: '未收到', videoStatus: '未收到', amazonUrl: null })
     await s.advance(2 * DAY + 20 * 60_000)
     // AI 关闭：停留超时只通知我，两边一样，都不发
     same(sentTexts)
@@ -231,13 +231,14 @@ describe('主动联系的号码和表里的号码一样处理', () => {
 
     for (const c of both) {
       markArrived(s.ctx, c.id, 'video')
-      markArrived(s.ctx, c.id, 'profile')
+      markArrived(s.ctx, c.id, 'amazon')
+      skipItem(s.ctx, c.id, 'tk', '这次不用')
     }
     await s.advance(13 * HOUR)
     same(alertKinds)
-    expect(pendingReviews(s.ctx).filter((r) => r.creatorId === inbound.id).map((r) => r.item).sort()).toEqual(['profile', 'video'])
+    expect(pendingReviews(s.ctx).filter((r) => r.creatorId === inbound.id).map((r) => r.item).sort()).toEqual(['amazon', 'video'])
     for (const c of both) {
-      approveItem(s.ctx, c.id, 'profile')
+      approveItem(s.ctx, c.id, 'amazon')
       approveItem(s.ctx, c.id, 'video')
       setPolicy(s.ctx, c.id, '示例政策：寄样 1 件')
       skipItem(s.ctx, c.id, 'form', '这次不用填表')

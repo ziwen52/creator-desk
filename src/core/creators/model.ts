@@ -4,11 +4,13 @@ import type { Stage } from '../stages'
 
 export { FIRST_STAGE, STAGES, type Stage } from '../stages'
 
-/** 合作类型：TK 视频（收货后发视频）/ 私下反馈（收货后私下反馈）。为空按 TK 视频处理。 */
-export const COOP_TYPES = ['TK 视频', '私下反馈'] as const
+/** 合作类型：未定 / TK 视频（收货后发视频）/ 私下反馈（收货后私下反馈）。没填的一律是「未定」（写入时统一）。 */
+export const COOP_TYPES = ['未定', 'TK 视频', '私下反馈'] as const
 export const CREATOR_SOURCES = ['导入', '手动', '主动联系'] as const
 export const INTENT_SOURCES = ['手动', 'AI'] as const
-export const DEFAULT_COOP_TYPE = 'TK 视频'
+export const DEFAULT_COOP_TYPE = '未定'
+/** 还没定合作类型 */
+export const isCoopUndecided = (coopType: string | null): boolean => !coopType?.trim() || coopType === DEFAULT_COOP_TYPE
 
 /** 合作清单的状态（打回后回到未收到 / 未填，原因记在备注里） */
 export const RECEIVE_STATUSES = ['未收到', '待审核', '通过', '跳过'] as const
@@ -16,7 +18,7 @@ export type ReceiveStatus = (typeof RECEIVE_STATUSES)[number]
 export const FORM_STATUSES = ['未填', '待核对', '通过', '跳过'] as const
 export type FormStatus = (typeof FORM_STATUSES)[number]
 /** 达人页按清单状态筛选 */
-export const CHECKLIST_FILTERS = ['profile_review', 'video_review', 'form_review', 'any_review', 'missing', 'ready'] as const
+export const CHECKLIST_FILTERS = ['amazon_review', 'tk_review', 'video_review', 'form_review', 'any_review', 'missing', 'ready'] as const
 
 const text = (max: number) => z.string().trim().max(max).nullable()
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '日期格式应为 YYYY-MM-DD').nullable()
@@ -63,10 +65,14 @@ export const creatorSchema = z.object({
   /** TK 账号 / 亚马逊主页是 AI 提取的，待我确认 */
   tkAccountAi: z.boolean(),
   amazonUrlAi: z.boolean(),
-  /** 合作清单：亚马逊主页 + TK 账号 */
-  profileStatus: z.enum(RECEIVE_STATUSES),
-  profileNote: text(1000),
-  profileAt: ms,
+  /** 合作清单：亚马逊主页 */
+  amazonStatus: z.enum(RECEIVE_STATUSES),
+  amazonNote: text(1000),
+  amazonAt: ms,
+  /** 合作清单：TK 账号 */
+  tkStatus: z.enum(RECEIVE_STATUSES),
+  tkNote: text(1000),
+  tkAt: ms,
   /** 合作政策最后一次填写的时间（填了 policy = 已定） */
   policyAt: ms,
   /** 合作清单：验证视频 */
@@ -152,7 +158,7 @@ export const creatorFilterSchema = z
     scammer: z.boolean().optional(),
     /** 来源：outreach 主动建联（导入 / 手动，非历史）/ inbound 主动联系 / history 来自历史数据 */
     origin: z.enum(['outreach', 'inbound', 'history']).optional(),
-    /** 合作清单：资料 / 视频 / 填表等我审核、任一项等我审核、还有缺项、都处理完了 */
+    /** 合作清单：亚马逊主页 / TK 账号 / 视频 / 填表等我审核、任一项等我审核、还有缺项、都处理完了 */
     checklist: z.enum(CHECKLIST_FILTERS).optional()
   })
   .strict()

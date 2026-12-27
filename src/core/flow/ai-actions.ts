@@ -1,6 +1,6 @@
 /**
  * AI 判断之后、由软件执行的操作（M4）。关口在这里再拦一次，不靠 AI 自觉：
- * - 0.7.2 硬性保护：「清单:亚马逊主页」要这次触发的对方新消息里确实有链接，「清单:验证视频」要确实有视频消息，否则只记录；
+ * - 0.7.2 硬性保护：「清单:亚马逊主页」「清单:TK 账号」要这次触发的对方新消息里确实有链接，「清单:验证视频」要确实有视频消息，否则只记录；
  *   只看消息类型，不判断内容。沟通中 → 合作准备中只在清单项真的被应用时发生，AI 不能直接建议；
  * - 阶段建议只执行白名单里的几种（暂不感兴趣 → 沟通中；推进中的任意阶段（产品讲解、待下单除外）
  *   → 暂不感兴趣 / 明确拒绝；合作准备中的清单项「到了」；已寄样 → 已收货；已收货 → 视频已发布 / 已收到反馈），其余一律只记录；
@@ -13,10 +13,10 @@ import type { Creator } from '../creators'
 import { AI_EXIT_STAGES, AI_TRANSITIONS, STAGE, stageIs, type Stage } from '../stages'
 import { alert, changed, mustGetCreator, who, type FlowContext } from './context'
 import { firstLink, VIDEO_TYPES } from './media-kind'
-import { ITEM_LABELS, itemState, markArrived, profileFilled, type ReceivedItem } from './checklist'
+import { fieldFilled, ITEM_LABELS, itemState, markArrived, type ReceivedItem } from './checklist'
 import { getFlowSettings } from './settings'
 import { addLocalDays } from '../clock'
-import { isTkVideo, PREP_STAGE, stamp } from './stages'
+import { coopBranch, PREP_STAGE, stamp } from './stages'
 import type { NewAlert } from './store'
 import { changeStage, patchWithLog } from './transitions'
 
@@ -29,6 +29,7 @@ export const AI_SUGGESTIONS = [
   STAGE.videoPosted,
   STAGE.feedback,
   '清单:亚马逊主页',
+  '清单:TK 账号',
   '清单:验证视频',
   '清单:报名填表'
 ] as const
@@ -36,13 +37,13 @@ export const AI_SUGGESTIONS = [
 /** 推进中的阶段：AI 可以建议转为暂不感兴趣 / 明确拒绝（产品讲解、待下单由我人工处理，除外） */
 export const isActiveForAi = (stage: string): boolean => stageIs(stage, 'aiActive')
 
-/** 这位达人当前阶段 AI 可以建议的变化（按合作类型筛过；不含转为暂不感兴趣 / 明确拒绝） */
+/** 这位达人当前阶段 AI 可以建议的变化（按合作类型筛过，合作类型未定时没有收货后的两个分支；不含转为暂不感兴趣 / 明确拒绝） */
 export function aiTransitionsFor(stage: string, coopType: string | null): readonly { to: Stage; hint: string }[] {
   const list = AI_TRANSITIONS[stage as Stage] ?? []
-  return list.filter((t) => t.coop === undefined || (t.coop === 'tk') === isTkVideo(coopType))
+  return list.filter((t) => t.coop === undefined || t.coop === coopBranch(coopType))
 }
 
-const ITEM_OF: Record<string, ReceivedItem> = { '清单:亚马逊主页': 'profile', '清单:验证视频': 'video', '清单:报名填表': 'form' }
+const ITEM_OF: Record<string, ReceivedItem> = { '清单:亚马逊主页': 'amazon', '清单:TK 账号': 'tk', '清单:验证视频': 'video', '清单:报名填表': 'form' }
 
 /** 这次触发的对方新消息里有什么（只看类型）：没有触发消息（跟进、阶段通知、我的指令）时两项都是 false */
 export interface AiEvidence {
@@ -59,7 +60,7 @@ export function evidenceFrom(list: readonly { direction: 'in' | 'out'; type: str
 
 /** 清单建议缺少对应类型的消息时的原因；不需要或已经有时返回 null */
 function evidenceProblem(item: ReceivedItem, e: AiEvidence): string | null {
-  if (item === 'profile' && !e.link) return '这次对方的新消息里没有链接'
+  if ((item === 'amazon' || item === 'tk') && !e.link) return '这次对方的新消息里没有链接'
   if (item === 'video' && !e.video) return '这次对方的新消息里没有视频'
   return null
 }
@@ -150,13 +151,16 @@ export interface ExtractedFields {
 
 /**
  * 写入 AI 提取的资料（格式已由 ai 校验）。返回写入了哪些、哪些因为已有值没写。
- * 对方新消息里没有链接时：不写亚马逊主页；TK 账号可以写（对方可能只打了账号名），但清单和阶段都不动。
+ * 写了哪个字段，清单里对应的那一项就等我审核。对方新消息里没有链接时：不写亚马逊主页；TK 账号可以写（对方可能只打了账号名），
+ * 但阶段不动（沟通中 → 合作准备中仍要有链接）。
  */
 export function fillAiFields(ctx: FlowContext, id: number, fields: ExtractedFields, evidence: AiEvidence = NO_EVIDENCE): { written: string[]; kept: string[] } {
   let c = mustGetCreator(ctx, id)
   const written: string[] = []
   const kept: string[] = []
-  const one = (label: string, value: string | null | undefined, current: string | null, patch: () => Parameters<typeof patchWithLog>[2]): void => {
+  const filled: ('amazon' | 'tk')[] = []
+  const one = (item: 'amazon' | 'tk', value: string | null | undefined, current: string | null, patch: () => Parameters<typeof patchWithLog>[2]): void => {
+    const label = ITEM_LABELS[item]
     if (!value) return
     if (current?.trim()) {
       if (current.trim().toLowerCase() !== value.toLowerCase()) kept.push(`${label}：AI 提取到「${value}」，和现有的「${current}」不同，没有覆盖`)
@@ -164,11 +168,12 @@ export function fillAiFields(ctx: FlowContext, id: number, fields: ExtractedFiel
     }
     c = patchWithLog(ctx, c, patch(), { kind: 'checklist', from: `${label}：空`, to: `${label}：${value}`, reason: 'AI 提取，待确认', auto: true, undoable: true })
     written.push(`${label}：${value}（AI 提取，待确认）`)
+    filled.push(item)
   }
-  one('TK 账号', fields.tkAccount, c.tkAccount, () => ({ tkAccount: fields.tkAccount!, tkAccountAi: true }))
-  if (fields.amazonUrl && !evidence.link) kept.push(`亚马逊主页：${evidenceProblem('profile', evidence)}，没有写入`)
-  else one('亚马逊主页', fields.amazonUrl, c.amazonUrl, () => ({ amazonUrl: fields.amazonUrl!, amazonUrlAi: true }))
-  if (written.length > 0 && evidence.link && profileFilled(ctx, c.id, 'AI')) enterPrep(ctx, c.id, 'profile')
+  one('tk', fields.tkAccount, c.tkAccount, () => ({ tkAccount: fields.tkAccount!, tkAccountAi: true }))
+  if (fields.amazonUrl && !evidence.link) kept.push(`亚马逊主页：${evidenceProblem('amazon', evidence)}，没有写入`)
+  else one('amazon', fields.amazonUrl, c.amazonUrl, () => ({ amazonUrl: fields.amazonUrl!, amazonUrlAi: true }))
+  for (const item of filled) if (fieldFilled(ctx, c.id, item, 'AI') && evidence.link) enterPrep(ctx, c.id, item)
   if (kept.length > 0 && (!fields.amazonUrl || evidence.link)) {
     alert(ctx, { key: `aifield:${c.id}:${ctx.clock.now().toString(36)}`, creatorId: c.id, kind: 'ai', title: `${who(c)}：AI 提取的资料和现有的不同`, body: kept.join('\n') })
   }

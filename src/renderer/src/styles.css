@@ -244,25 +244,90 @@ ul.compact { margin: 0; padding-left: 20px; font-size: 13px; max-height: 240px; 
 .as-mark.warn { color: var(--as-red); }
 .as-stale { font-size: 12px; color: var(--as-red); }
 .as-hint { padding: 12px 10px; color: var(--as-muted); font-size: 12px; }
+/* ---------- v0.7.3：待办页（一人一行） ---------- */
+/* 红色只用于「需要你处理」；其他提示用琥珀色和中性色 */
 .todo-page { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
-.todo-split { flex: 1; min-height: 0; display: flex; border: 1px solid #dcdcde; background: #fff; }
-.todo-list { width: 360px; flex-shrink: 0; display: flex; flex-direction: column; border-right: 1px solid #dcdcde; min-height: 0; }
-.todo-filters { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; border-bottom: 1px solid #f0f0f1; }
-.todo-filter { border: 1px solid #dcdcde; background: #fff; border-radius: 12px; padding: 2px 8px; font: inherit; font-size: 12px; cursor: pointer; }
-.todo-filter.active { background: #e7f4f0; border-color: #1f8a70; }
-.todo-count { margin-left: 4px; color: #646970; }
+.todo-split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 240px; border: 1px solid #dcdcde; border-radius: 6px; background: #fff; overflow: hidden; }
+.todo-split.open { grid-template-columns: minmax(440px, 11fr) minmax(0, 14fr); }
+.todo-list { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-right: 1px solid #dcdcde; }
+.todo-filters { display: flex; gap: 2px; padding: 8px; border-bottom: 1px solid #e6e7e8; overflow-x: auto; flex-shrink: 0; }
+.todo-filter { border: 0; background: transparent; border-radius: 6px; padding: 5px 8px; font: inherit; font-size: 13px; color: #3c434a; white-space: nowrap; cursor: pointer; }
+.todo-filter:hover { background: #f0f2f3; }
+.todo-filter.active { background: #e3f1ec; color: #155e4c; font-weight: 600; }
+.todo-filter:focus-visible, .todo-main:focus-visible, .todo-op:focus-visible { outline: 2px solid #1f8a70; outline-offset: -2px; }
+.todo-count { margin-left: 4px; color: #646970; font-weight: 400; font-variant-numeric: tabular-nums; }
 .todo-count.urgent { color: #b32d2e; font-weight: 600; }
-.todo-rows { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; }
-.todo-rows li { padding: 8px 10px; border-bottom: 1px solid #f0f0f1; font-size: 13px; }
-.todo-rows li.urgent { border-left: 3px solid #d93025; }
-.todo-rows li.active { background: #e7f4f0; }
-.todo-rows .empty { padding: 16px; }
-.todo-line { display: flex; gap: 6px; align-items: center; }
-.todo-text { color: #50575e; font-size: 12px; margin: 2px 0; word-break: break-word; }
-.todo-ops { display: flex; gap: 10px; font-size: 12px; }
-.todo-detail { flex: 1; min-width: 0; overflow: auto; padding: 12px 16px; }
-.detail-title { font-size: 16px; margin: 0 0 10px; word-break: break-all; }
-.detail-section { margin-top: 16px; }
+.todo-scroll { flex: 1; min-height: 0; overflow: auto; }
+.todo-empty { margin: 0; padding: 24px 16px; font-size: 13px; }
+.todo-group { position: sticky; top: 0; z-index: 1; margin: 0; padding: 5px 14px; font-size: 12px; font-weight: 600; color: #50575e; background: #f6f7f7; border-bottom: 1px solid #ececed; }
+.todo-group.urgent { color: #b32d2e; }
+.todo-rows { list-style: none; margin: 0; padding: 0; }
+.todo-row { display: flex; align-items: center; height: 56px; padding-right: 10px; border-bottom: 1px solid #f0f0f1; border-left: 3px solid transparent; }
+.todo-row:hover { background: #f8f9f9; }
+.todo-row.active { background: #e7f4f0; }
+.todo-row.urgent { border-left-color: #d93025; }
+/* 两行：名字 + 阶段 | 等了多久；这件事 | 还有几件 */
+.todo-main { flex: 1; min-width: 0; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: 2px 10px; padding: 0 10px 0 11px; border: 0; background: transparent; font: inherit; font-size: 13px; color: inherit; text-align: left; cursor: pointer; }
+.todo-who { grid-area: 1 / 1; min-width: 0; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.todo-who b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.todo-who .tag { flex-shrink: 0; }
+.todo-what { grid-area: 2 / 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #50575e; }
+.todo-wait, .todo-more { justify-self: end; color: #646970; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.todo-wait { grid-area: 1 / 2; }
+.todo-more { grid-area: 2 / 2; font-weight: 600; }
+.todo-ops { display: flex; gap: 4px; flex-shrink: 0; }
+.todo-op { border: 1px solid #d5d8da; background: #fff; border-radius: 5px; padding: 3px 7px; font: inherit; font-size: 12px; color: #2c3338; white-space: nowrap; cursor: pointer; }
+.todo-op:hover:not(:disabled) { border-color: #1f8a70; color: #155e4c; }
+.todo-op:disabled { color: #a7aaad; cursor: default; }
+/* 小弹层：稍后、通知 */
+.popover { position: fixed; z-index: 20; background: #fff; border: 1px solid #c3c4c7; border-radius: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16); font-size: 13px; }
+.popover-menu { display: flex; flex-direction: column; min-width: 110px; padding: 4px 0; }
+.popover-menu button { border: 0; background: transparent; text-align: left; padding: 7px 14px; font: inherit; cursor: pointer; }
+.popover-menu button:hover, .popover-menu button:focus-visible { background: #e7f4f0; outline: none; }
+.popover-notices { width: 380px; max-height: 60vh; overflow: auto; }
+.notice-bar { position: sticky; top: 0; display: flex; align-items: center; padding: 10px 14px; background: #fff; border-bottom: 1px solid #e6e7e8; }
+.notice-empty { margin: 0; padding: 14px; }
+.notice-list { list-style: none; margin: 0; padding: 0; }
+.notice-list li { padding: 9px 14px; border-bottom: 1px solid #f0f0f1; }
+.notice-list p { margin: 2px 0 4px; color: #50575e; word-break: break-word; }
+.notice-head { display: flex; justify-content: space-between; gap: 10px; }
+.notice-head .muted { white-space: nowrap; font-size: 12px; }
+.notice-ops { display: flex; gap: 12px; }
+.notice-old { margin: 10px 14px; }
+.link-button:disabled { color: #a7aaad; cursor: default; text-decoration: none; }
+/* 右边详情 */
+.todo-detail { --as-bg: #ffffff; --as-bg2: #f7f8f8; --as-fg: #1d2327; --as-fg2: #3c434a; --as-muted: #646970; --as-line: #e6e7e8; --as-line-strong: #c3c4c7; --as-chip: #f0f0f1; --as-input: #ffffff; --as-hover: #f0f2f3; --as-link: #1f6f8a; --as-accent: #1f8a70; --as-accent-fg: #155e4c; --as-red: #8a5a00; min-width: 0; min-height: 0; overflow: auto; padding: 14px 18px 20px; font-size: 13px; }
+.todo-hint { margin: 0; text-align: center; padding-top: 24px; }
+.todo-detail .error { color: #8a5a00; }
+.todo-detail .tag-red { background: #fcefd9; color: #7a4b00; }
+.todo-detail .button.danger { background: #fff; color: #3c434a; border: 1px solid #8c8f94; }
+.todo-detail h3 { font-size: 14px; margin: 0 0 8px; }
+.todo-detail .stack { gap: 20px; }
+.todo-detail-head { display: flex; align-items: center; gap: 10px; }
+.todo-detail-head h2 { min-width: 0; margin: 0; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.todo-detail-head .muted, .todo-detail-head .button { flex-shrink: 0; }
+.todo-tags { gap: 6px; margin: 8px 0 16px; }
+/* 意向备注输入框占满一行 */
+.todo-detail .grow { flex: 1; min-width: 0; }
+.todo-stage { margin: 0 0 8px; }
+.todo-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.todo-items > li { border: 1px solid #e0e2e4; border-radius: 6px; padding: 9px 12px; }
+.todo-items > li.urgent { border-color: #eab4b1; }
+.todo-items > li.urgent .todo-kind { color: #b32d2e; }
+.todo-item-head { display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 12px; }
+.todo-kind { font-weight: 600; }
+.todo-item-text { margin: 0 0 6px; word-break: break-word; white-space: pre-line; }
+.todo-item-ops { display: flex; flex-wrap: wrap; gap: 8px; }
+.todo-items .as-draft { display: flex; flex-direction: column; gap: 6px; }
+/* 类别已经写在这一条的最上面 */
+.todo-items .as-draft > .as-head { display: none; }
+.todo-items .as-hintcard { border: 0; padding: 0; background: transparent; }
+.todo-fold { margin-top: 14px; border-top: 1px solid #e6e7e8; padding-top: 12px; }
+.todo-fold > summary { cursor: pointer; font-weight: 600; color: #3c434a; }
+.todo-fold[open] > summary { margin-bottom: 10px; }
+.edit-field { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.edit-field input, .edit-field textarea { flex: 1; min-width: 0; }
+.edit-field .button { flex-shrink: 0; }
 .detail-section h3 { font-size: 14px; margin: 0; }
 /* 收起后的竖条 */
 .assistant-rail { width: 36px; flex-shrink: 0; border: 0; border-left: 1px solid var(--as-line); background: var(--as-bg2); color: var(--as-fg2); cursor: pointer; padding: 10px 0; display: flex; flex-direction: column; align-items: center; gap: 8px; font: inherit; }

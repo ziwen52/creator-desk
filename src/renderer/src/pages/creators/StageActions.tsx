@@ -6,7 +6,7 @@ import { GATE_ADVANCE, STAGE } from '../../../../core/stages'
 
 const ADVANCE: Readonly<Record<string, string>> = GATE_ADVANCE
 
-/** 按当前阶段显示的操作：进入产品讲解、不符合要求、手动推进、已下单、已收货、视频已发布、完成。 */
+/** 按当前阶段显示的操作：进入产品讲解、不符合要求、手动推进、已下单、已收货、视频已发布 / 标为反馈（按合作类型）、完成。 */
 export function StageActions(props: { creator: CreatorView; run: (a: FlowAction, confirmText?: string) => void; busy: boolean }): React.JSX.Element | null {
   const c = props.creator
   const { run, busy } = props
@@ -24,7 +24,7 @@ export function StageActions(props: { creator: CreatorView; run: (a: FlowAction,
       return (
         <div className="gate">
           <strong>合作准备中</strong>
-          <span className="muted">清单顺序不限；软件不会自动进入产品讲解，四项都处理完只通知你。</span>
+          <span className="muted">清单顺序不限；软件不会自动进入产品讲解，五项都处理完只通知你。</span>
           <div className="toolbar">
             <button
               type="button"
@@ -60,6 +60,28 @@ export function StageActions(props: { creator: CreatorView; run: (a: FlowAction,
           <button type="button" className="button" disabled={busy} onClick={() => run({ kind: 'markReceived', id: c.id })}>已收货</button>
         </div>
       )
+    case STAGE.received: {
+      const coop = c.coopType?.trim()
+      if (!coop || coop === '未定') return <p className="muted">合作类型还没定：先选「TK 视频」或「私下反馈」（待办的提醒里，或「编辑资料」），再标记视频或反馈。</p>
+      if (coop === '私下反馈') {
+        const feedback = async (): Promise<void> => {
+          const note = await askText('反馈内容（可不填，会记录下来）', false)
+          if (note !== null) run({ kind: 'markFeedback', id: c.id, note })
+        }
+        return (
+          <div className="toolbar">
+            <span className="muted">对方给了反馈后点（程序不从消息里猜）：</span>
+            <button type="button" className="button" disabled={busy} onClick={() => void feedback()}>标为反馈</button>
+          </div>
+        )
+      }
+      return (
+        <div className="toolbar wrap">
+          <input className="grow" placeholder="视频链接（可不填）" value={videoUrl} maxLength={500} onChange={(e) => setVideoUrl(e.target.value)} aria-label="视频链接" />
+          <button type="button" className="button" disabled={busy} onClick={() => run({ kind: 'markVideoPublished', id: c.id, url: videoUrl })}>视频已发布</button>
+        </div>
+      )
+    }
     case STAGE.videoPosted:
     case STAGE.feedback:
       return (
