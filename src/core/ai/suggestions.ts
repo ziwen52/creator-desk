@@ -13,7 +13,7 @@ import type { Suggestion, SuggestionStatus } from './model'
 import { validAmazonUrl, validDate, validTkAccount } from './text'
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
-const CHECK_LABEL: Record<string, string> = { '清单:亚马逊主页': '亚马逊主页', '清单:验证视频': '验证视频', '清单:报名填表': '报名填表' }
+const CHECK_LABEL: Record<string, string> = { '清单:亚马逊主页': '亚马逊主页', '清单:TK 账号': 'TK 账号', '清单:验证视频': '验证视频', '清单:报名填表': '报名填表' }
 
 function one(id: string, kind: Suggestion['kind'], label: string, value: string, recontactOn: string | null = null): Suggestion {
   return { id, kind, label, value, recontactOn, status: 'pending', note: null }

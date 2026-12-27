@@ -159,7 +159,7 @@ describe('飞书历史数据', () => {
 
     expect(applyImport(db, clock, table, mapping, { 4: STAGE.connected }).inserted).toBe(3)
     const [a, b, c] = listCreators(db)
-    expect(a).toMatchObject({ stage: STAGE.toOrder, source: '导入', coopType: 'TK 视频', brand: null, fromHistory: true, blacklisted: false })
+    expect(a).toMatchObject({ stage: STAGE.toOrder, source: '导入', coopType: '未定', brand: null, fromHistory: true, blacklisted: false })
     expect(a!.note).toBe('历史状态：已发送\n历史阶段：已报价')
     expect(a).toMatchObject({ intentNote: '高', intentSource: '手动' })
     expect(b).toMatchObject({ stage: STAGE.refused, blacklisted: false, fromHistory: true, intentNote: null })

@@ -1,4 +1,5 @@
 /** 流程用到的阶段工具。阶段列表和属性都在阶段配置表（core/stages），这里只是薄封装。 */
+import { isCoopUndecided } from '../creators'
 import { isStage, PREP_STAGE, stageIs, stagesWhere, type Stage } from '../stages'
 
 export { isStage, PREP_STAGE }
@@ -18,8 +19,8 @@ export const TAKEOVER_FOREVER = 8_640_000_000_000_000
 export const isManualStage = (s: string): boolean => stageIs(s, 'manual')
 export const isEndStage = (s: string): boolean => stageIs(s, 'end')
 
-/** 合作类型为空或不是「私下反馈」时，收货后走 TK 视频分支 */
-export const isTkVideo = (coopType: string | null): boolean => coopType !== '私下反馈'
+/** 收货后走哪个分支：私下反馈 → private；未定 → null（先请我选合作类型）；其他（TK 视频、TK 直播……）→ tk */
+export const coopBranch = (coopType: string | null): 'tk' | 'private' | null => (isCoopUndecided(coopType) ? null : coopType === '私下反馈' ? 'private' : 'tk')
 
 /** 「发产品图」只在产品讲解之前的阶段可用 */
 export const beforeExplain = (stage: string): boolean => stageIs(stage, 'canSendImages')

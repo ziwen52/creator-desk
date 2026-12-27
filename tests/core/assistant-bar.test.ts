@@ -27,14 +27,14 @@ describe('视频 / 链接：一键提示（不判断内容）', () => {
     expect(listHints(s.ctx, c.id)).toHaveLength(0)
   })
 
-  it('收到链接 → 预填链接，填为 TK 账号；资料项变待审核', () => {
+  it('收到链接 → 预填链接，填为 TK 账号；只有 TK 账号那一项变待审核', () => {
     const s = setupFlow()
     const c = s.creator('15557002', { stage: STAGE.talking })
     s.conn.simulateReply(c.phone, 'my page: https://www.tiktok.com/@demo_creator.')
     const [h] = listHints(s.ctx, c.id)
     expect(h?.body).toBe('https://www.tiktok.com/@demo_creator')
     useHint(s.ctx, h!.id, 'tkAccount', '@demo_creator')
-    expect(s.get(c.id)).toMatchObject({ tkAccount: '@demo_creator', profileStatus: '待审核' })
+    expect(s.get(c.id)).toMatchObject({ tkAccount: '@demo_creator', tkStatus: '待审核', amazonStatus: '未收到' })
   })
 
   it('0.7.2：我方发出的链接、补抓到的旧消息不产生按钮；刚补抓到的近期消息照常提示', () => {
@@ -48,7 +48,7 @@ describe('视频 / 链接：一键提示（不判断内容）', () => {
     expect(listHints(s.ctx, c.id)).toHaveLength(0)
     s.engine.onStored(msg('I2', 'in', now - 60_000), 'catchup')
     expect(listHints(s.ctx, c.id)).toHaveLength(2)
-    expect(s.get(c.id)).toMatchObject({ stage: STAGE.talking, videoStatus: '未收到', profileStatus: '未收到' })
+    expect(s.get(c.id)).toMatchObject({ stage: STAGE.talking, videoStatus: '未收到', amazonStatus: '未收到' })
   })
 
   it('忽略后同一条不再提示；普通文字不提示', () => {

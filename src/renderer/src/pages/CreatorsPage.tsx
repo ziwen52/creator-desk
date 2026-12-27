@@ -100,7 +100,8 @@ export function CreatorsPage(): React.JSX.Element {
         <select value={checklist} onChange={(e) => setChecklist(e.target.value as typeof checklist)} aria-label="按清单状态筛选">
           <option value="">全部清单状态</option>
           <option value="any_review">清单有项等我审核</option>
-          <option value="profile_review">资料待审核</option>
+          <option value="amazon_review">亚马逊主页待审核</option>
+          <option value="tk_review">TK 账号待审核</option>
           <option value="video_review">视频待审核</option>
           <option value="form_review">填表待核对</option>
           <option value="missing">还有缺项（未收到 / 未填）</option>

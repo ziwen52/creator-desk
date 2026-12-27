@@ -24,7 +24,7 @@ export function StageActions(props: { creator: CreatorView; run: (a: FlowAction,
       return (
         <div className="gate">
           <strong>合作准备中</strong>
-          <span className="muted">清单顺序不限；软件不会自动进入产品讲解，四项都处理完只通知你。</span>
+          <span className="muted">清单顺序不限；软件不会自动进入产品讲解，五项都处理完只通知你。</span>
           <div className="toolbar">
             <button
               type="button"

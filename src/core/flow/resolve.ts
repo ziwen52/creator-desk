@@ -5,7 +5,7 @@
  * - 已有同号记录 → 合并进那条记录（变化记录、通知、发件箱任务一起移过去），删掉 LID 那条，不新建。
  * 消息本身由 messages 按对话补上手机号，两边的消息自然归到同一个号码下。
  */
-import { deleteCreators, getCreator, getCreatorByPhone, resolveCreatorPhone, updateCreators, type Creator, type CreatorPatch } from '../creators'
+import { deleteCreators, getCreator, getCreatorByPhone, isCoopUndecided, resolveCreatorPhone, updateCreators, type Creator, type CreatorPatch } from '../creators'
 import { moveTasks } from '../outbox'
 import { changed, type FlowContext } from './context'
 import { addIgnored, addLog, isIgnored, moveFlowData } from './store'
@@ -16,7 +16,8 @@ import { STAGE } from '../stages'
 const FILL_FIELDS = ['name', 'tkAccount', 'amazonUrl', 'policy', 'policyAt', 'intentNote', 'intentSource', 'intentUpdatedAt', 'brand', 'note'] as const
 /** 合作清单：目标记录这一项还没动过（未收到 / 未填）时，用 LID 记录的状态 */
 const CHECK_FIELDS = [
-  ['profileStatus', 'profileNote', 'profileAt', '未收到'],
+  ['amazonStatus', 'amazonNote', 'amazonAt', '未收到'],
+  ['tkStatus', 'tkNote', 'tkAt', '未收到'],
   ['videoStatus', 'videoNote', 'videoAt', '未收到'],
   ['formStatus', 'formNote', 'formAt', '未填']
 ] as const
@@ -28,6 +29,7 @@ function fillPatch(target: Creator, from: Creator): CreatorPatch {
     const v = from[f as keyof Creator]
     if ((t === null || t === '') && v !== null && v !== '') patch[f] = v
   }
+  if (isCoopUndecided(target.coopType) && !isCoopUndecided(from.coopType)) patch.coopType = from.coopType
   // 目标记录还没联系过：采用 LID 记录走到的阶段（对方是主动来联系的）
   if (target.stage === STAGE.uncontacted && from.stage !== STAGE.uncontacted) {
     patch.stage = from.stage

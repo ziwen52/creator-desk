@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STAGES } from '../../src/core/creators'
-import { AI_SUGGESTIONS, applyAiSuggestion, evidenceFrom, fillAiFields } from '../../src/core/flow'
+import { AI_SUGGESTIONS, aiTransitionsFor, applyAiSuggestion, evidenceFrom, fillAiFields } from '../../src/core/flow'
 import { setupFlow } from '../helpers/flow-setup'
 import { STAGE } from '../../src/core/stages'
 
@@ -28,9 +28,10 @@ describe('AI 的阶段建议：只执行白名单里的', () => {
   it('每个阶段允许的变化和清单一致（TK 视频合作）', () => {
     expect([...STAGES].sort()).toEqual(Object.keys(EXPECTED).sort())
     for (const stage of STAGES) {
-      const applied = STAGE_SUGGESTIONS.filter((to) => {
-        const s = setupFlow()
-        const c = s.creator('15556001', { stage, coopType: 'TK 视频' })
+      // 每个建议用一位新的达人；同一阶段共用一个数据库（不用每次都从头建库）
+      const s = setupFlow()
+      const applied = STAGE_SUGGESTIONS.filter((to, i) => {
+        const c = s.creator(`1555600${i}`, { stage, coopType: 'TK 视频' })
         return applyAiSuggestion(s.ctx, c.id, to, '测试').applied
       })
       expect({ stage, applied: applied.sort() }).toEqual({ stage, applied: [...EXPECTED[stage]!].sort() })
@@ -42,6 +43,14 @@ describe('AI 的阶段建议：只执行白名单里的', () => {
     const c = s.creator('15556002', { stage: STAGE.received, coopType: '私下反馈' })
     expect(applyAiSuggestion(s.ctx, c.id, STAGE.videoPosted, '测试').applied).toBe(false)
     expect(applyAiSuggestion(s.ctx, c.id, STAGE.feedback, '测试').applied).toBe(true)
+  })
+
+  it('0.7.3：合作类型未定：已收货后两个分支都不建议、不执行', () => {
+    const s = setupFlow()
+    const c = s.creator('15556009', { stage: STAGE.received })
+    expect(aiTransitionsFor(c.stage, c.coopType)).toEqual([])
+    expect(applyAiSuggestion(s.ctx, c.id, STAGE.videoPosted, '测试').applied).toBe(false)
+    expect(applyAiSuggestion(s.ctx, c.id, STAGE.feedback, '测试').applied).toBe(false)
   })
 
   it('清单项「到了」→ 待审核，在沟通中和合作准备中；不会变成通过；其他阶段不执行', () => {
@@ -67,22 +76,22 @@ describe('AI 的阶段建议：只执行白名单里的', () => {
   it('0.7.2：没有对应类型的消息时不应用，阶段不动；已经是待审核时不推进阶段', () => {
     const s = setupFlow()
     const c = s.creator('15556021', { stage: STAGE.talking })
-    for (const [item, evidence] of [['清单:验证视频', { link: true, video: false }], ['清单:亚马逊主页', { link: false, video: true }]] as const) {
+    for (const [item, evidence] of [['清单:验证视频', { link: true, video: false }], ['清单:亚马逊主页', { link: false, video: true }], ['清单:TK 账号', { link: false, video: true }]] as const) {
       expect(applyAiSuggestion(s.ctx, c.id, item, '测试').applied).toBe(false)
       expect(applyAiSuggestion(s.ctx, c.id, item, '测试', { evidence }).applied).toBe(false)
     }
     expect(applyAiSuggestion(s.ctx, c.id, STAGE.prep, '测试', BOTH).applied).toBe(false)
-    expect(s.get(c.id)).toMatchObject({ stage: STAGE.talking, profileStatus: '未收到', videoStatus: '未收到' })
+    expect(s.get(c.id)).toMatchObject({ stage: STAGE.talking, amazonStatus: '未收到', videoStatus: '未收到' })
     const d = s.creator('15556022', { stage: STAGE.talking, videoStatus: '待审核' })
     applyAiSuggestion(s.ctx, d.id, '清单:验证视频', '测试', BOTH)
     expect(s.get(d.id).stage).toBe(STAGE.talking)
   })
 
-  it('0.7.2：提取的资料：没有链接时不写亚马逊主页，只写 TK 账号时清单和阶段不动', () => {
+  it('0.7.2：提取的资料：没有链接时不写亚马逊主页，只写 TK 账号时 TK 那一项等我审核、阶段不动', () => {
     const s = setupFlow()
     const c = s.creator('15556023', { stage: STAGE.talking })
     fillAiFields(s.ctx, c.id, { tkAccount: '@demo_creator', amazonUrl: 'https://www.amazon.com/shop/demo' })
-    expect(s.get(c.id)).toMatchObject({ tkAccount: '@demo_creator', amazonUrl: null, profileStatus: '未收到', stage: STAGE.talking })
+    expect(s.get(c.id)).toMatchObject({ tkAccount: '@demo_creator', amazonUrl: null, amazonStatus: '未收到', tkStatus: '待审核', stage: STAGE.talking })
   })
 
   it('按消息类型判断有没有链接和视频，只看对方发的', () => {

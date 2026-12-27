@@ -82,7 +82,7 @@ export function CreatorDetail(props: { meta: CreatorsMeta; creator: CreatorView;
       </div>
       <div className="detail-grid">
         <div className="stack">
-          <ChecklistPanel key={`check-${c.id}-${c.updatedAt ?? 0}`} creator={c} run={run} busy={busy} runError={error} onSaved={refresh} />
+          <ChecklistPanel key={`check-${c.id}`} creator={c} run={run} busy={busy} runError={error} onSaved={refresh} />
           <StageActions key={`${c.id}-${c.stage}`} creator={c} run={run} busy={busy} />
           <IntentNote key={`intent-${c.id}-${c.intentUpdatedAt ?? 0}`} creator={c} run={run} busy={busy} />
           <div className="toolbar wrap">

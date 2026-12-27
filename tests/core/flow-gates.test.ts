@@ -55,7 +55,7 @@ describe('寄样之后', () => {
 
   it('已收货停留 5 天、AI 没接手：只通知我（最多 2 次，间隔 3 天），不发范例', async () => {
     const s = setupFlow()
-    const c = s.creator('15550202', { stage: STAGE.received })
+    const c = s.creator('15550202', { stage: STAGE.received, coopType: 'TK 视频' })
     const todos = () => s.alertsFor(c.id).filter((a) => a.kind === 'todo')
     await s.advance(5 * DAY + 20 * 60_000, HOUR)
     expect(todos()).toHaveLength(1)

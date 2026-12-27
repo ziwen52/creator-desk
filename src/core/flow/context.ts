@@ -23,7 +23,7 @@ export interface ScheduledStep {
   kind: 'followup' | 'recontact'
   round: number
   label: string
-  /** 合作准备中：还缺哪几项（profile / video / form） */
+  /** 合作准备中：还缺哪几项（amazon / tk / video / form） */
   missing: string[] | null
 }
 

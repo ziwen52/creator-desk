@@ -6,7 +6,7 @@ import type { Creator } from '../creators'
 import { changed, mustGetCreator, type FlowContext } from './context'
 import { getFlowSettings } from './settings'
 import { addLocalDays } from '../clock'
-import { FlowError, isEndStage, isStage, isTkVideo, PREP_STAGE } from './stages'
+import { FlowError, isEndStage, isStage, coopBranch, PREP_STAGE } from './stages'
 import { addLog, resolveAlertsFor } from './store'
 import { notifyStage } from './notice'
 import { changeStage } from './transitions'
@@ -14,6 +14,13 @@ import { GATE_ADVANCE, STAGE } from '../stages'
 
 function expectStage(c: Creator, ...stages: string[]): void {
   if (!stages.includes(c.stage)) throw new FlowError(`当前阶段是「${c.stage}」，不能这样操作（需要：${stages.join(' / ')}）`)
+}
+
+/** 收货后的操作按合作类型分：还没定就先请我选 */
+function expectBranch(c: Creator, want: 'tk' | 'private', message: string): void {
+  const branch = coopBranch(c.coopType)
+  if (branch === null) throw new FlowError('合作类型还没定，请先选合作类型')
+  if (branch !== want) throw new FlowError(message)
 }
 
 const clean = (s: string | null | undefined): string => (s ?? '').trim()
@@ -62,8 +69,8 @@ export function markReceived(ctx: FlowContext, id: number): Creator {
 /** 已收货（TK 视频类型）：我看到视频发布后填链接点「视频已发布」→ 视频已发布（可撤销） */
 export function markVideoPublished(ctx: FlowContext, id: number, url: string): Creator {
   const c = mustGetCreator(ctx, id)
-  if (!isTkVideo(c.coopType)) throw new FlowError('「私下反馈」类型的达人请用「标为反馈」')
   expectStage(c, STAGE.received)
+  expectBranch(c, 'tk', '「私下反馈」类型的达人请用「标为反馈」')
   const link = clean(url)
   const updated = changeStage(ctx, c, STAGE.videoPosted, { reason: '我标记了「视频已发布」', auto: false, undoable: true, patch: link ? { videoUrl: link } : {} })
   notifyStage(ctx, updated, '我看到达人的视频已经发布')
@@ -82,7 +89,7 @@ export function refuseExplicitly(ctx: FlowContext, id: number, note: string): Cr
 /** 私下反馈类型：把某条消息标为「反馈」→ 已收到反馈 */
 export function markFeedback(ctx: FlowContext, id: number, note: string): Creator {
   const c = mustGetCreator(ctx, id)
-  if (isTkVideo(c.coopType)) throw new FlowError('只有「私下反馈」类型的达人可以标记反馈')
+  expectBranch(c, 'private', '只有「私下反馈」类型的达人可以标记反馈')
   expectStage(c, STAGE.received, STAGE.feedback)
   if (c.stage === STAGE.feedback) return c
   return changeStage(ctx, c, STAGE.feedback, { reason: `我把消息标为反馈${clean(note) ? `：${clean(note).slice(0, 200)}` : ''}`, auto: false })

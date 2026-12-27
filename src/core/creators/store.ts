@@ -4,6 +4,7 @@ import { STAGE } from '../stages'
 import {
   BOOLEAN_FIELDS,
   creatorPatchSchema,
+  DEFAULT_COOP_TYPE,
   FIRST_STAGE,
   PATCH_COLUMNS,
   toCreator,
@@ -16,9 +17,9 @@ import {
 /** 新增达人；号码已存在时只在传了名字时更新名字。号码须已整理成纯数字。 */
 export function upsertCreator(db: Db, clock: Clock, phone: string, name: string | null = null): Creator {
   db.prepare(
-    `INSERT INTO creators (id, phone, name, stage, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO creators (id, phone, name, stage, coop_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(phone) DO UPDATE SET name = COALESCE(excluded.name, creators.name)`
-  ).run(nextId(db, 'creators'), phone, name, FIRST_STAGE, clock.now(), clock.now())
+  ).run(nextId(db, 'creators'), phone, name, FIRST_STAGE, DEFAULT_COOP_TYPE, clock.now(), clock.now())
   return getCreatorByPhone(db, phone)!
 }
 
@@ -62,12 +63,13 @@ export function listCreators(db: Db, filter: CreatorFilter = {}): Creator[] {
   }
   const DONE = `IN ('通过', '跳过')`
   const CHECKLIST_SQL: Record<string, string> = {
-    profile_review: `profile_status = '待审核'`,
+    amazon_review: `amazon_status = '待审核'`,
+    tk_review: `tk_status = '待审核'`,
     video_review: `video_status = '待审核'`,
     form_review: `form_status = '待核对'`,
-    any_review: `(profile_status = '待审核' OR video_status = '待审核' OR form_status = '待核对')`,
-    missing: `stage = '${STAGE.prep}' AND (profile_status = '未收到' OR video_status = '未收到' OR form_status = '未填')`,
-    ready: `stage = '${STAGE.prep}' AND profile_status ${DONE} AND video_status ${DONE} AND form_status ${DONE} AND policy IS NOT NULL AND policy != ''`
+    any_review: `(amazon_status = '待审核' OR tk_status = '待审核' OR video_status = '待审核' OR form_status = '待核对')`,
+    missing: `stage = '${STAGE.prep}' AND (amazon_status = '未收到' OR tk_status = '未收到' OR video_status = '未收到' OR form_status = '未填')`,
+    ready: `stage = '${STAGE.prep}' AND amazon_status ${DONE} AND tk_status ${DONE} AND video_status ${DONE} AND form_status ${DONE} AND policy IS NOT NULL AND policy != ''`
   }
   if (filter.checklist) where.push(CHECKLIST_SQL[filter.checklist]!)
   if (filter.origin === 'inbound') where.push(`source = '主动联系'`)
@@ -98,6 +100,7 @@ export function creatorNames(db: Db): Map<string, string> {
 
 function toDbValue(key: keyof CreatorPatch, value: unknown): unknown {
   if (BOOLEAN_FIELDS.has(key)) return value ? 1 : 0
+  if (key === 'coopType' && (value === null || value === '')) return DEFAULT_COOP_TYPE
   if (typeof value === 'string' && value === '') return null
   return value
 }
@@ -155,6 +158,10 @@ export function insertCreator(db: Db, clock: Clock, input: NewCreator): Creator 
   if (!keys.includes('stage')) {
     cols.push('stage')
     vals.push(FIRST_STAGE)
+  }
+  if (!keys.includes('coopType')) {
+    cols.push('coop_type')
+    vals.push(DEFAULT_COOP_TYPE)
   }
   cols.push('stage_updated_at')
   vals.push(now)
