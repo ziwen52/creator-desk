@@ -8,7 +8,7 @@
  * 只读，除了 noReply（丢弃草稿 + 清掉这一次）。
  */
 import { getCreator, isCoopUndecided, listCreators, type Creator } from '../creators'
-import { hintKind, isNotice, noReplyNeeded, pendingView, type FlowAlertWithPhone, type FlowContext, type PendingReply } from '../flow'
+import { hintKind, isNotice, isPhoneCheck, noReplyNeeded, pendingView, type FlowAlertWithPhone, type FlowContext, type PendingReply } from '../flow'
 import { listMessages } from '../messages'
 import { tasksOfCreator } from '../outbox'
 import { STAGE } from '../stages'
@@ -62,7 +62,7 @@ export function todoView(ctx: FlowContext): TodoView {
     creators.set(creatorId, c)
     items.set(creatorId, [...(items.get(creatorId) ?? []), make(c)])
   }
-  for (const a of p.attention) add(a.creatorId, () => ({ key: `alert:${a.id}`, kind: 'attention', text: oneLine(a.body), since: a.createdAt, alertId: a.id }))
+  for (const a of p.attention) add(a.creatorId, () => ({ key: `alert:${a.id}`, kind: 'attention', text: oneLine(a.body), since: a.createdAt, alertId: a.id, ...(isPhoneCheck(a) ? { phoneCheck: true as const } : {}) }))
   for (const d of openDrafts(db)) {
     const c = getCreator(db, d.creatorId)
     // 只有建议的草稿：显示前再核对一次，建议都过时了就不显示

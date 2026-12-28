@@ -12,6 +12,7 @@ import {
   type PendingView,
   type PhoneFixResult,
   type PhoneIssue,
+  type RecheckResult,
   type WhyView
 } from '../core/flow/model'
 import { STAGES } from '../core/stages'
@@ -43,6 +44,8 @@ export const flowContract = {
     fixPhones: call(z.tuple([enrollIdsSchema]), returns<PhoneFixResult>()),
     /** 因「号码未注册」失败的开场白重新排队 */
     requeueNotRegistered: call(z.tuple([enrollIdsSchema]), returns<number>()),
+    /** 「重新检查」号码有没有注册 WhatsApp；confirmed：我确认过号码格式没问题 */
+    recheckRegistration: call(z.tuple([enrollIdsSchema, z.boolean()]), returns<RecheckResult>()),
     onChanged: event<void>()
   }
 }

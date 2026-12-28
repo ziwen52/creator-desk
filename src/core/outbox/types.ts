@@ -42,6 +42,8 @@ export interface SenderOptions {
   onChange?: () => void
   /** 任务发出后调用（流程引擎据此推进阶段，如「再次联系」发出后回到已建联） */
   onSent?: (task: OutboxTask) => void
+  /** 因为号码没有注册 WhatsApp 发送失败后调用（流程引擎据此改达人的阶段） */
+  onNotRegistered?: (task: OutboxTask) => void
   /** 只给测试用；不传时每次读取设置里的过期时限 */
   expireAfterMs?: number
   /**

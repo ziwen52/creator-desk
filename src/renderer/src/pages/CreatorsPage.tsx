@@ -8,6 +8,8 @@ import { phoneText } from './creators/flow-ui'
 import { ImportDialog } from './creators/ImportDialog'
 import { OpenerDialog } from './creators/OpenerDialog'
 import { PhoneCheckDialog } from './creators/PhoneCheckDialog'
+import { RecheckButton } from './creators/RecheckButton'
+import { STAGE } from '../../../core/stages'
 import { openInWhatsApp } from '../navigation'
 
 type Dialog = { kind: 'import' } | { kind: 'phones' } | { kind: 'batch' } | { kind: 'opener' } | { kind: 'enroll' } | { kind: 'edit'; creator: CreatorView } | null
@@ -83,6 +85,7 @@ export function CreatorsPage(): React.JSX.Element {
 
   const close = (): void => setDialog(null)
   const ids = [...selected]
+  const unregistered = list.filter((c) => selected.has(c.id) && c.stage === STAGE.notRegistered)
 
   return (
     <div className="page-fill">
@@ -129,6 +132,7 @@ export function CreatorsPage(): React.JSX.Element {
         {origin === 'history' && (
           <button type="button" className="button secondary" disabled={selected.size === 0} onClick={() => setDialog({ kind: 'enroll' })}>纳入自动流程</button>
         )}
+        {unregistered.length > 0 && <RecheckButton ids={unregistered.map((c) => c.id)} label={`重新检查 ${unregistered.length} 个未注册号码`} onMessage={setMessage} />}
         <button type="button" className="button danger" disabled={selected.size === 0} onClick={removeSelected}>删除</button>
         {message && <span className="muted" role="status">{message}</span>}
       </div>
@@ -177,7 +181,7 @@ export function CreatorsPage(): React.JSX.Element {
       {dialog?.kind === 'import' && meta && <ImportDialog meta={meta} onClose={close} onDone={(m) => { setMessage(m); close() }} />}
       {dialog?.kind === 'phones' && <PhoneCheckDialog onClose={close} onDone={(m) => { setMessage(m); close() }} />}
       {dialog?.kind === 'batch' && meta && <BatchEditDialog meta={meta} ids={ids} onClose={close} onDone={(m) => { setMessage(m); close() }} />}
-      {dialog?.kind === 'opener' && <OpenerDialog ids={ids} onClose={close} />}
+      {dialog?.kind === 'opener' && <OpenerDialog ids={ids.filter((id) => !unregistered.some((c) => c.id === id))} unregistered={unregistered} onClose={close} />}
       {dialog?.kind === 'enroll' && <EnrollDialog ids={ids} onClose={close} onDone={(m) => { setMessage(m); close() }} />}
       {dialog?.kind === 'edit' && meta && (
         <CreatorDetail

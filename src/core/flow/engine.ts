@@ -15,6 +15,7 @@ import { planFor, todoKey, type NextStep } from './plan'
 import { ensureDefaultRules } from './rules'
 import { isEndStage } from './stages'
 import { addLog } from './store'
+import { handleSendNotRegistered } from './registration'
 import { settleOnChange } from './stale'
 import { outgoingSeen } from './todo'
 import { changeStage } from './transitions'
@@ -105,6 +106,8 @@ export interface FlowEngine {
   onEdited(msg: StoredMessage, capturedBy: 'live' | 'catchup' | 'send'): void
   /** 发件箱发出任务后（outbox 的 onSent） */
   onSent(task: OutboxTask): void
+  /** 发件箱因为号码未注册发送失败后（outbox 的 onNotRegistered）：改成「未注册 WhatsApp」，像缺了 +1 的先请我检查 */
+  onNotRegistered(task: OutboxTask): void
   /** 一个 LID 对话换算出了手机号（messages 的 onPhoneResolved）：合并「号码待解析」的记录 */
   onPhoneResolved(chatId: string, phone: string): void
   /** 达人的资料、清单或阶段变了（creators 的 creator.changed）：作废对应的「等我确认的建议」 */
@@ -161,6 +164,7 @@ export function createFlowEngine(opts: FlowEngineOptions): FlowEngine {
       // 软件发出的消息：这位达人的「需要你处理」消失（我已经回复了）
       if (task.creatorId !== null) outgoingSeen(ctx, task.creatorId)
     },
+    onNotRegistered: (task) => handleSendNotRegistered(ctx, task),
     onPhoneResolved(chatId, phone) {
       const c = resolvePendingPhone(ctx, chatId, phone)
       if (c && !c.fromHistory && !c.blacklisted) evaluateCreator(ctx, c)
@@ -185,6 +189,7 @@ export function subscribeFlow(events: EventBus, engine: FlowEngine): () => void 
     events.on('message.edited', ({ msg, capturedBy }) => engine.onEdited(msg, capturedBy)),
     events.on('phone.resolved', ({ chatId, phone }) => engine.onPhoneResolved(chatId, phone)),
     events.on('outbox.sent', ({ task }) => engine.onSent(task)),
+    events.on('outbox.not_registered', ({ task }) => engine.onNotRegistered(task)),
     events.on('creator.changed', ({ before, after }) => engine.onCreatorChanged(before, after))
   ]
   return () => offs.forEach((off) => off())

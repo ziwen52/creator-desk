@@ -21,6 +21,8 @@ export interface CoreEvents {
   'media.ready': { msg: StoredMessage }
   /** 发件箱发出了一条任务（含人工确认发出） */
   'outbox.sent': { task: OutboxTask }
+  /** 一条任务因为号码没有注册 WhatsApp 发送失败 */
+  'outbox.not_registered': { task: OutboxTask }
   /** 达人的资料、清单或阶段被改了（不管从哪里改的）。在修改的同一个事务里同步发 */
   'creator.changed': { before: Creator; after: Creator }
 }

@@ -19,7 +19,8 @@ export function PhoneCheckDialog(props: { onClose: () => void; onDone: (msg: str
       .phoneIssues()
       .then((list) => {
         setIssues(list)
-        setChecked(new Set(list.map((i) => i.creatorId)))
+        // 当国际号码也有效的不默认勾选，由我判断
+        setChecked(new Set(list.filter((i) => !i.ambiguous).map((i) => i.creatorId)))
       })
       .catch((e: unknown) => setError(errorText(e)))
   }, [])
@@ -55,6 +56,7 @@ export function PhoneCheckDialog(props: { onClose: () => void; onDone: (msg: str
         <div className="stack">
           <p role="status">
             已修正 {result.fixed} 个号码{result.merged > 0 ? `（其中 ${result.merged} 个和已有号码重复，已合并，消息和记录都保留）` : ''}。
+            {result.recheck.length > 0 && `其中 ${result.recheck.length} 位以前提示未注册，正在按新号码自动重新检查。`}
           </p>
           {result.failedOpeners > 0 ? (
             <div className="toolbar">
@@ -85,7 +87,7 @@ export function PhoneCheckDialog(props: { onClose: () => void; onDone: (msg: str
                       <td>{phoneText(i.phone)}</td>
                       <td>{phoneText(i.fixed)}</td>
                       <td className="muted">
-                        {[i.mergeWith !== null && `和已有的达人 #${i.mergeWith} 合并`, i.failedOpeners > 0 && `${i.failedOpeners} 条开场白因未注册失败`].filter(Boolean).join('；')}
+                        {[i.ambiguous && '发送时提示未注册；这 10 位也可能是别的国家的号码，请核对', i.mergeWith !== null && `和已有的达人 #${i.mergeWith} 合并`, i.failedOpeners > 0 && `${i.failedOpeners} 条开场白因未注册失败`].filter(Boolean).join('；')}
                       </td>
                     </tr>
                   ))}

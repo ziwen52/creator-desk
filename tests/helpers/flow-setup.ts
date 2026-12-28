@@ -85,6 +85,7 @@ export function setupFlow(
       engine.onSent(t)
       options.afterSent?.(t)
     },
+    onNotRegistered: (t) => engine.onNotRegistered(t),
     preSendCheck: (t) => options.preSendCheck?.(t) ?? null
   })
   outbox.start()

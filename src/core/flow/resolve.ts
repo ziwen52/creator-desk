@@ -31,8 +31,9 @@ function fillPatch(target: Creator, from: Creator): CreatorPatch {
     if ((t === null || t === '') && v !== null && v !== '') patch[f] = v
   }
   if (isCoopUndecided(target.coopType) && !isCoopUndecided(from.coopType)) patch.coopType = from.coopType
-  // 目标记录还没联系过：采用 LID 记录走到的阶段（对方是主动来联系的）
-  if (target.stage === STAGE.uncontacted && from.stage !== STAGE.uncontacted) {
+  // 目标记录还没联系过（或标了未注册）：采用另一条记录走到的阶段（对方是主动来联系的）；「未注册」说的是那边的号码，不带过来
+  const untouched = (s: string): boolean => s === STAGE.uncontacted || s === STAGE.notRegistered
+  if (untouched(target.stage) && !untouched(from.stage)) {
     patch.stage = from.stage
     patch.source = target.source ?? from.source
   }

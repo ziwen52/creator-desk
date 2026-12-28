@@ -7,7 +7,7 @@
  * - 源代码里除了本文件和迁移，不许出现阶段名字面量（`tests/core/stage-literals.test.ts` 检查）。
  *
  * 顺序见 docs/architecture.md「流程引擎」。合作准备中是「一个阶段 + 一张清单」，清单项的通过 / 打回 / 跳过和进入产品讲解都由我操作。
- * 「已收货」之后按合作类型分叉；暂不感兴趣 / 明确拒绝 / 不符合要求是结束状态。
+ * 「已收货」之后按合作类型分叉；暂不感兴趣 / 明确拒绝 / 不符合要求 / 未注册 WhatsApp 是结束状态。
  */
 
 /** 代码里引用阶段一律用这里的常量 */
@@ -25,7 +25,9 @@ export const STAGE = {
   done: '已完成',
   notNow: '暂不感兴趣',
   refused: '明确拒绝',
-  unqualified: '不符合要求'
+  unqualified: '不符合要求',
+  /** 号码没有注册 WhatsApp：批量建联不选，重新检查后可以改回（0.7.4） */
+  notRegistered: '未注册 WhatsApp'
 } as const
 
 export type StageKey = keyof typeof STAGE
@@ -70,7 +72,8 @@ const CONFIG: Record<Stage, StageProps> = {
   [STAGE.done]: { end: true, aiChoice: true, aiDraftOnly: true },
   [STAGE.notNow]: { refusal: true, aiChoice: true },
   [STAGE.refused]: { end: true, neverSend: true, refusal: true },
-  [STAGE.unqualified]: { end: true, neverSend: true }
+  [STAGE.unqualified]: { end: true, neverSend: true },
+  [STAGE.notRegistered]: { end: true, neverSend: true }
 }
 
 /** 全部阶段，按顺序 */

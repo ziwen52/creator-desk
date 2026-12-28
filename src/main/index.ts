@@ -5,7 +5,7 @@ import { bindCreatorChanges } from '../core/creators'
 import { openDatabase, type Db } from '../core/db'
 import { getAiSettings, saveAiSettings, settleAiSuggestions, subscribeAi } from '../core/ai'
 import { createEventBus } from '../core/events'
-import { listAttention, settleSuggestions, subscribeFlow } from '../core/flow'
+import { listAttention, migrateNotRegistered, settleSuggestions, subscribeFlow } from '../core/flow'
 import { startAiRunner, type AiRunner } from './ai-runner'
 import { startMessaging, type Messaging } from './messaging'
 import { startFlowRunner, type FlowRunner } from './flow-runner'
@@ -72,6 +72,8 @@ function start(): void {
   bindCreatorChanges(db, (e) => events.emit('creator.changed', e))
   const stale = settleSuggestions(flowRunner.ctx) + settleAiSuggestions(flowRunner.ctx)
   console.info(`[flow] 启动清理：${stale} 条已经处理过或重复的待确认建议`)
+  const moved = migrateNotRegistered(flowRunner.ctx)
+  if (moved) console.info(`[flow] 升级整理：${moved.marked} 位以前因号码未注册发送失败的达人改为「未注册」，${moved.needCheck} 位可能缺了 +1，放进「需要你处理」`)
   messaging = startMessaging(db, systemClock, () => mainWindow, {
     onStored: (msg, capturedBy) => events.emit('message.stored', { msg, capturedBy }),
     onPhoneResolved: (chatId, phone) => events.emit('phone.resolved', { chatId, phone }),
@@ -96,6 +98,7 @@ function start(): void {
     push,
     onStopChange: () => tray?.refresh(),
     onSent: (task) => events.emit('outbox.sent', { task }),
+    onNotRegistered: (task) => events.emit('outbox.not_registered', { task }),
     preSendCheck: (task) => ai.service.checkBeforeSend(task)
   })
   const updateView = registerAllIpc({

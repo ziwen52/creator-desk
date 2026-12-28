@@ -55,6 +55,7 @@ import {
   type PendingView
 } from '../../core/flow'
 import { contract } from '../../contract'
+import type { Rechecker } from '../recheck'
 import { handle } from './handle'
 
 type Action = FlowAction
@@ -109,7 +110,7 @@ function run(ctx: FlowContext, a: Action): Creator | null {
   }
 }
 
-export function registerFlowIpc(ctx: FlowContext): void {
+export function registerFlowIpc(ctx: FlowContext, recheck: Rechecker): void {
   const { db, clock } = ctx
   const settingsView = (): FlowSettingsView => ({
     settings: getFlowSettings(db),
@@ -151,6 +152,11 @@ export function registerFlowIpc(ctx: FlowContext): void {
   handle(contract.flow.enrollPreview, (ids) => previewEnroll(ctx, ids))
   handle(contract.flow.enroll, (ids) => enroll(ctx, ids))
   handle(contract.flow.phoneIssues, () => phoneIssues(ctx))
-  handle(contract.flow.fixPhones, (ids) => fixPhones(ctx, ids))
+  handle(contract.flow.fixPhones, (ids) => {
+    const r = fixPhones(ctx, ids)
+    recheck.background(r.recheck)
+    return r
+  })
+  handle(contract.flow.recheckRegistration, (ids, confirmed) => recheck.run(ids, confirmed))
   handle(contract.flow.requeueNotRegistered, (ids) => requeueNotRegistered(ctx, ids))
 }
