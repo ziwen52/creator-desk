@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { RecheckButton } from './RecheckButton'
 import type { CreatorView, FlowAction } from '../../../../preload/api'
 import { unfinished } from './ChecklistPanel'
 import { askText } from '../../ask-text'
@@ -88,6 +89,13 @@ export function StageActions(props: { creator: CreatorView; run: (a: FlowAction,
         <div className="toolbar">
           {c.stage === STAGE.videoPosted && <span className="muted">检查是否 @品牌账号、带品牌标签和广告披露。</span>}
           <button type="button" className="button" disabled={busy} onClick={() => run({ kind: 'complete', id: c.id })}>已完成</button>
+        </div>
+      )
+    case STAGE.notRegistered:
+      return (
+        <div className="toolbar wrap">
+          <span className="muted">这个号码没有注册 WhatsApp，批量建联会跳过。已注册的话会改回来，可以重新建联。</span>
+          <RecheckButton ids={[c.id]} />
         </div>
       )
     default:

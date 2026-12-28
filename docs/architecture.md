@@ -42,7 +42,7 @@ AI        ai
 基础      stages   clock ◀── db   events
 ```
 
-- 下层要通知上层时发事件（`core/events`，事件名和内容类型集中在 `CoreEvents`）：`message.stored`（新消息入库）、`message.edited`（对方编辑了消息，0.7.0）、`phone.resolved`（LID 换算出号码）、`media.ready`（对方发来的图片下载完成，ai 看图）、`outbox.sent`（任务发出）。flow 先订阅（`subscribeFlow`），ai 后订阅（`subscribeAi`）。
+- 下层要通知上层时发事件（`core/events`，事件名和内容类型集中在 `CoreEvents`）：`message.stored`（新消息入库）、`message.edited`（对方编辑了消息，0.7.0）、`phone.resolved`（LID 换算出号码）、`media.ready`（对方发来的图片下载完成，ai 看图）、`outbox.sent`（任务发出）、`outbox.not_registered`（号码未注册，发送失败，0.7.4）、`creator.changed`（达人资料、清单或阶段被改，0.7.4；`updateCreators` 是唯一出口，在同一个事务里同步发）。flow 先订阅（`subscribeFlow`），ai 后订阅（`subscribeAi`）。
 - 需要返回值的回调（AI 的 `AiHooks`、发送前检查 `preSendCheck`）仍是注入的接口。
 - 各模块的 `model.ts` 是数据结构定义，只依赖 zod、`core/stages` 和别的 `model.ts`，不受分层限制；界面、preload 用 `import type` 引用。
 
@@ -72,7 +72,7 @@ AI        ai
 
 - 每个模块用 `defineSettings`（一组）/ `defineSetting`（单个值）登记：键、默认值、中文名称、说明、单位、所属页面、是否高级、修改记录写法，以及自己的旧数据兼容（`read`）、整理（`normalize`）、校验（`problems`）。
 - 读取、保存、修改记录统一走 `readSettings` / `saveSettings`（`core/db/registry.ts`）。
-- `src/main/settings-catalog.ts` 列出所有登记过的设置；不在里面的键是运行状态（`safety.state`、`templates.nextCode`、`flow.rulesSeeded`）。
+- `src/main/settings-catalog.ts` 列出所有登记过的设置；不在里面的键是运行状态（`safety.state`、`templates.nextCode`、`flow.rulesSeeded`、`flow.notRegisteredMigrated`）。
 
 ### 设置页（0.7.1）
 
@@ -98,13 +98,15 @@ AI        ai
 | 新增一个设置组 | 模块里 `defineSettings` / `defineSetting`，在 `main/settings-catalog.ts` 加一行（设置页自动出现；保存后要做事时在 `main/ipc/settings-page.ts` 登记） |
 | 新增一个设置项放到设置页 | 字段登记写上 `page` / `section` / 说明 / 单位；要专门组件时 `input: 'custom'` + `widget`，名字加进契约的 `SETTING_WIDGETS` 并在 `SettingsPage.tsx` 的 `WIDGETS` 里给组件 |
 | 新增一个 IPC 接口 | `src/contract/<功能>.ts` 加一条 + `src/main/ipc/<功能>.ts` 里 `handle(...)` |
+| 新增一类「等我确认的建议」 | `core/flow/stale.ts`：类别（`suggestionCategory`）、对应的清单项或字段、什么情况算过时；作废、显示前核对、启动清理、只留最新一条都自动生效 |
 | 下层通知上层一件新的事 | `core/events` 的 `CoreEvents` 加一项；下层 `emit`、上层 `on` |
 
 ## 数据库迁移
 
 - 迁移文件：`src/core/db/migrations/NNN_name.sql`，构建时由 Vite 的 `import.meta.glob(..., { query: '?raw' })` 内联进主进程代码，无需随安装包分发 SQL 文件。
 - 已执行的版本记在 `schema_migrations` 表。
-- 有待执行迁移且数据库非空时，先 `VACUUM INTO data/backups/before-NNN-<时间>.sqlite`，保留最近 10 份。
+- 有待执行迁移且数据库非空时，先 `VACUUM INTO data/backups/before-NNN-<时间>.sqlite`，保留最近 10 份（按文件名里的时间）。
+- 启动时的数据整理（`main/startup-tidy.ts`，不是 SQL 迁移）第一次执行前用 `backupOnce` 备份到同一目录：`before-0.7.4整理前-<时间>.sqlite`。同一个说明只备份一次；没有达人时不备份；备份失败就跳过这次整理，下次启动再试。
 - 每个迁移单独一个事务，失败回滚并中止启动。
 
 ## 数据目录
@@ -177,7 +179,7 @@ outbox 发送器 ──onSent（任务发出）──────▶ flow.handle
 ```
 
 - **表的归属**：`flow_log`（变化记录）、`flow_rules`（流程规则）、`flow_alerts`（给我的通知）、`flow_ignored`（忽略名单）归 flow；资料清单、意向备注、骗子、纳入时间等是 `creators` 的列，flow 通过 creators 的 `updateCreators` / `insertCreator` 修改；流程设置存在 settings 表的 `flow.settings`。
-- **阶段的含义**（`src/core/flow/stages.ts`）：合作准备中 = 一个阶段 + 一张清单（`PREP_STAGE`）；人工阶段 = 产品讲解 / 待下单（不生成给达人的任务；对方来消息时 AI 只写草稿，见 `aiDraftOnly`）；结束 = 已完成 / 明确拒绝 / 不符合要求。规则校验保证人工阶段只能「只提醒我」。
+- **阶段的含义**（`src/core/flow/stages.ts`）：合作准备中 = 一个阶段 + 一张清单（`PREP_STAGE`）；人工阶段 = 产品讲解 / 待下单（不生成给达人的任务；对方来消息时 AI 只写草稿，见 `aiDraftOnly`）；结束 = 已完成 / 明确拒绝 / 不符合要求 / 未注册 WhatsApp。规则校验保证人工阶段只能「只提醒我」。
 - **合作清单**（`checklist.ts`，迁移 `007` 的 creators 列，`020` 拆开前两项）：五项——亚马逊主页、TK 账号、合作政策、验证视频、报名填表，顺序不限，各自有状态、通过 / 打回 / 跳过。`markArrived`（「已收到」，M3.1 由我点，M4 由 AI 调用、来源记 AI）只能从未收到 / 未填改成待审核 / 待核对；`approveItem` / `rejectItem` / `skipItem` / `setPolicy` / `enterExplain` 只由界面按钮调用。打回不留单独的状态：回到未收到 / 未填，原因写在备注（「打回：…」）。每次操作写一条 `checklist` 记录（可撤销）。五项都处理完（通过 / 跳过 / 已定）只发「可以进入产品讲解」通知（`ready`）；`enterExplain` 在有未处理项时要求界面先确认（`confirmed`），否则抛出列出未处理项的错误。
 - **规则只决定时机**（`rules.ts`）：什么时候、给谁、触发哪种 AI 消息（对方没回复 → 跟进；阶段停留 → 停留提醒；到了再联系日期 → 再次联系）或只提醒我；不再选「用哪类话术」（迁移 `009` 删掉 `purpose` 列）。到时间时交给 AI（`AiHooks.scheduled`）；AI 没接手（关闭、影子档、不在允许阶段）就加一条 `todo` 通知（编号 `todo:<任务编号>`，`plan.ts` 把它算作这一轮已处理），软件**从不自动发范例**。合作准备中的停留提醒只在有缺项时触发，缺哪些交给 AI、也写进通知；没有缺项就不提醒（「为什么」面板显示原因）。「清单项待审核」（`review_due`）只能用于合作准备中、只能「只提醒我」，每个待审核项单独计时（从这一项的更新时间算）。引擎每次检查执行所有到时间、没被拦住的步骤，所以发提醒被拦住不影响审核提醒。
 - **软件不理解消息内容**（`inbound.ts`）：只对「来了消息、时间到了、我点了按钮」做反应。来了消息只做两件事：取消还没发的跟进；已建联 → 沟通中。清单的「已收到」、已收货、视频已发布、明确拒绝都是详情页按钮（`checklist.ts` / `gates.ts`，可撤销）；亚马逊主页、TK 账号由我手填。理解消息内容交给 AI。意向备注（`setIntentNote`）只是一句话的记录（来源 AI / 手动），不改阶段、不触发任何动作；我手动改为暂不感兴趣时可以填再联系日期（`setStageManually`，不填按默认天数）。
@@ -272,6 +274,30 @@ WhatsApp 视图（主世界）：页面桥 + active-chat.ts（只读：chat.acti
 - **直接发送**：没有固定拦截（`intercept` + needs_human + 置信度）、没有阶段 / 清单建议时，调用 `sendDraft(…, [])`（同我点发送、不勾建议：approved 任务，人工参与期间照发；发件箱发出记「应用发送」，不触发人工参与）。明确拒绝的任务带 `meta.confirmedEnd`，发件箱实时检查只对「明确拒绝」放行（不符合要求仍拦）。
 - **重新生成**：`regenerate(deps, runId)`：草稿标作废（建议作废、清「需要你处理」）；指令按原指令再 `instruct`；其他放回原触发编号（`releaseRefs`）后用 `info.followup / notices` 和 `msg:` 编号重建 `JobInput`，`maxDraft: true` 跑一次 `executeJob`。
 - **常用指令**：`QUICK_INSTRUCTIONS_SETTING`（`ai.quickInstructions`，`defineSetting`，在设置总目录里）。
+
+### 等我确认的建议（0.7.4）
+
+判断都在 `flow/stale.ts`（AI 草稿里的在 `ai/stale.ts`，用同一套 `itemHandled` / `itemArrived`），按钮里不写。用在四处：`creator.changed` 时作废；`pendingView` / `listHints` / `todoView` 显示前再核对；`settleSuggestions` 启动时清理（合并达人后也调用）；新加一条时作废同类旧的。
+
+| 建议 | 存在哪里 | 对应的清单项 / 字段 | 什么情况算已处理 |
+| --- | --- | --- | --- |
+| 收到视频 → 设为验证视频？ | 通知 `hint:video:*` | 验证视频 | 通过 / 跳过；提示之后被打回；提示之后变成待审核 |
+| 收到链接 → 填为亚马逊主页 / TK 账号？ | 通知 `hint:link:*` | 亚马逊主页、TK 账号两项和两个字段 | 提示之后任何一项通过 / 打回 / 跳过，或任何一个字段被填上（软件不看链接是哪个网站，分不清是哪一项）；两项都已有值或处理完。只标「已收到」、没填链接的不算 |
+| AI 提取的资料和现有的不同 | 通知 `aifield:<项>:*` | 对应的字段和清单项 | 字段改过；那一项通过 / 跳过；提示之后被打回 |
+| AI 草稿 / 影子档里的「TK 账号」「亚马逊主页」 | `ai_runs.suggestions` | 对应的字段和清单项 | 字段已有值；那一项通过 / 跳过；之后被打回 |
+| AI 草稿 / 影子档里的「清单：X → 待审核」 | `ai_runs.suggestions` | 对应的清单项 | 通过 / 跳过；之后被打回或变成待审核 |
+| 等你审核（X 待审核） | 不存，实时算 | 对应的清单项 | 不再是待审核 / 待核对 |
+| 请选合作类型 | 不存，实时算 | 合作类型 | 选了类型，或离开已收货 |
+| 清单都处理完了，可以进入产品讲解 | 通知 `ready` | 五项清单 | 离开合作准备中（作废）；又有没处理完的项（只是不显示） |
+
+「需要你处理」、该跟进、停留太久不是某个清单项的建议，照原来的规则消失。草稿里的建议都作废后，有文字的草稿留着，没有文字的整条作废。
+
+### 未注册 WhatsApp（0.7.4，`flow/registration.ts`）
+
+- **标记**：发件箱两处「号码未注册」失败都走 `onNotRegistered` → 事件 `outbox.not_registered`；打开对话返回 `NOT_REGISTERED` 时 IPC 调 `handleOpenNotRegistered`。都进 `handleNotRegistered`：号码只有 10 位且我没确认过 → `needsAttention`（正文以「可能缺了 +1」开头，`isPhoneCheck` 认它，待办据此给按钮）；否则改阶段、取消全部待发任务。
+- **重新检查**：flow 不能用 `connection`，查号码的函数由 `main/recheck.ts` 传给 `recheckRegistration`（一次一批，每次间隔 1.5 秒，断开就停）。已注册的回到标记之前的阶段；`fixPhones` 返回的 `recheck` 在后台自动检查。
+- **重新建联**：上一条开场白因未注册失败、现在又是未联系的，`enqueueOpeners` 新加一条（编号加 `:r<序号>`）；10 位、还没检查过的跳过。
+- **旧数据**：`migrateNotRegistered` 启动时做一次（要用号码和流程规则判断，不写成 SQL 迁移），做过记在 `flow.notRegisteredMigrated`；不弹通知、不反复提醒。
 
 ## 真人使用修正（0.7.0）
 

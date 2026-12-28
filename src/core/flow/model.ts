@@ -170,6 +170,8 @@ export interface PhoneIssue {
   mergeWith: number | null
   /** 因「号码未注册」失败的开场白条数 */
   failedOpeners: number
+  /** 这 10 位当国际号码也有效（比如有的国家号码就是 10 位），只因为发送时未注册才列出来：默认不勾选 */
+  ambiguous: boolean
 }
 
 export interface PhoneFixResult {
@@ -179,6 +181,20 @@ export interface PhoneFixResult {
   creatorIds: number[]
   /** 这些达人因「号码未注册」失败的开场白（可以批量重新排队） */
   failedOpeners: number
+  /** 以前提示未注册、号码改过之后要自动重新检查一次的达人 */
+  recheck: number[]
+}
+
+/** 「重新检查」号码有没有注册 WhatsApp 的结果（各几位） */
+export interface RecheckResult {
+  /** 已注册（标了未注册的已经改回来） */
+  registered: number
+  /** 仍未注册 */
+  unregistered: number
+  /** 未注册、但可能缺了 +1：进了「需要你处理」 */
+  needCheck: number
+  /** 没查成（断开、出错、达人已删除） */
+  failed: number
 }
 
 /** 「需要你处理」和普通通知带上号码（打开对话用） */

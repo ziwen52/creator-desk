@@ -1,6 +1,7 @@
 import type { Clock } from '../clock'
 import { nextId, type Db } from '../db'
 import { STAGE } from '../stages'
+import { emitCreatorChange } from './changes'
 import {
   BOOLEAN_FIELDS,
   creatorPatchSchema,
@@ -106,7 +107,7 @@ function toDbValue(key: keyof CreatorPatch, value: unknown): unknown {
 }
 
 /**
- * 批量修改（单个编辑也走这里）。改了合作阶段的达人同时更新「阶段更新时间」。
+ * 批量修改（单个编辑也走这里）。改了合作阶段的达人同时更新「阶段更新时间」；每位达人改完发一次「资料变了」（见 changes.ts）。
  * 返回实际修改的达人数。
  */
 export function updateCreators(db: Db, clock: Clock, ids: number[], patchInput: CreatorPatch): number {
@@ -121,14 +122,14 @@ export function updateCreators(db: Db, clock: Clock, ids: number[], patchInput: 
   const values = keys.map((k) => toDbValue(k, patch[k]))
   const update = db.prepare(`UPDATE creators SET ${sets.join(', ')}, updated_at = ? WHERE id = ?`)
   const stageTouch = db.prepare('UPDATE creators SET stage_updated_at = ? WHERE id = ?')
-  const before = db.prepare('SELECT stage FROM creators WHERE id = ?')
   let changed = 0
   db.transaction(() => {
     for (const id of ids) {
-      const old = before.get(id) as { stage: string } | undefined
+      const old = getCreator(db, id)
       if (!old) continue
       changed += update.run(...values, now, id).changes
       if (patch.stage !== undefined && patch.stage !== old.stage) stageTouch.run(now, id)
+      emitCreatorChange(db, { before: old, after: getCreator(db, id)! })
     }
   })()
   return changed

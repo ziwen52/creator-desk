@@ -8,12 +8,13 @@
  * 只读，除了 noReply（丢弃草稿 + 清掉这一次）。
  */
 import { getCreator, isCoopUndecided, listCreators, type Creator } from '../creators'
-import { hintKind, isNotice, noReplyNeeded, pendingView, type FlowAlertWithPhone, type FlowContext, type PendingReply } from '../flow'
+import { hintKind, isNotice, isPhoneCheck, noReplyNeeded, pendingView, type FlowAlertWithPhone, type FlowContext, type PendingReply } from '../flow'
 import { listMessages } from '../messages'
 import { tasksOfCreator } from '../outbox'
 import { STAGE } from '../stages'
 import { mediaText } from './context'
 import { discardDraft } from './drafts'
+import { livePending } from './stale'
 import { openDrafts, type AiRun } from './store'
 import { TODO_KINDS, type TodoItem, type TodoPerson, type TodoView } from './model'
 
@@ -30,8 +31,8 @@ function answering(ctx: FlowContext, r: PendingReply): boolean {
   )
 }
 
-function draftItem(d: AiRun): TodoItem {
-  const suggestions = d.suggestions.filter((s) => s.status === 'pending').map((s) => s.label)
+function draftItem(d: AiRun, c: Creator): TodoItem {
+  const suggestions = livePending(c, d).map((s) => s.label)
   return { key: `draft:${d.id}`, kind: 'draft', text: oneLine(d.draftText ?? '') || `AI 建议：${suggestions.join('；')}`, since: d.createdAt, draftId: d.id }
 }
 
@@ -61,8 +62,13 @@ export function todoView(ctx: FlowContext): TodoView {
     creators.set(creatorId, c)
     items.set(creatorId, [...(items.get(creatorId) ?? []), make(c)])
   }
-  for (const a of p.attention) add(a.creatorId, () => ({ key: `alert:${a.id}`, kind: 'attention', text: oneLine(a.body), since: a.createdAt, alertId: a.id }))
-  for (const d of openDrafts(db)) add(d.creatorId, () => draftItem(d))
+  for (const a of p.attention) add(a.creatorId, () => ({ key: `alert:${a.id}`, kind: 'attention', text: oneLine(a.body), since: a.createdAt, alertId: a.id, ...(isPhoneCheck(a) ? { phoneCheck: true as const } : {}) }))
+  for (const d of openDrafts(db)) {
+    const c = getCreator(db, d.creatorId)
+    // 只有建议的草稿：显示前再核对一次，建议都过时了就不显示
+    if (c && !d.draftText?.trim() && d.suggestions.length > 0 && livePending(c, d).length === 0) continue
+    add(d.creatorId, (x) => draftItem(d, x))
+  }
   for (const r of p.reviews) add(r.creatorId, () => ({ key: `review:${r.creatorId}:${r.item}`, kind: 'review', text: `${r.label}${r.status}`, since: ctx.clock.now() - r.waitingMs, item: r.item === 'policy' ? undefined : r.item }))
   for (const r of p.replies) if (!answering(ctx, r)) add(r.creatorId, () => replyItem(ctx, r))
   for (const a of p.alerts) if (!isNotice(a)) add(a.creatorId, (c) => reminderItem(a, c))

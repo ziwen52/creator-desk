@@ -15,6 +15,7 @@ export {
   upsertCreator,
   type NewCreator
 } from './store'
+export { bindCreatorChanges, type CreatorChange } from './changes'
 export {
   COOP_TYPES,
   CHECKLIST_FILTERS,

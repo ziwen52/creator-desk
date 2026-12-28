@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import Database from 'better-sqlite3'
 import type { Clock } from '../clock'
@@ -84,13 +84,36 @@ function backupBeforeMigration(db: Db, options: OpenDatabaseOptions, firstPendin
   if (!existsSync(options.file)) return null
   if (getSchemaVersion(db) === 0 && isEmpty(db)) return null // 全新数据库，无需备份
 
-  const dir = options.backupDir ?? join(dirname(options.file), 'backups')
+  return writeBackup(db, options.clock, options.backupDir ?? join(dirname(options.file), 'backups'), String(firstPending).padStart(3, '0'), options.keepBackups)
+}
+
+/** 完整备份成 before-<说明>-<时间>.sqlite；先写临时文件再改名，中途失败不会留下看着像好的半份备份 */
+function writeBackup(db: Db, clock: Clock, dir: string, label: string, keep = 10): string {
   mkdirSync(dir, { recursive: true })
-  const stamp = new Date(options.clock.now()).toISOString().replace(/[:.]/g, '-')
-  const target = join(dir, `before-${String(firstPending).padStart(3, '0')}-${stamp}.sqlite`)
-  db.prepare('VACUUM INTO ?').run(target)
-  pruneBackups(dir, options.keepBackups ?? 10)
+  const stamp = new Date(clock.now()).toISOString().replace(/[:.]/g, '-')
+  const target = join(dir, `before-${label}-${stamp}.sqlite`)
+  const temp = `${target}.tmp`
+  rmSync(temp, { force: true })
+  try {
+    db.prepare('VACUUM INTO ?').run(temp)
+    renameSync(temp, target)
+  } catch (error) {
+    rmSync(temp, { force: true })
+    throw error
+  }
+  pruneBackups(dir, keep)
   return target
+}
+
+/**
+ * 启动时整理数据之前的备份（不是 SQL 迁移，但同样会改现有数据）：放在同一个 backups/ 目录。
+ * 同一个说明只备份一次，已经有了就返回那一份（整理到一半退出后再启动，留着的仍是整理前的）。内存数据库返回 null。
+ */
+export function backupOnce(db: Db, clock: Clock, label: string): string | null {
+  if (db.memory) return null
+  const dir = join(dirname(db.name), 'backups')
+  const existing = existsSync(dir) ? readdirSync(dir).find((f) => f.startsWith(`before-${label}-`) && f.endsWith('.sqlite')) : undefined
+  return existing ? join(dir, existing) : writeBackup(db, clock, dir, label)
 }
 
 function isEmpty(db: Db): boolean {
@@ -100,9 +123,12 @@ function isEmpty(db: Db): boolean {
   return row.n === 0
 }
 
+/** 文件名末尾的备份时间（说明有编号也有文字，不能直接按文件名排先后） */
+const stampOf = (f: string): string => f.slice(-'0000-00-00T00-00-00-000Z.sqlite'.length)
+
 function pruneBackups(dir: string, keep: number): void {
   const files = readdirSync(dir)
     .filter((f) => f.startsWith('before-') && f.endsWith('.sqlite'))
-    .sort()
+    .sort((a, b) => stampOf(a).localeCompare(stampOf(b)) || a.localeCompare(b))
   for (const f of files.slice(0, Math.max(0, files.length - keep))) rmSync(join(dir, f), { force: true })
 }

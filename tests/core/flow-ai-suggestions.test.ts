@@ -19,7 +19,8 @@ const EXPECTED: Record<string, string[]> = {
   已完成: [],
   暂不感兴趣: [STAGE.talking],
   明确拒绝: [],
-  不符合要求: []
+  不符合要求: [],
+  [STAGE.notRegistered]: []
 }
 const BOTH = { evidence: { link: true, video: true } }
 const STAGE_SUGGESTIONS = AI_SUGGESTIONS.filter((s) => !s.startsWith('清单:'))

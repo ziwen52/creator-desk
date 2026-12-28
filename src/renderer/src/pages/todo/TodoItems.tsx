@@ -5,6 +5,7 @@ import { askText } from '../../ask-text'
 import { errorText } from '../../ui'
 import { Draft } from '../whatsapp/AssistantDraft'
 import { Hint } from '../whatsapp/AssistantHints'
+import { PhoneCheckDialog } from '../creators/PhoneCheckDialog'
 import { KIND_LABELS, waitText } from './todo-rows'
 
 /** 一条 AI 草稿：和助手栏同一张卡片（发送、丢弃、只应用建议、重新生成） */
@@ -25,8 +26,9 @@ function DraftItem(props: { creatorId: number; draftId: number; onDone: () => vo
   return draft ? <Draft r={draft} bar={bar} onDone={props.onDone} /> : <p className="muted">加载中…</p>
 }
 
-function ItemOps(props: { c: CreatorView; i: TodoItem; busy: boolean; act: (p: Promise<unknown>) => void; onOpen: () => void }): React.JSX.Element | null {
+function ItemOps(props: { c: CreatorView; i: TodoItem; busy: boolean; act: (p: Promise<unknown>) => void; onOpen: () => void; onDone: () => void }): React.JSX.Element | null {
   const { c, i, busy, act } = props
+  const [checking, setChecking] = useState(false)
   const flow = (a: FlowAction): void => act(window.api.flow.action(a))
   const button = (label: string, onClick: () => void, primary = false): React.JSX.Element => (
     <button key={label} type="button" className={primary ? 'button small' : 'button small secondary'} disabled={busy} onClick={onClick}>{label}</button>
@@ -41,6 +43,16 @@ function ItemOps(props: { c: CreatorView; i: TodoItem; busy: boolean; act: (p: P
   }
   if (i.kind === 'reply') return <>{button('打开对话', props.onOpen, true)}{button('不用回复', () => act(window.api.todo.noReply(c.id)))}</>
   if (i.coopType) return <>{(['TK 视频', '私下反馈'] as const).map((t) => button(t, () => act(window.api.creators.update([c.id], { coopType: t }))))}</>
+  if (i.phoneCheck) {
+    return (
+      <>
+        {button('检查号码格式', () => setChecking(true), true)}
+        {button('号码没问题，重新检查', () => act(window.api.flow.recheckRegistration([c.id], true).then((r) => { if (r.failed > 0) throw new Error('这次没有查到结果，稍后再试') })))}
+        {button('已处理', () => flow({ kind: 'dismissAlert', alertId: i.alertId! }))}
+        {checking && <PhoneCheckDialog onClose={() => setChecking(false)} onDone={() => { setChecking(false); props.onDone() }} />}
+      </>
+    )
+  }
   if (i.alertId !== undefined) return button(i.kind === 'attention' ? '已处理' : '知道了', () => flow({ kind: 'dismissAlert', alertId: i.alertId! }))
   return null
 }
@@ -81,7 +93,7 @@ export function TodoItems(props: { creator: CreatorView; person: TodoPerson | nu
                 <>
                   <p className="todo-item-text">{i.text}</p>
                   {extra && <p className="todo-item-text muted">{extra}</p>}
-                  <div className="todo-item-ops"><ItemOps c={c} i={i} busy={busy} act={act} onOpen={props.onOpen} /></div>
+                  <div className="todo-item-ops"><ItemOps c={c} i={i} busy={busy} act={act} onOpen={props.onOpen} onDone={props.onDone} /></div>
                 </>
               )}
             </li>

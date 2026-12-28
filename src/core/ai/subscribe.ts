@@ -1,4 +1,4 @@
-/** AI 订阅下层事件（在流程引擎之后订阅）：新消息、编辑消息、图片下载完成、发件箱发出。 */
+/** AI 订阅下层事件（在流程引擎之后订阅）：新消息、编辑消息、图片下载完成、发件箱发出、达人资料变化。 */
 import type { EventBus } from '../events'
 import type { AiService } from './service'
 
@@ -29,6 +29,13 @@ export function subscribeAi(events: EventBus, service: AiService): () => void {
         service.onSent(task)
       } catch (error) {
         console.warn('[ai] 应用草稿建议出错：', errText(error))
+      }
+    }),
+    events.on('creator.changed', ({ after }) => {
+      try {
+        service.onCreatorChanged(after.id)
+      } catch (error) {
+        console.warn('[ai] 核对草稿建议出错：', errText(error))
       }
     })
   ]

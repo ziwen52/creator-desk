@@ -94,7 +94,12 @@ describe('一天的真实顺序（主线）', () => {
     // 8. 清单审核：沟通中通过第一项自动进入合作准备中；其余通过 / 跳过；进入产品讲解
     approveItem(s.ctx, c.id, 'amazon')
     expect(s.get(c.id).stage).toBe(STAGE.prep)
+    // 审核前对方又发了一个视频：待办里多一条提示，在清单里通过后它自动消失
+    s.conn.simulateReply(c.phone, '', { type: 'video' })
+    expect(listHints(s.ctx, c.id)).toHaveLength(1)
     approveItem(s.ctx, c.id, 'video')
+    expect(listHints(s.ctx, c.id)).toEqual([])
+    noReplyNeeded(s.ctx, c.id)
     skipItem(s.ctx, c.id, 'tk', '测试：没有 TK 账号')
     setPolicy(s.ctx, c.id, '示例政策：寄样 1 件，发布 1 条视频')
     skipItem(s.ctx, c.id, 'form', '测试：不用填表')

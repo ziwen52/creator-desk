@@ -9,6 +9,7 @@ import type { FlowContext } from '../../core/flow'
 import type { UpdateStateView } from '../../contract'
 import type { AiRunner } from '../ai-runner'
 import type { Messaging } from '../messaging'
+import { createRechecker } from '../recheck'
 import type { OutboxRunner } from '../outbox-runner'
 import type { UpdateControl } from '../update-control'
 import { registerAiIpc } from './ai'
@@ -47,11 +48,11 @@ export function registerAllIpc(d: IpcDeps): () => UpdateStateView {
   const updateView = registerAppIpc({ db, clock, control: d.updates, getWindow: d.getWindow })
   registerSettingsIpc({ db, clock, runner: d.runner, changed })
   registerSettingsPageIpc({ db, clock, flow: d.flow, ai: d.ai, changed, onAiEnabledChange: d.onAiEnabledChange, updates: d.updates })
-  registerConnectionIpc({ db, clock, connection: d.messaging.connection, messageSync: d.messaging.messageSync, mediaDir: d.mediaDir })
+  registerConnectionIpc({ db, clock, connection: d.messaging.connection, messageSync: d.messaging.messageSync, mediaDir: d.mediaDir, flow: d.flow })
   registerCreatorsIpc({ db, clock, getWindow: d.getWindow, changed, flow: d.flow, forgetAi: (id) => d.ai.service.forget(id) })
   registerTemplatesIpc({ db, clock, imagesDir: d.imagesDir, changed })
   registerOutboxIpc({ db, clock, runner: d.runner, changed })
-  registerFlowIpc(d.flow)
+  registerFlowIpc(d.flow, createRechecker(d.flow, d.messaging.connection))
   registerTodoIpc(d.flow)
   registerAiIpc({ db, clock, ctx: d.flow, ai: d.ai, onEnabledChange: d.onAiEnabledChange })
   assertAllHandled()

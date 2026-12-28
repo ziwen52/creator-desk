@@ -107,6 +107,12 @@ export function createSender(opts: SenderOptions) {
     return { outcome: 'failed', taskId: task.id, reason }
   }
 
+  function failNotRegistered(task: OutboxTask): TickResult {
+    const r = fail(task, NOT_REGISTERED_REASON, true)
+    opts.onNotRegistered?.(getTask(db, task.id)!)
+    return r
+  }
+
   function cancel(task: OutboxTask, reason: string): TickResult {
     cancelTask(db, clock, task.id, reason)
     return { outcome: 'cancelled', taskId: task.id, reason }
@@ -241,7 +247,7 @@ export function createSender(opts: SenderOptions) {
       updateTask(db, clock, task.id, { reason: `发送结果不确定，待核对：${reason}` })
       return { outcome: 'uncertain', taskId: task.id, reason }
     }
-    if (code === 'NOT_REGISTERED') return fail(task, NOT_REGISTERED_REASON, true)
+    if (code === 'NOT_REGISTERED') return failNotRegistered(task)
     if (code === 'INVALID_PHONE') return fail(task, reason, true)
     if (code === 'BANNED') {
       emergencyStop(db, clock, 'WhatsApp 账号被封禁')
@@ -285,7 +291,7 @@ export function createSender(opts: SenderOptions) {
       return { outcome: gate.gate === 'stopped' ? 'stopped' : 'waiting', taskId: task.id, reason: gate.reason, retryAt: gate.retryAt }
     }
     if (task.kind === 'open' && task.partsSent === 0 && (await connection.checkNumber(task.phone)) === 'not_registered') {
-      return fail(task, NOT_REGISTERED_REASON, true)
+      return failNotRegistered(task)
     }
     updateTask(db, clock, task.id, { status: 'sending', attempts: task.attempts + 1, sendingAt: clock.now(), reason: null })
     const sending = getTask(db, task.id)!

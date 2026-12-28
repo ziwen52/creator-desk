@@ -8,6 +8,7 @@
 import { deleteCreators, getCreator, getCreatorByPhone, isCoopUndecided, resolveCreatorPhone, updateCreators, type Creator, type CreatorPatch } from '../creators'
 import { moveTasks } from '../outbox'
 import { changed, type FlowContext } from './context'
+import { settleSuggestions } from './stale'
 import { addIgnored, addLog, isIgnored, moveFlowData } from './store'
 import { cancelFlowTasks, changeStage } from './transitions'
 import { STAGE } from '../stages'
@@ -30,8 +31,9 @@ function fillPatch(target: Creator, from: Creator): CreatorPatch {
     if ((t === null || t === '') && v !== null && v !== '') patch[f] = v
   }
   if (isCoopUndecided(target.coopType) && !isCoopUndecided(from.coopType)) patch.coopType = from.coopType
-  // 目标记录还没联系过：采用 LID 记录走到的阶段（对方是主动来联系的）
-  if (target.stage === STAGE.uncontacted && from.stage !== STAGE.uncontacted) {
+  // 目标记录还没联系过（或标了未注册）：采用另一条记录走到的阶段（对方是主动来联系的）；「未注册」说的是那边的号码，不带过来
+  const untouched = (s: string): boolean => s === STAGE.uncontacted || s === STAGE.notRegistered
+  if (untouched(target.stage) && !untouched(from.stage)) {
     patch.stage = from.stage
     patch.source = target.source ?? from.source
   }
@@ -54,6 +56,8 @@ export function mergeCreatorInto(ctx: FlowContext, from: Creator, target: Creato
   deleteCreators(ctx.db, [from.id])
   if (Object.keys(patch).length > 0) updateCreators(ctx.db, ctx.clock, [target.id], patch)
   addLog(ctx.db, ctx.clock, { creatorId: target.id, kind: 'merge', from: from.phone, to: phone, reason, auto: true })
+  // 两边的建议并到一起了：过时的、重复的作废
+  settleSuggestions(ctx, target.id)
   return getCreator(ctx.db, target.id)!
 }
 

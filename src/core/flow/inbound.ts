@@ -15,6 +15,7 @@ import { alert, changed, who, type FlowContext } from './context'
 import { getFlowSettings } from './settings'
 import { addLog, isIgnored } from './store'
 import { isEndStage, TAKEOVER_FOREVER } from './stages'
+import { clearPhoneCheck } from './registration'
 import { cancelFlowTasks, changeStage, patchWithLog } from './transitions'
 import { STAGE } from '../stages'
 import { noticeMediaHints } from './hints'
@@ -77,6 +78,9 @@ export function handleIncoming(ctx: FlowContext, msg: IncomingMessage, capturedB
   // 达人回复了：稍后提醒提前结束；取消还没发的跟进和提醒任务（之后由引擎重新计算）
   wakeTodo(ctx, c.id)
   if (cancelFlowTasks(ctx, c.id, '达人回复了') > 0) changed(ctx)
+  // 收到了 TA 的消息：号码显然能用
+  clearPhoneCheck(ctx, c.id)
+  if (c.stage === STAGE.notRegistered && !c.blacklisted) c = changeStage(ctx, c, STAGE.talking, { reason: '达人发来了消息，号码能用', auto: true })
   // 骗子（黑名单）、历史数据、结束状态（含明确拒绝）：消息照常入库、进「达人有新回复」，但不再自动推进
   if (c.blacklisted || c.fromHistory || isEndStage(c.stage)) return
 

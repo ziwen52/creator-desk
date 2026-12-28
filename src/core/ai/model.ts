@@ -325,6 +325,8 @@ export interface TodoItem {
   hint?: FlowAlertWithPhone
   /** 请选合作类型 */
   coopType?: true
+  /** 可能缺了 +1：带「检查号码格式」按钮 */
+  phoneCheck?: true
 }
 
 /** 待办的一行：一位达人和他所有待处理的事（最重要的在前） */

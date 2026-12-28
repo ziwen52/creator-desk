@@ -8,6 +8,7 @@ export { notifyStage } from './notice'
 export { ATTENTION_MAX_REMINDERS, ATTENTION_REMIND_MS, clearAttention, listAttention, needsAttention, remindAttention } from './attention'
 export { acknowledgeAllNotices, isNotice, isReminder, noReplyNeeded, NOTICE_COLLAPSE_MS, pendingView, remindSnoozed, snoozeCreator, snoozeTime } from './todo'
 export { firstLink, HINT_RECENT_MS, hintKind, listHints, noticeMediaHints, useHint, type HintUse } from './hints'
+export { itemArrived, itemHandled, settleSuggestions } from './stale'
 export { AI_SUGGESTIONS, aiSuggestionProblem, applyAiSuggestion, fillAiFields, aiTransitionsFor, evidenceFrom, isActiveForAi, NO_EVIDENCE, notifyMe, type AiEvidence, type AiStageResult, type ExtractedFields } from './ai-actions'
 export { checkTakeover, creatorKey, handleIncoming, shouldAutoCreate, type IncomingMessage } from './inbound'
 export { resolvePendingPhone } from './resolve'
@@ -101,8 +102,10 @@ export {
   type SnoozeChoice,
   SNOOZE_CHOICES,
   type PhoneFixResult,
+  type RecheckResult,
   type PhoneIssue
 } from './model'
 export { enroll, explain, pendingReplies, pendingReviews, previewEnroll, type EnrollPreviewRow, type PendingReply, type PendingReview, type WhyView } from './why'
 export { enqueueOpeners } from './openers'
+export { handleNotRegistered, handleOpenNotRegistered, isPhoneCheck, migrateNotRegistered, needsNotRegisteredMigration, recheckRegistration, type NotRegisteredOutcome, type RecheckOptions } from './registration'
 export { fixPhones, phoneIssues, requeueNotRegistered } from './phone-fix'
