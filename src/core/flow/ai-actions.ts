@@ -17,6 +17,7 @@ import { fieldFilled, ITEM_LABELS, itemState, markArrived, type ReceivedItem } f
 import { getFlowSettings } from './settings'
 import { addLocalDays } from '../clock'
 import { coopBranch, PREP_STAGE, stamp } from './stages'
+import { conflictKey, conflictText, dropOlderSuggestions, itemHandled } from './stale'
 import type { NewAlert } from './store'
 import { changeStage, patchWithLog } from './transitions'
 
@@ -159,11 +160,16 @@ export function fillAiFields(ctx: FlowContext, id: number, fields: ExtractedFiel
   const written: string[] = []
   const kept: string[] = []
   const filled: ('amazon' | 'tk')[] = []
+  const conflicts: { item: 'amazon' | 'tk'; text: string }[] = []
   const one = (item: 'amazon' | 'tk', value: string | null | undefined, current: string | null, patch: () => Parameters<typeof patchWithLog>[2]): void => {
     const label = ITEM_LABELS[item]
     if (!value) return
     if (current?.trim()) {
-      if (current.trim().toLowerCase() !== value.toLowerCase()) kept.push(`${label}：AI 提取到「${value}」，和现有的「${current}」不同，没有覆盖`)
+      if (current.trim().toLowerCase() === value.toLowerCase()) return
+      const text = conflictText(item, value, current)
+      kept.push(text)
+      // 这一项我已经通过 / 跳过了：只写进 AI 记录，不再请我确认
+      if (!itemHandled(c, item, ctx.clock.now())) conflicts.push({ item, text })
       return
     }
     c = patchWithLog(ctx, c, patch(), { kind: 'checklist', from: `${label}：空`, to: `${label}：${value}`, reason: 'AI 提取，待确认', auto: true, undoable: true })
@@ -174,8 +180,10 @@ export function fillAiFields(ctx: FlowContext, id: number, fields: ExtractedFiel
   if (fields.amazonUrl && !evidence.link) kept.push(`亚马逊主页：${evidenceProblem('amazon', evidence)}，没有写入`)
   else one('amazon', fields.amazonUrl, c.amazonUrl, () => ({ amazonUrl: fields.amazonUrl!, amazonUrlAi: true }))
   for (const item of filled) if (fieldFilled(ctx, c.id, item, 'AI') && evidence.link) enterPrep(ctx, c.id, item)
-  if (kept.length > 0 && (!fields.amazonUrl || evidence.link)) {
-    alert(ctx, { key: `aifield:${c.id}:${ctx.clock.now().toString(36)}`, creatorId: c.id, kind: 'ai', title: `${who(c)}：AI 提取的资料和现有的不同`, body: kept.join('\n') })
+  // 每个字段一条，处理了哪个字段哪条就消失
+  for (const x of conflicts) {
+    const a = alert(ctx, { key: conflictKey(x.item, c.id, ctx.clock.now().toString(36)), creatorId: c.id, kind: 'ai', title: `${who(c)}：AI 提取的资料和现有的不同`, body: x.text })
+    if (a) dropOlderSuggestions(ctx, a)
   }
   changed(ctx)
   return { written, kept }

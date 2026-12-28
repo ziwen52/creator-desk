@@ -16,6 +16,7 @@ import { expireDrafts, onTaskSent, reclaimNotices, settleQueued, voidDrafts } fr
 import { executeJob, isEngaged, skipReason, type Current, type JobInput, type RunEnd } from './runner'
 import { getAiSettings, stageAllowed, tierFor } from './settings'
 import { refAfter, replyRef } from './triggers'
+import { settleAiSuggestions } from './stale'
 import { moveRuns, getRun, pruneRuns, refUsed, releaseRefs, runForRef } from './store'
 import { imagesAwaitingVision, listMessages, pruneMedia } from '../messages'
 import { unansweredIncoming } from './bar'
@@ -290,6 +291,9 @@ export function createAiService(o: AiServiceOptions): AiService {
     },
     onSent(task) {
       onTaskSent(ctx, task)
+    },
+    onCreatorChanged(creatorId) {
+      if (settleAiSuggestions(ctx, creatorId) > 0) state(creatorId)
     },
     checkBeforeSend(task) {
       if (task.source !== 'AI' || task.meta?.approved === true) return null

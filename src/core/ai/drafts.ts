@@ -79,7 +79,8 @@ export function decideShadowSuggestion(ctx: FlowContext, runId: number, suggesti
   let suggestions = r.suggestions.map((x) => (x.id === suggestionId ? { ...x, status: 'discarded' as const, note: '我忽略了' } : x))
   if (apply) {
     const res = applySuggestions(ctx, r.creatorId, [{ ...s, status: 'pending' }], null, reasonOf(r), evidenceOf(ctx.db, r.refs))
-    suggestions = r.suggestions.map((x) => (x.id === suggestionId ? res.suggestions[0]! : x))
+    // 应用时资料变了，同一次调用里对应同一项的其他建议可能已经作废：重新读一次再改
+    suggestions = (getRun(ctx.db, runId) ?? r).suggestions.map((x) => (x.id === suggestionId ? res.suggestions[0]! : x))
     actions = res.actions
   }
   updateRun(ctx.db, ctx.clock, r.id, { suggestions, actions: [...r.actions, ...actions] })

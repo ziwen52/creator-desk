@@ -26,6 +26,8 @@ export interface AiService {
   forget(creatorId: number): void
   /** 发件箱发出任务后：应用草稿里勾选的建议 */
   onSent(task: OutboxTask): void
+  /** 达人的资料、清单变了：作废草稿里已经过时的建议 */
+  onCreatorChanged(creatorId: number): void
   /** 发件箱发送前：AI 的自动任务在总开关关了、暂停 AI、人工参与时不发（返回取消原因） */
   checkBeforeSend(task: OutboxTask): string | null
   /** 一张图片下载完成：识别一次（测试可以 await） */

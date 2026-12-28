@@ -4,7 +4,7 @@
  */
 import { createManualClock } from '../../src/core/clock'
 import { createFakeConnection } from '../../src/core/connection'
-import { getCreator, insertCreator, type CreatorPatch } from '../../src/core/creators'
+import { bindCreatorChanges, getCreator, insertCreator, type CreatorChange, type CreatorPatch } from '../../src/core/creators'
 import { openDatabase } from '../../src/core/db'
 import { createFlowEngine, listOpenAlerts, type FlowContext, type FlowEngineOptions, type FlowNotice, type IncomingMessage } from '../../src/core/flow'
 import { createMessageSync, type MessageSyncOptions, type StoredMessage } from '../../src/core/messages'
@@ -26,6 +26,8 @@ export function setupFlow(
     afterStored?: (m: IncomingMessage, by: 'live' | 'catchup' | 'send') => void
     afterEdited?: (m: StoredMessage, by: 'live' | 'catchup' | 'send') => void
     afterSent?: (t: OutboxTask) => void
+    /** 达人资料变化（AI 测试接上 AI 服务） */
+    afterCreatorChanged?: (e: CreatorChange) => void
     preSendCheck?: (t: OutboxTask) => string | null
     /** 下载对方发来的图片（看图测试用） */
     media?: MessageSyncOptions['media']
@@ -53,6 +55,10 @@ export function setupFlow(
   }
   const engine = createFlowEngine(flowCtx)
   const ctx: FlowContext = { db, clock, random: () => 0 }
+  bindCreatorChanges(db, (e) => {
+    engine.onCreatorChanged(e.before, e.after)
+    options.afterCreatorChanged?.(e)
+  })
   const sync = createMessageSync({
     db,
     clock,

@@ -1,10 +1,11 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, session } from 'electron'
 import { systemClock } from '../core/clock'
+import { bindCreatorChanges } from '../core/creators'
 import { openDatabase, type Db } from '../core/db'
-import { getAiSettings, saveAiSettings, subscribeAi } from '../core/ai'
+import { getAiSettings, saveAiSettings, settleAiSuggestions, subscribeAi } from '../core/ai'
 import { createEventBus } from '../core/events'
-import { listAttention, subscribeFlow } from '../core/flow'
+import { listAttention, settleSuggestions, subscribeFlow } from '../core/flow'
 import { startAiRunner, type AiRunner } from './ai-runner'
 import { startMessaging, type Messaging } from './messaging'
 import { startFlowRunner, type FlowRunner } from './flow-runner'
@@ -67,6 +68,10 @@ function start(): void {
   const ai = startAiRunner({ ctx: flowRunner.ctx, clock: systemClock, mediaDir, push })
   aiRunner = ai
   subscribeAi(events, ai.service)
+  // 达人资料的所有修改都从 creators 的一个出口发出，待办据此作废过时的建议；启动时把以前留下的清理一次
+  bindCreatorChanges(db, (e) => events.emit('creator.changed', e))
+  const stale = settleSuggestions(flowRunner.ctx) + settleAiSuggestions(flowRunner.ctx)
+  console.info(`[flow] 启动清理：${stale} 条已经处理过或重复的待确认建议`)
   messaging = startMessaging(db, systemClock, () => mainWindow, {
     onStored: (msg, capturedBy) => events.emit('message.stored', { msg, capturedBy }),
     onPhoneResolved: (chatId, phone) => events.emit('phone.resolved', { chatId, phone }),

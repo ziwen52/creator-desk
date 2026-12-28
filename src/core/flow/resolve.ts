@@ -8,6 +8,7 @@
 import { deleteCreators, getCreator, getCreatorByPhone, isCoopUndecided, resolveCreatorPhone, updateCreators, type Creator, type CreatorPatch } from '../creators'
 import { moveTasks } from '../outbox'
 import { changed, type FlowContext } from './context'
+import { settleSuggestions } from './stale'
 import { addIgnored, addLog, isIgnored, moveFlowData } from './store'
 import { cancelFlowTasks, changeStage } from './transitions'
 import { STAGE } from '../stages'
@@ -54,6 +55,8 @@ export function mergeCreatorInto(ctx: FlowContext, from: Creator, target: Creato
   deleteCreators(ctx.db, [from.id])
   if (Object.keys(patch).length > 0) updateCreators(ctx.db, ctx.clock, [target.id], patch)
   addLog(ctx.db, ctx.clock, { creatorId: target.id, kind: 'merge', from: from.phone, to: phone, reason, auto: true })
+  // 两边的建议并到一起了：过时的、重复的作废
+  settleSuggestions(ctx, target.id)
   return getCreator(ctx.db, target.id)!
 }
 

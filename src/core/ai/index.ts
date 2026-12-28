@@ -55,6 +55,7 @@ export {
   tierFor,
   type AiSettings
 } from './settings'
+export { settleAiSuggestions } from './stale'
 export { callsSince, visionCallsSince, deleteRunsFor, getRun, listRuns, openDrafts, type AiRun, type RunOutcome, type RunStatus } from './store'
 export { editRatio, SMALL_EDIT, similarity, validAmazonUrl, validTkAccount } from './text'
 export {

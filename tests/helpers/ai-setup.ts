@@ -47,6 +47,7 @@ export function setupAi(options: { settings?: Partial<AiSettings>; templates?: b
     afterStored: (m, by) => service?.onIncoming(m, by),
     afterEdited: (m, by) => service?.onEdited(m, by),
     afterSent: (t) => service?.onSent(t),
+    afterCreatorChanged: (e) => service?.onCreatorChanged(e.after.id),
     preSendCheck: (t) => service?.checkBeforeSend(t) ?? null
   })
   const primary = createFakeAdapter('fake', 'fake-model', { vision: v?.primaryVision ?? true })

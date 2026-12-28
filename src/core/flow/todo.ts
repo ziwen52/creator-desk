@@ -12,7 +12,7 @@ import { clearAttention } from './attention'
 import { changed, mustGetCreator, who, type FlowContext } from './context'
 import type { AlertKind, FlowAlert, FlowAlertWithPhone, PendingView, SnoozeChoice } from './model'
 import { listOpenAlerts, listTodoStates, resolveAlert, resolveAlertsFor, setTodoState } from './store'
-import { isFreshHint } from './hints'
+import { liveAlerts } from './stale'
 import { pendingReplies, pendingReviews } from './why'
 
 export const NOTICE_COLLAPSE_MS = 3 * 86_400_000
@@ -99,7 +99,8 @@ export function pendingView(ctx: FlowContext, withSnoozed = false): PendingView 
     .map((s) => ({ creatorId: s.creatorId, phone: phoneOf(s.creatorId) ?? '', until: s.snoozeUntil! }))
     .filter((s) => s.phone)
   const hidden = new Set(withSnoozed ? [] : snoozed.map((s) => s.creatorId))
-  const open = listOpenAlerts(db).filter((a) => (a.creatorId === null || !hidden.has(a.creatorId)) && (a.kind !== 'hint' || isFreshHint(ctx, a)))
+  // 显示前再核对一次：对应的清单项 / 字段已经处理过的建议不显示
+  const open = liveAlerts(ctx, listOpenAlerts(db).filter((a) => a.creatorId === null || !hidden.has(a.creatorId)))
   const replies = pendingReplies(ctx).filter((r) => {
     if (hidden.has(r.creatorId)) return false
     const d = states.get(r.creatorId)?.dismissedAt
