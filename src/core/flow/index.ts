@@ -107,5 +107,5 @@ export {
 } from './model'
 export { enroll, explain, pendingReplies, pendingReviews, previewEnroll, type EnrollPreviewRow, type PendingReply, type PendingReview, type WhyView } from './why'
 export { enqueueOpeners } from './openers'
-export { handleNotRegistered, handleOpenNotRegistered, isPhoneCheck, migrateNotRegistered, recheckRegistration, type NotRegisteredOutcome, type RecheckOptions } from './registration'
+export { handleNotRegistered, handleOpenNotRegistered, isPhoneCheck, migrateNotRegistered, needsNotRegisteredMigration, recheckRegistration, type NotRegisteredOutcome, type RecheckOptions } from './registration'
 export { fixPhones, phoneIssues, requeueNotRegistered } from './phone-fix'

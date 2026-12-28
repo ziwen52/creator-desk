@@ -3,10 +3,11 @@ import { app, BrowserWindow, session } from 'electron'
 import { systemClock } from '../core/clock'
 import { bindCreatorChanges } from '../core/creators'
 import { openDatabase, type Db } from '../core/db'
-import { getAiSettings, saveAiSettings, settleAiSuggestions, subscribeAi } from '../core/ai'
+import { getAiSettings, saveAiSettings, subscribeAi } from '../core/ai'
 import { createEventBus } from '../core/events'
-import { listAttention, migrateNotRegistered, settleSuggestions, subscribeFlow } from '../core/flow'
+import { listAttention, subscribeFlow } from '../core/flow'
 import { startAiRunner, type AiRunner } from './ai-runner'
+import { tidyOnStartup } from './startup-tidy'
 import { startMessaging, type Messaging } from './messaging'
 import { startFlowRunner, type FlowRunner } from './flow-runner'
 import { startOutboxRunner, type OutboxRunner } from './outbox-runner'
@@ -68,12 +69,9 @@ function start(): void {
   const ai = startAiRunner({ ctx: flowRunner.ctx, clock: systemClock, mediaDir, push })
   aiRunner = ai
   subscribeAi(events, ai.service)
-  // 达人资料的所有修改都从 creators 的一个出口发出，待办据此作废过时的建议；启动时把以前留下的清理一次
+  // 达人资料的所有修改都从 creators 的一个出口发出，待办据此作废过时的建议；启动时把以前留下的整理一次（第一次整理前自动备份）
   bindCreatorChanges(db, (e) => events.emit('creator.changed', e))
-  const stale = settleSuggestions(flowRunner.ctx) + settleAiSuggestions(flowRunner.ctx)
-  console.info(`[flow] 启动清理：${stale} 条已经处理过或重复的待确认建议`)
-  const moved = migrateNotRegistered(flowRunner.ctx)
-  if (moved) console.info(`[flow] 升级整理：${moved.marked} 位以前因号码未注册发送失败的达人改为「未注册」，${moved.needCheck} 位可能缺了 +1，放进「需要你处理」`)
+  tidyOnStartup(flowRunner.ctx)
   messaging = startMessaging(db, systemClock, () => mainWindow, {
     onStored: (msg, capturedBy) => events.emit('message.stored', { msg, capturedBy }),
     onPhoneResolved: (chatId, phone) => events.emit('phone.resolved', { chatId, phone }),

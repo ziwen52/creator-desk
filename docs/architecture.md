@@ -105,7 +105,8 @@ AI        ai
 
 - 迁移文件：`src/core/db/migrations/NNN_name.sql`，构建时由 Vite 的 `import.meta.glob(..., { query: '?raw' })` 内联进主进程代码，无需随安装包分发 SQL 文件。
 - 已执行的版本记在 `schema_migrations` 表。
-- 有待执行迁移且数据库非空时，先 `VACUUM INTO data/backups/before-NNN-<时间>.sqlite`，保留最近 10 份。
+- 有待执行迁移且数据库非空时，先 `VACUUM INTO data/backups/before-NNN-<时间>.sqlite`，保留最近 10 份（按文件名里的时间）。
+- 启动时的数据整理（`main/startup-tidy.ts`，不是 SQL 迁移）第一次执行前用 `backupOnce` 备份到同一目录：`before-0.7.4整理前-<时间>.sqlite`。同一个说明只备份一次；没有达人时不备份；备份失败就跳过这次整理，下次启动再试。
 - 每个迁移单独一个事务，失败回滚并中止启动。
 
 ## 数据目录

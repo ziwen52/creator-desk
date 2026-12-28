@@ -7,7 +7,7 @@
  * 查号码由主进程传进来（只有 outbox 能用 connection）。
  */
 import { getCreator, getCreatorByPhone, listCreators, type Creator } from '../creators'
-import { getSetting, setSetting } from '../db'
+import { getSetting, setSetting, type Db } from '../db'
 import { tasksOfCreator, type OutboxTask } from '../outbox'
 import { STAGE } from '../stages'
 import { clearAttention, needsAttention } from './attention'
@@ -115,13 +115,15 @@ export async function recheckRegistration(ctx: FlowContext, check: (phone: strin
 }
 
 const MIGRATED_KEY = 'flow.notRegisteredMigrated'
+/** 旧数据还没整理过（主进程据此决定要不要先备份） */
+export const needsNotRegisteredMigration = (db: Db): boolean => getSetting(db, MIGRATED_KEY) !== true
 
 /**
  * 0.7.4 升级后做一次：发件箱里有「号码未注册」失败记录、阶段还是未联系的达人改成「未注册 WhatsApp」；缺 +1 的进「需要你处理」。
  * 只做一次（之后我手动改回未联系的不会又被改掉）。要用流程规则判断，所以不写成 SQL 迁移。以前做过返回 null。
  */
 export function migrateNotRegistered(ctx: FlowContext): { marked: number; needCheck: number } | null {
-  if (getSetting(ctx.db, MIGRATED_KEY) === true) return null
+  if (!needsNotRegisteredMigration(ctx.db)) return null
   // 一次可能有很多位：不逐条弹通知，也不反复提醒
   const quiet: FlowContext = { ...ctx, notify: undefined }
   const r = { marked: 0, needCheck: 0 }

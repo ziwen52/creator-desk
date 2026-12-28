@@ -1,5 +1,5 @@
 /** db：数据库连接、迁移、备份，以及 settings 表的读写。 */
-export { openDatabase, runMigrations, getSchemaVersion } from './database'
+export { backupOnce, openDatabase, runMigrations, getSchemaVersion } from './database'
 export type { Db, MigrationResult, OpenDatabaseOptions } from './database'
 export { parseMigrationFiles, builtinMigrations } from './migrations'
 export type { Migration } from './migrations'
